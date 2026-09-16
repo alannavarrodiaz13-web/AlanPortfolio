@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { projects } from "./data";
+import { shopProducts } from "./shopData";
 import "./App.css";
 
 function App() {
@@ -8,6 +9,10 @@ const [selectedProject, setSelectedProject] = useState(null);
 const [selectedLocation, setSelectedLocation] = useState(null);
 const [worksOpen, setWorksOpen] = useState(false);
 const [worksFilter, setWorksFilter] = useState("FEATURED");
+const [selectedShopProduct, setSelectedShopProduct] = useState(null);
+const [selectedSize, setSelectedSize] = useState(null);
+const [cart, setCart] = useState([]);
+const [cartOpen, setCartOpen] = useState(false);
 
 useEffect(() => {
 if (selectedProject) {
@@ -91,6 +96,76 @@ setPage("home");
 window.scrollTo(0, 0);
 };
 
+const openShop = () => {
+setPage("shop");
+setSelectedProject(null);
+setSelectedLocation(null);
+setSelectedShopProduct(null);
+setWorksOpen(false);
+window.scrollTo(0, 0);
+};
+
+const openShopProduct = (product) => {
+setSelectedShopProduct(product);
+setSelectedSize(product.sizes[0].id);
+setCartOpen(false);
+window.scrollTo(0, 0);
+};
+
+const addToCart = () => {
+if (!selectedShopProduct || !selectedSize) return;
+
+const size = selectedShopProduct.sizes.find((item) => item.id === selectedSize);
+const itemId = `${selectedShopProduct.id}-${size.id}`;
+
+setCart((currentCart) => {
+const existingItem = currentCart.find((item) => item.id === itemId);
+
+if (existingItem) {
+return currentCart.map((item) =>
+item.id === itemId ? { ...item, quantity: item.quantity + 1 } : item
+);
+}
+
+return [
+...currentCart,
+{
+id: itemId,
+productId: selectedShopProduct.id,
+title: selectedShopProduct.title,
+image: selectedShopProduct.image,
+size: size.label,
+price: size.price,
+quantity: 1,
+},
+];
+});
+
+setCartOpen(true);
+};
+
+const updateCartQuantity = (itemId, change) => {
+setCart((currentCart) =>
+currentCart
+.map((item) =>
+item.id === itemId
+? { ...item, quantity: item.quantity + change }
+: item
+)
+.filter((item) => item.quantity > 0)
+);
+};
+
+const removeFromCart = (itemId) => {
+setCart((currentCart) => currentCart.filter((item) => item.id !== itemId));
+};
+
+const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+const cartSubtotal = cart.reduce(
+(total, item) => total + item.price * item.quantity,
+0
+);
+
 return ( <div className="site">
 
 
@@ -120,6 +195,13 @@ return ( <div className="site">
       </button>
 
       <button
+        className={page === "shop" ? "nav-active" : ""}
+        onClick={openShop}
+      >
+        SHOP
+      </button>
+
+      <button
         onClick={() => {
           setWorksOpen(false);
           setPage("about");
@@ -141,6 +223,13 @@ return ( <div className="site">
         }}
       >
         CONTACT
+      </button>
+
+      <button
+        className={cartOpen ? "nav-active cart-toggle" : "cart-toggle"}
+        onClick={() => setCartOpen(!cartOpen)}
+      >
+        CART{cartCount > 0 ? ` (${cartCount})` : ""}
       </button>
 
     </nav>
@@ -171,6 +260,159 @@ return ( <div className="site">
       ))}
 
     </div>
+
+  )}
+
+
+  {/* SHOP */}
+
+  {page === "shop" && !selectedShopProduct && (
+
+    <main className="shop-page">
+
+      <section className="intro shop-intro">
+
+        <p className="eyebrow">
+          SELECTED PRINTS
+        </p>
+
+        <h1>
+          Moments,
+          <br />
+          <span className="contrast-title">
+            to keep.
+          </span>
+        </h1>
+
+        <p className="intro-text">
+          A selection of photographs available as fine-art prints.
+        </p>
+
+      </section>
+
+      <section className="featured-section shop-grid-section">
+
+        <div className="section-heading">
+          AVAILABLE PRINTS
+        </div>
+
+        <div className="featured-grid">
+
+          {shopProducts.map((product) => (
+
+            <article
+              className="photo-card"
+              key={product.id}
+              onClick={() => openShopProduct(product)}
+            >
+
+              <div className="image-wrapper">
+
+                <img
+                  src={product.image}
+                  alt={product.title}
+                />
+
+                <div className="image-overlay">
+                  <span>
+                    VIEW PRINT
+                  </span>
+                </div>
+
+              </div>
+
+              <div className="featured-info">
+
+                <div className="featured-title-row">
+                  <h2>{product.title}</h2>
+                  <span className="featured-location">{product.location}</span>
+                </div>
+
+                <p>FROM €{Math.min(...product.sizes.map((size) => size.price))}</p>
+
+              </div>
+
+            </article>
+
+          ))}
+
+        </div>
+
+      </section>
+
+    </main>
+
+  )}
+
+
+  {/* SHOP PRODUCT */}
+
+  {page === "shop" && selectedShopProduct && (
+
+    <main className="project-page shop-product-page">
+
+      <button
+        className="back"
+        onClick={() => {
+          setSelectedShopProduct(null);
+          window.scrollTo(0, 0);
+        }}
+      >
+        → BACK TO SHOP
+      </button>
+
+      <div className="project-image">
+        <img
+          src={selectedShopProduct.image}
+          alt={selectedShopProduct.title}
+        />
+      </div>
+
+      <div className="shop-product-details">
+
+        <div>
+          <p className="eyebrow">{selectedShopProduct.location}</p>
+          <h1>{selectedShopProduct.title}</h1>
+          <p className="story">{selectedShopProduct.description}</p>
+        </div>
+
+        <div className="product-options">
+
+          <p className="option-label">SELECT SIZE</p>
+
+          <div className="size-options">
+            {selectedShopProduct.sizes.map((size) => (
+              <button
+                className={selectedSize === size.id ? "size-option selected" : "size-option"}
+                key={size.id}
+                onClick={() => setSelectedSize(size.id)}
+              >
+                <span>{size.label}</span>
+                <span>€{size.price}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="product-price-row">
+            <span>PRICE</span>
+            <p>
+              €{selectedShopProduct.sizes.find((size) => size.id === selectedSize)?.price}
+            </p>
+          </div>
+
+          <button className="add-to-cart" onClick={addToCart}>
+            ADD TO CART →
+          </button>
+
+          <p className="shop-note">
+            Print options and checkout are currently presented as a preview.
+          </p>
+
+        </div>
+
+      </div>
+
+    </main>
 
   )}
 
@@ -565,7 +807,82 @@ return ( <div className="site">
 
       </main>
 
-    )}
+  )}
+
+
+  {/* CART */}
+
+  {cartOpen && (
+
+    <>
+      <button
+        className="cart-backdrop"
+        aria-label="Close cart"
+        onClick={() => setCartOpen(false)}
+      />
+
+      <aside className="cart-panel" aria-label="Shopping cart">
+
+        <div className="cart-header">
+          <p className="eyebrow">YOUR CART</p>
+          <button className="cart-close" onClick={() => setCartOpen(false)}>×</button>
+        </div>
+
+        {cart.length === 0 ? (
+          <div className="empty-cart">
+            <p>Your cart is empty.</p>
+            <button
+              className="cart-shop-link"
+              onClick={() => {
+                setCartOpen(false);
+                openShop();
+              }}
+            >
+              EXPLORE PRINTS →
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="cart-items">
+              {cart.map((item) => (
+                <article className="cart-item" key={item.id}>
+                  <img src={item.image} alt={item.title} />
+                  <div className="cart-item-info">
+                    <div>
+                      <h2>{item.title}</h2>
+                      <p>{item.size}</p>
+                    </div>
+                    <p>€{item.price}</p>
+                    <div className="cart-item-actions">
+                      <div className="quantity-control">
+                        <button onClick={() => updateCartQuantity(item.id, -1)}>−</button>
+                        <span>{item.quantity}</span>
+                        <button onClick={() => updateCartQuantity(item.id, 1)}>+</button>
+                      </div>
+                      <button className="remove-item" onClick={() => removeFromCart(item.id)}>
+                        REMOVE
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="cart-summary">
+              <div>
+                <span>SUBTOTAL</span>
+                <p>€{cartSubtotal}</p>
+              </div>
+              <p className="cart-note">Shipping and taxes will be calculated at checkout.</p>
+              <button className="checkout-preview">CHECKOUT COMING SOON →</button>
+            </div>
+          </>
+        )}
+
+      </aside>
+    </>
+
+  )}
 
 
   {/* CONTACT */}
