@@ -119,12 +119,6 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .nature .script-word{font-size:clamp(90px,min(12vw,17vh),200px)}
 .nature .portfolio-word{font-size:clamp(42px,min(6vw,9vh),105px);letter-spacing:.085em}
 .nature-credit{font-size:10px;font-weight:500;letter-spacing:.23em;text-transform:uppercase;position:relative;margin:32px 0 0;opacity:var(--fade,1)}
-.bruma,.bruma>*{position:absolute;pointer-events:none}
-.bruma{inset:0;overflow:hidden;background:#d9e3ce;opacity:var(--fade,1);translate:0 var(--lift,0px)}
-.bruma img{width:125%;height:160%;object-fit:cover;object-position:50% 34%;top:-4%;left:-12%;transform:translate(var(--dx,0px),var(--dy,0px));filter:blur(3px) sepia(.34) saturate(.8);opacity:.88}
-.bruma canvas{width:110%;height:110%;inset:-5%;filter:blur(7px)}
-.haze{inset:0;background:radial-gradient(ellipse 52% 80% at 50% 43%,#fffdebd6,#edf3df55 61%,transparent),linear-gradient(180deg,#ffffed63,transparent 58%,#18382754)}
-.bough{width:clamp(420px,47vw,1100px);top:-14%;right:-13%;transform-origin:50% 15%;transform:scaleX(-1) rotate(var(--wind,0deg));filter:blur(11px);opacity:.48}
 .nature .scroll-cue{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);border:1px solid #fff9;border-radius:50%;width:46px;height:46px;background:#fff3;color:white;font:22px Georgia;backdrop-filter:blur(8px);opacity:var(--fade,1)}
 .compact .scroll-cue{visibility:hidden}
 .landing:has(.nature) .navbar .logo{color:white;text-shadow:0 1px 5px #14281e70}
@@ -132,32 +126,46 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .nature .script-word{font-size:clamp(76px,20vw,116px)}
 .nature .portfolio-word{font-size:clamp(34px,10vw,62px)}
 .nature-credit{font-size:9px}
-.bough{right:-52%;top:-9%;opacity:.38}
 .landing:has(.nature) .navbar .logo{color:#203b33;text-shadow:none}
 }
 
-/* Portrait composition: leave sky above the hills instead of cropping the
-   landscape photograph to the full height of a phone. */
-@media(max-width:850px) and (orientation:portrait){
-  .nature .bruma{background:linear-gradient(155deg,#d2e1d1,#f3f2df 42%,#c2d6c9 72%,#49665b)}
-  .nature .bruma img{
-    width:112%;height:61%;left:-6%;top:46%;object-position:8% 50%;
-    filter:blur(1px) sepia(.32) saturate(.9);opacity:.94;
-    -webkit-mask-image:linear-gradient(transparent,#000 33%);
-    mask-image:linear-gradient(transparent,#000 33%)
-  }
-  .nature .haze{background:radial-gradient(ellipse 66% 33% at 50% 43%,#fffdebc9,transparent),linear-gradient(transparent 72%,#132e244d)}
-  .nature .bruma canvas{height:77%;width:128%;top:23%;left:-14%;filter:blur(4px)}
-  .nature .bough{width:min(104vw,520px);right:-33%;top:-5%;filter:blur(5px);opacity:.55;transform-origin:50% 20%}
-  .nature .caption.intro{margin-bottom:10svh}
+.arrow-icon{display:inline-block;vertical-align:-.13em;flex:none}
+.folder-title .arrow-icon{width:.74em;height:.74em;vertical-align:.02em}
+.freedom{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:var(--fade,1);transform:translate3d(0,var(--lift,0px),0);background:#763b33;contain:strict}
+.freedom-frame{position:absolute;width:max(109%,72svh);aspect-ratio:1333/2000;left:50%;top:40%;transform:translate(-50%,-40%)}
+.freedom-frame img,.blossoms{position:absolute;inset:0;width:100%;height:100%;display:block}
+.blossoms{
+  --petals:radial-gradient(ellipse 29% 21% at 11% 22%,black 45%,transparent 99%),radial-gradient(ellipse 12% 9% at 40% 22%,black 38%,transparent 100%),radial-gradient(ellipse 16% 12% at 13% 51%,black 50%,transparent 100%),radial-gradient(ellipse 40% 17% at 25% 77%,black 52%,transparent 100%),radial-gradient(ellipse 12% 11% at 51% 69%,black 35%,transparent 100%);
+  -webkit-mask-image:var(--petals);mask-image:var(--petals);
+  transition:transform 1.15s cubic-bezier(.2,.7,.25,1);
+  transform:translate3d(var(--sway,0%),var(--rise,0%),0);
+}
+.blossoms img{transform-origin:20% 75%;animation:flower-breeze 8s ease-in-out infinite alternate}
+@keyframes flower-breeze{
+  0%{transform:translate3d(-.9%,.25%,0) rotate(-.8deg)}
+  42%{transform:translate3d(.35%,-.12%,0) rotate(.6deg)}
+  70%{transform:translate3d(-.2%,.1%,0) rotate(.2deg)}
+  100%{transform:translate3d(1.05%,-.3%,0) rotate(1deg)}
+}
+.freedom:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,#3c171d68,transparent 71%),linear-gradient(#39170c30,transparent 35%,#2f10142b)}
+.nature .caption.intro{color:#fffaf0}
+.nature .nature-credit{color:#fffaf0;text-shadow:0 1px 5px #311712}
+.nature .floating-title{color:color-mix(in srgb,#fffaf0,#392820 calc(var(--fold,0)*100%));text-shadow:0 2px 14px rgb(52 14 15 / calc(var(--fade,1)*.44))}
+.landing:has(.nature) .navbar .logo{color:#fffaf0;text-shadow:0 1px 6px #371611}
+.caption .floating-title{overflow:visible;display:block;cursor:pointer}
+.floating-title span{pointer-events:none;left:0;top:0}
+.compact .floating-title span{pointer-events:auto}
+.floating-title .script-word{padding:.35em .52em;margin:-.35em -.52em;transform-origin:.52em .35em}
+.site .project-details>div:first-child,.site .project-details,.site .simple-page,.site .collection{overflow:visible;min-width:0}
+.site .project-details h1,.site .simple-page h1,.site .collection h1{box-sizing:border-box;overflow:visible;padding:.22em .28em .26em .4em;line-height:1.15;overflow-wrap:break-word}
+.site .project-details h1{font-size:clamp(42px,6.1vw,96px)}
+@media(max-width:850px){
+  .nature .caption.intro{margin-bottom:4svh}
   .nature .script-word{font-size:clamp(64px,18vw,108px)}
   .nature .portfolio-word{font-size:clamp(31px,9vw,54px)}
   .nature .nature-credit{margin-top:22px}
   .nature .scroll-cue{bottom:max(4svh,env(safe-area-inset-bottom))}
+  .site .project-details h1,.site .simple-page h1,.site .collection h1{font-size:clamp(36px,11vw,65px);padding-inline:.46em .2em}
+  .nature .navbar,.landing .navbar::before{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
-@media(max-width:850px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .nature .bough{animation:canopy 6s ease-in-out infinite alternate}
-  .nature .bruma img{animation:drift 9s ease-in-out infinite alternate}
-  @keyframes canopy{from{translate:-3vw 1vh}to{translate:3vw -1vh}}
-  @keyframes drift{from{translate:-1.6vw 0}to{translate:1.6vw -1vh}}
-}
+@media(prefers-reduced-motion:reduce){.blossoms{display:none}}

@@ -1,3 +1,4 @@
+import Arrow from "./Arrow";
 import { useState, useEffect } from "react";
 import { projects, destinations, inFolder } from "./data";
 import Atlas from "./Atlas";
@@ -195,7 +196,7 @@ return ( <div className={landing?"site landing":"site"}>
   {page === "shop" && <main className="simple-page">
     <p className="eyebrow">SHOP</p>
     <h1>Coming <span className="contrast-title">soon.</span></h1>
-    <button className="back" onClick={openHome}>← Back to portfolio</button>
+    <button className="back" onClick={openHome}><Arrow direction="left"/> Back to portfolio</button>
   </main>}
 
   {/* HOME */}
@@ -208,7 +209,7 @@ return ( <div className={landing?"site landing":"site"}>
 
         {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap}/> :
           <section className="collection">
-            <button onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}>← Back to {parent?.name ?? "portfolio"}</button>
+            <button onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/> Back to {parent?.name ?? "portfolio"}</button>
             <h1>{destination?.name ?? worksFilter.toLowerCase()}</h1>
             {filteredProjects.length} photograph{filteredProjects.length===1?"":"s"}
           </section>}
@@ -221,7 +222,7 @@ return ( <div className={landing?"site landing":"site"}>
             return <button key={folder} onClick={()=>selectWorksCategory(folder.toUpperCase())}>
               <span className="folder-cover">{cover ? <img src={cover.image} alt=""/> :
                 <svg viewBox="0 0 64 48" width="56" aria-hidden="true"><path d="M4 13V9Q4 5 9 5H25L32 12H55Q60 12 60 17V38Q60 43 55 43H9Q4 43 4 38Z M4 17H60" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>}</span>
-              <span className="folder-title">{folder} ↗</span>
+              <span className="folder-title">{folder} <Arrow direction="upRight"/></span>
               <small>{photos.length ? photos.length+" photograph"+(photos.length===1?"":"s") : "Coming soon"}</small>
             </button>
           })}
@@ -317,7 +318,7 @@ return ( <div className={landing?"site landing":"site"}>
             window.scrollTo(0, 0);
           }}
         >
-          → BACK TO WORKS
+          <Arrow/> BACK TO WORKS
         </button>
 
 
@@ -409,7 +410,7 @@ return ( <div className={landing?"site landing":"site"}>
         className="back"
         onClick={() => {setSelectedProject(null); if(atlas) requestAnimationFrame(()=>document.querySelector(".featured-section")?.scrollIntoView())}}
       >
-        ← BACK TO COLLECTION
+        <Arrow direction="left"/> BACK TO COLLECTION
       </button>
 
 <div className="project-image">
@@ -517,12 +518,12 @@ return ( <div className={landing?"site landing":"site"}>
             <p>
               I'm Alan, a 17-year-old student and photographer based in
               Barcelona. I'm passionate about nature, travelling and
-              discoveringnew places, always looking for new stories and 
+              discoveringnew places, always looking for new stories and
               moments to capture.
-              I love creating things and exploring different forms of 
+              I love creating things and exploring different forms of
               visual art, from photography and editing to experimenting
               with new ideas and creative projects. For me, photography
-              is a way of documenting the world while also seeing it 
+              is a way of documenting the world while also seeing it
               from my own perspective.
             </p>
 
@@ -560,11 +561,11 @@ return ( <div className={landing?"site landing":"site"}>
                 target="_blank"
                 rel="noreferrer"
               >
-                Instagram →
+                Instagram <Arrow/>
               </a>
 
               <a href="mailto:alannavarrodiaz13@gmail.com">
-                Email →
+                Email <Arrow/>
               </a>
 
             </div>
@@ -602,7 +603,7 @@ return ( <div className={landing?"site landing":"site"}>
           className="email"
           href="mailto:alannavarrodiaz13@gmail.com"
         >
-          alannavarrodiaz13@gmail.com →
+          alannavarrodiaz13@gmail.com <Arrow/>
         </a>
 
         <a
@@ -611,7 +612,7 @@ return ( <div className={landing?"site landing":"site"}>
           rel="noreferrer"
           className="instagram"
         >
-          Instagram →
+          Instagram <Arrow/>
         </a>
 
       </main>

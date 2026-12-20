@@ -1,5 +1,6 @@
+import Arrow from "./Arrow";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
-import Bruma from "./Bruma";
+import Freedom from "./Freedom";
 import {destinations} from "./data";
 import {createGlobe} from "./earth";
 
@@ -101,7 +102,7 @@ function Globe({explore}){
         onPointerDown={e=>{motion.current.v=motion.current.speed=zero();fingers.current.set(e.pointerId,e);e.currentTarget.setPointerCapture(e.pointerId)}}
         onPointerUp={release} onLostPointerCapture={e=>fingers.current.delete(e.pointerId)} onPointerMove={move}/>
       {destinations.map((d,i)=><button key={d.name} ref={el=>{pins.current[i]=el}} className="pin"
-        style={{transform:"translate(-50%,-50%) scale("+1/zoom+")"}} onClick={()=>explore(d.name.toUpperCase())}>{d.name} ↗</button>)}
+        style={{transform:"translate(-50%,-50%) scale("+1/zoom+")"}} onClick={()=>explore(d.name.toUpperCase())}>{d.name} <Arrow direction="upRight"/></button>)}
     </div>
     <div className="zoom">
       <button aria-label="Zoom out" onClick={()=>setZoom(clamp(zoom-.25))}>−</button>
@@ -116,18 +117,20 @@ function PortfolioTitle(){
   useLayoutEffect(()=>{
     const box=anchor.current,button=title.current;
     const site=box.closest(".site"),hero=box.closest(".atlas");
-    let frame=0,layout;
+    let frame=0,layout,lastScroll=-1;
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const clamp01=v=>Math.min(1,Math.max(0,v));
     function paint(){
       frame=0;
       const scroll=Math.max(0,window.scrollY);
+      if(scroll===lastScroll || (lastScroll>=layout.distance && scroll>=layout.distance))return;
+      lastScroll=scroll;
       const ratio=clamp01(scroll/layout.distance);
       const p=reduce.matches?Number(ratio>.65):ratio*ratio*(3-2*ratio);
       site.style.setProperty("--fold",p);
       site.style.setProperty("--fade",clamp01(1-p*1.1));
-      site.style.setProperty("--lift",reduce.matches?"0px":Math.min(scroll,layout.distance)*.76+"px");
-      site.classList.toggle("compact",p>.82);
+      site.style.setProperty("--lift",reduce.matches?"0px":Math.min(scroll,layout.distance)*.55+"px");
+      site.classList.toggle("compact",p>.94);
       for(const part of layout.parts){
         const {el,x,y,dx,dy,scale}=part;
         el.style.transform="translate3d("+(x+p*dx)+"px,"+(y+p*dy)+"px,0) scale("+(1+(scale-1)*p)+")";
@@ -141,12 +144,13 @@ function PortfolioTitle(){
       const scales=Array.from(box.children,(el,i)=>sizes[i]/parseFloat(getComputedStyle(el).fontSize));
       const total=bounds[0].width*scales[0]+bounds[1].width*scales[1]+12;
       let left=mobile?(document.documentElement.clientWidth-total)/2:document.documentElement.clientWidth*.05;
-      layout={distance:Math.min(hero.offsetHeight*.63,innerHeight*.65),parts:bounds.map((rect,i)=>{
+      layout={distance:hero.offsetHeight*.72,parts:bounds.map((rect,i)=>{
         const x=rect.left,y=rect.top+window.scrollY,scale=scales[i];
         const target=left;
         left+=rect.width*scale+12;
         return {el:button.children[i],x,y,scale,dx:target-x,dy:center-rect.height*scale/2-y+(i?1:0)};
       })};
+      lastScroll=-1;
       if(frame)cancelAnimationFrame(frame);
       paint();
     }
@@ -155,12 +159,12 @@ function PortfolioTitle(){
     observer.observe(box);observer.observe(hero);
     measure();
     window.addEventListener("scroll",onScroll,{passive:true});
-    window.addEventListener("resize",measure);
+
     document.fonts.addEventListener("loadingdone",measure);
     return ()=>{
       observer.disconnect();
       window.removeEventListener("scroll",onScroll);
-      window.removeEventListener("resize",measure);
+
       document.fonts.removeEventListener("loadingdone",measure);
       cancelAnimationFrame(frame);
       site.classList.remove("compact");
@@ -170,25 +174,25 @@ function PortfolioTitle(){
   const words=<><span className="script-word">My</span> <span className="portfolio-word">PORTFOLIO</span></>;
   return <>
     <h1 className="wordmark" ref={anchor}>{words}</h1>
-    <button className="wordmark floating-title" aria-label="My portfolio — back to top" ref={title} onClick={()=>window.scrollTo({top:0,behavior:"smooth"})}>{words}</button>
+    <div className="wordmark floating-title" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();window.scrollTo({top:0})}}} aria-label="My portfolio — back to top" ref={title} onClick={()=>window.scrollTo({top:0,behavior:"smooth"})}>{words}</div>
   </>;
 }
 
 export default function Atlas({explore,showMap}){
   if(!showMap)return <section className="atlas nature">
-    <Bruma/>
+    <Freedom/>
     <div className="caption intro">
       <PortfolioTitle/>
       <p className="nature-credit">Photography by Alan Navarro</p>
     </div>
-    <button className="scroll-cue" aria-label="Scroll to featured photographs" onClick={()=>document.querySelector(".featured-section").scrollIntoView()}>↓</button>
+    <button className="scroll-cue" aria-label="Scroll to featured photographs" onClick={()=>document.querySelector(".featured-section").scrollIntoView()}><Arrow direction="down"/></button>
   </section>;
   return <section className="atlas">
     <div className="caption intro">
       <p className="eyebrow">Alan Navarro &nbsp; / &nbsp; Photography</p>
       <PortfolioTitle/>
 
-      <button className="enter" onClick={()=>explore("ALL")}>Explore all photos &nbsp; ↗</button>
+      <button className="enter" onClick={()=>explore("ALL")}>Explore all photos &nbsp; <Arrow direction="upRight"/></button>
     </div>
     <Globe explore={explore}/>
     <div className="atlas-foot">
