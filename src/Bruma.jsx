@@ -26,6 +26,7 @@ export default function Bruma(){
     const ctx=mist.current.getContext("2d");
     const width=360,height=192;
     const image=ctx.createImageData(width,height),noise=fogField();
+    const mobile=matchMedia("(max-width:850px) and (orientation:portrait)");
     const reduced=matchMedia("(prefers-reduced-motion: reduce)");
     let frame,last=0,time=0,x=0,y=0,tx=0,ty=0,gust=0,active=false;
     const sample=(a,b)=>noise[(Math.floor(b)&255)*256+(Math.floor(a)&255)];
@@ -35,12 +36,13 @@ export default function Bruma(){
       if(now-last<33&&!reduced.matches)return;
       const dt=Math.min(.06,(now-last)/1000);
       last=now;time+=dt;
+      const portrait=mobile.matches;
       x+=(tx-x)*dt*3;y+=(ty-y)*dt*3;
       gust*=Math.exp(-dt*1.6);
-      el.style.setProperty("--dx",x*13+"px");
+      el.style.setProperty("--dx",x*(portrait?8:13)+"px");
       el.style.setProperty("--dy",y*8+"px");
-      el.style.setProperty("--wind",(Math.sin(time*.48)*1.1+x*3+gust*2.7)+"deg");
-      const shift=time*3+x*12;
+      el.style.setProperty("--wind",(Math.sin(time*.48)*(portrait?5:1.1)+x*(portrait?7:3)+gust*(portrait?6:2.7))+"deg");
+      const shift=time*(portrait?17:3)+x*(portrait?32:12);
       for(let j=0;j<height;j++){
         const level=j/height,band=Math.exp(-((level-.58)**2)*13);
         const drift=shift+Math.sin(j*.043+time*.32)*6;
@@ -52,7 +54,7 @@ export default function Bruma(){
           const f=(sample(a,b)*(1-fx)+sample(a+1,b)*fx)*(1-fy)+(sample(a,b+1)*(1-fx)+sample(a+1,b+1)*fx)*fy;
           const k=(j*width+i)*4;
           image.data[k]=251;image.data[k+1]=249;image.data[k+2]=230;
-          image.data[k+3]=band*(70+f*214)*(1-.9*wake);
+          image.data[k+3]=band*(portrait?88+f*360:70+f*214)*(1-.9*wake);
         }
       }
       ctx.putImageData(image,0,0);
@@ -62,7 +64,7 @@ export default function Bruma(){
       const rect=hero.getBoundingClientRect();
       tx=2*(e.clientX-rect.left)/rect.width-1;
       ty=2*(e.clientY-rect.top)/rect.height-1;
-      gust=e.type==="pointerdown"?1:Math.max(gust,.4);
+      gust=e.type==="pointerdown"?1:Math.max(gust,portrait?.78:.4);
     }
     function settle(){tx=ty=0}
     const observer=new IntersectionObserver(([entry])=>{
