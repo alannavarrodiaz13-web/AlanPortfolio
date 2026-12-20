@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Ballet&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Ballet&family=Cormorant+Garamond:wght@300;400&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500&display=swap');
 
 * {
   box-sizing: border-box;
@@ -158,7 +158,7 @@ opacity: 0.5;
 .project-details h1 {
 margin: 0;
 
-font-family: "Ballet", cursive;
+font-family: "Ballet", "DM Serif Display", Georgia, serif;
 font-weight: 400;
 letter-spacing: 0;
 }
@@ -533,7 +533,7 @@ padding: 12vh 0;
 .location-intro h1 {
 margin: 0;
 
-font-family: "Ballet", cursive;
+font-family: "Ballet", "DM Serif Display", Georgia, serif;
 font-weight: 400;
 
 font-size: clamp(70px, 11vw, 150px);
@@ -984,7 +984,7 @@ padding-top: 60px;
 
 .shop-product-details h1 {
 margin: 0 0 40px;
-font-family: "Ballet", cursive;
+font-family: "Ballet", "DM Serif Display", Georgia, serif;
 font-weight: 400;
 font-size: clamp(50px, 7vw, 100px);
 line-height: 0.9;

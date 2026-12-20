@@ -1,0 +1,138 @@
+.site{background:#fcfcfa;color:#202b30}
+.site .navbar{height:94px;background:transparent;backdrop-filter:none;pointer-events:none}
+.site .navbar>*{pointer-events:auto}
+.site .logo{color:#283035;letter-spacing:.14em;font-weight:500}
+.site nav,.site .works-dropdown,.site .cart-panel,.pin,.zoom,.atlas-foot,.site .size-option,.site .back{
+ background:linear-gradient(145deg,#ffffffda,#ffffff7d);
+ border:1px solid #fff;
+ box-shadow:inset 0 1px 2px #fff,0 5px 24px #33546716,0 1px 4px #33546710;
+ -webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);
+ border-radius:50px
+}
+.site nav{gap:1px;padding:5px}
+.site nav button,.site .works-category{padding:12px 17px;border-radius:32px;color:#37454a;font-size:11px;transition:background .2s}
+.site nav button:hover,.site .nav-active,.site .works-category:hover,.site .works-category.active{background:#dae6ec99}
+.site .works-dropdown{border-radius:26px;padding:9px;top:82px;right:5vw;background-color:#ffffff80}
+.site .works-category{width:100%;text-align:left}
+.site .cart-panel{inset:12px 12px auto auto;height:calc(100dvh - 24px);width:min(430px,94vw);border-radius:32px;background-color:#ffffffa1}
+.site .size-option.selected,.site .enter,.site .add-to-cart,.site .checkout-preview{background:#23363d;border-radius:35px;color:white;border:0}
+.site .back{padding:13px 20px}
+.site .checkout-preview{display:block;text-align:center;text-decoration:none}
+.atlas{margin:-94px 0 60px;position:relative;display:grid;grid-template-columns:45% 55%;align-items:center;min-height:max(730px,100svh);padding:94px 0 110px;background:radial-gradient(ellipse at 74% 44%,#c4e3f6 0,#eaf5fa 38%,transparent 68%),linear-gradient(125deg,#fffdfa,#f7f8f6);overflow:hidden}
+.caption.intro{padding:0 0 0 7vw;position:relative;z-index:1;pointer-events:none}
+.caption .eyebrow{margin-bottom:3vw;opacity:.7}
+.caption h1{font-size:min(10vw,16vh);line-height:.75}
+.caption .contrast-title{font-size:.62em}
+.atlas button{cursor:pointer}
+.site .enter{font-size:13px;padding:17px 26px;pointer-events:auto;box-shadow:0 5px 18px #204a6026}
+.world{position:absolute;inset:0 0 0 43%;display:grid;place-items:center;overflow:visible}
+.sphere{position:relative;width:min(48vw,69svh);aspect-ratio:1}
+.sphere canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none;border-radius:50%;filter:drop-shadow(12px 30px 28px #42668038)}
+.sphere canvas:active{cursor:grabbing}
+.atlas .pin{position:absolute;white-space:nowrap;z-index:1;font-size:12px;font-weight:500;color:#162c38;padding:10px 14px;background-color:#ffffff85}
+.pin:before{content:"";display:inline-block;width:7px;height:7px;background:#1a675d;border-radius:50%;margin-right:7px}
+.zoom,.atlas-foot{position:absolute;bottom:5vh;display:flex;align-items:center;padding:5px;gap:3px}
+.zoom{right:6vw;z-index:3}
+.zoom button,.atlas-foot button{display:flex;align-items:center;justify-content:center;gap:11px;border:0;background:transparent;border-radius:48px;color:#213639;font-size:13px;padding:6px 17px 6px 6px}
+.zoom button{padding:0;width:40px;height:40px;font-size:20px}
+.zoom button:nth-child(2){font-size:12px;width:52px}
+.atlas-foot{left:7vw;z-index:2}
+.atlas-foot img{width:53px;height:44px;border-radius:30px;object-fit:cover}
+.atlas-foot button[aria-pressed=true],.atlas-foot button:hover,.zoom button:hover,.atlas .pin:hover{background:#fff;box-shadow:0 3px 12px #192e4114}
+.collection{padding:6vh 5vw;font-size:13px}
+.collection h1{font:400 9vw/1.1 "Ballet","DM Serif Display",Georgia,serif;text-transform:capitalize;margin:30px 0 10px}
+.collection button,button.shop-button{cursor:pointer;border:none;background:none;padding:0}
+.shop-product-page .project-image{background:linear-gradient(120deg,#ddd9d0,#f1eee8);padding:6vw;display:grid;place-items:center}
+.shop-product-page .project-image img{width:auto;max-width:90%;max-height:62vh;border:7px solid #26231e;padding:3vw;background:white;box-shadow:9px 16px 24px #352a2255}
+@media(max-width:850px){
+.site .navbar{flex-direction:column;justify-content:center;gap:10px;height:105px}
+.site .navbar nav{gap:0;max-width:98vw}
+.site .navbar nav button{padding:11px 2.4vw;font-size:10px}
+.site .works-dropdown{top:97px}
+.atlas{margin-top:-105px;display:flex;flex-direction:column;justify-content:space-between;padding:126px 0 20px;gap:17px;min-height:100svh}
+.caption.intro{text-align:center;padding:0}
+.caption h1{font-size:clamp(65px,16vw,86px);line-height:.83}
+.caption .contrast-title{font-size:.66em}
+.site .enter{padding:12px 20px}
+.world{position:relative;inset:auto;width:100%;height:clamp(314px,46svh,540px);border-radius:0;padding-bottom:58px}
+.sphere{width:min(74vw,clamp(240px,36svh,430px))}
+.zoom{right:auto;bottom:3px}
+.atlas-foot{position:static}
+.atlas-foot button{font-size:12px;padding-right:10px;gap:6px}
+.atlas-foot img{width:42px;height:36px}
+.collection h1{font-size:14vw}
+}
+.caption h1{line-height:.89;font-size:min(9vw,14vh)}
+.caption .eyebrow{margin-bottom:clamp(42px,4.7vw,80px)}
+.caption h1 .contrast-title{display:inline-block;margin-top:.34em;line-height:1}
+@media(max-width:850px){
+.caption h1{font-size:clamp(65px,16vw,86px)}
+.caption .eyebrow{margin-bottom:32px}
+}
+@media(min-width:851px) and (max-height:820px){
+
+.caption .eyebrow{margin-bottom:50px}
+}
+.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:2vw;padding:0 5vw 12vh}
+.folders button{cursor:pointer;background:none;text-align:left;border:none;padding:0;color:inherit}
+.folder-cover{display:grid;place-items:center;aspect-ratio:1.55;border-radius:26px;overflow:hidden;background:linear-gradient(145deg,#e4f2f5,#eeeae2);color:#78919b}
+.folder-cover img{width:100%;height:100%;min-height:0;object-fit:cover;transition:transform .65s}
+.folders button:hover img{transform:scale(1.045)}
+.folder-title{display:block;font:italic 30px "DM Serif Display",Georgia,serif;margin:16px 0 5px}
+.folders small{color:#58646b}
+
+.caption .enter{margin-top:clamp(28px,5vh,60px)}
+@media(max-width:850px){.folders{gap:34px}.caption .enter{margin-top:18px}}
+
+/* The in-flow heading supplies the starting positions of the two words. */
+.caption.intro{z-index:auto}
+.caption .wordmark{display:flex;flex-direction:column;align-items:flex-start;margin:0;padding:0;border:0;background:none;color:inherit}
+.caption h1.wordmark{opacity:0}
+.wordmark span{display:block;width:max-content;white-space:nowrap;transform-origin:top left}
+.script-word{font:400 min(9vw,14vh)/.89 "Ballet","DM Serif Display",Georgia,serif;letter-spacing:0}
+.portfolio-word{font:300 min(5.35vw,8.5vh)/1.1 "The Seasons","Cormorant Garamond","Times New Roman",serif;letter-spacing:.045em}
+h1.wordmark .portfolio-word{margin-top:.62em}
+.caption .floating-title{position:fixed;inset:0 auto auto 0;width:0;height:0;z-index:12;pointer-events:none}
+.floating-title span{position:absolute;top:0;left:0;will-change:transform}
+.compact .floating-title span{pointer-events:auto}
+.floating-title:focus-visible span{outline:1px solid currentColor}
+.landing .navbar::before{content:"";position:absolute;inset:0;background:#fcfcfad9;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);z-index:-1;opacity:var(--fold,0)}
+.landing .navbar .logo{opacity:clamp(0,1 - var(--fold,0)*2,1)}
+.compact .navbar .logo{pointer-events:none}
+.landing .world{opacity:var(--fade,1);translate:0 var(--lift,0px)}
+.landing .caption .eyebrow,.landing .caption .enter,.landing .atlas-foot{opacity:var(--fade,1)}
+.compact :is(.world,.atlas-foot,.caption .enter){visibility:hidden}
+.landing .atlas{background:transparent}
+.landing .atlas:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 74% 44%,#c4e3f6 0,#eaf5fa 38%,transparent 68%),linear-gradient(125deg,#fffdfa,#f7f8f6);opacity:var(--fade,1)}
+.landing .caption .enter{position:relative}
+.landing .featured-section{scroll-margin-top:115px}
+@media(max-width:850px){
+.caption .wordmark{align-items:center}
+.script-word{font-size:clamp(65px,16vw,86px)}
+.portfolio-word{font-size:clamp(36px,10vw,55px)}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.landing .nature.atlas{display:grid;grid-template-columns:1fr;place-items:center;min-height:100svh;padding:120px 0 98px;background:#fcfcfa}
+.landing .nature.atlas:before{display:none}
+.nature .caption.intro{padding:0;text-align:center;width:100%;max-width:none;color:#203b33}
+.nature .caption .wordmark{align-items:center}
+.nature .script-word{font-size:clamp(90px,min(12vw,17vh),200px)}
+.nature .portfolio-word{font-size:clamp(42px,min(6vw,9vh),105px);letter-spacing:.085em}
+.nature-credit{font-size:10px;font-weight:500;letter-spacing:.23em;text-transform:uppercase;position:relative;margin:32px 0 0;opacity:var(--fade,1)}
+.bruma,.bruma>*{position:absolute;pointer-events:none}
+.bruma{inset:0;overflow:hidden;background:#d9e3ce;opacity:var(--fade,1);translate:0 var(--lift,0px)}
+.bruma img{width:125%;height:160%;object-fit:cover;object-position:50% 34%;top:-4%;left:-12%;transform:translate(var(--dx,0px),var(--dy,0px));filter:blur(3px) sepia(.34) saturate(.8);opacity:.88}
+.bruma canvas{width:110%;height:110%;inset:-5%;filter:blur(7px)}
+.haze{inset:0;background:radial-gradient(ellipse 52% 80% at 50% 43%,#fffdebd6,#edf3df55 61%,transparent),linear-gradient(180deg,#ffffed63,transparent 58%,#18382754)}
+.bough{width:clamp(420px,47vw,1100px);top:-14%;right:-13%;transform-origin:50% 15%;transform:scaleX(-1) rotate(var(--wind,0deg));filter:blur(11px);opacity:.48}
+.nature .scroll-cue{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);border:1px solid #fff9;border-radius:50%;width:46px;height:46px;background:#fff3;color:white;font:22px Georgia;backdrop-filter:blur(8px);opacity:var(--fade,1)}
+.compact .scroll-cue{visibility:hidden}
+.landing:has(.nature) .navbar .logo{color:white;text-shadow:0 1px 5px #14281e70}
+@media(max-width:850px){
+.nature .script-word{font-size:clamp(76px,20vw,116px)}
+.nature .portfolio-word{font-size:clamp(34px,10vw,62px)}
+.nature-credit{font-size:9px}
+.bough{right:-52%;top:-9%;opacity:.38}
+.landing:has(.nature) .navbar .logo{color:#203b33;text-shadow:none}
+}
+
