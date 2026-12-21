@@ -67,7 +67,7 @@ const destination = destinations.find(d=>d.name.toUpperCase()===worksFilter);
 const parent = destinations.find(d=>d.folders.some(folder=>folder.toUpperCase()===worksFilter));
 const filteredProjects = worksFilter==="ALL" ? projects :
   worksFilter==="FEATURED" ? featuredProjects :
-  projects.filter(p=>destination ? destination.folders.includes(p.location) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
+  projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
 const openHome = () => {
 setShowMap(false);
@@ -215,7 +215,7 @@ return ( <div className={landing?"site landing":"site"}>
         {destination ? <section className="folders" aria-label={destination.name}>
           {destination.folders.map(folder=>{
             const photos=filteredProjects.filter(p=>inFolder(p,folder));
-            const cover=photos.find(p=>p.id===34) ?? photos[0];
+            const cover=photos.find(p=>p.id===(folder==="Serengeti"?1:34)) ?? photos[0];
             return <button key={folder} onClick={()=>selectWorksCategory(folder.toUpperCase())}>
               <span className="folder-cover">{cover ? <img src={cover.image} alt=""/> :
                 <svg viewBox="0 0 64 48" width="56" aria-hidden="true"><path d="M4 13V9Q4 5 9 5H25L32 12H55Q60 12 60 17V38Q60 43 55 43H9Q4 43 4 38Z M4 17H60" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>}</span>

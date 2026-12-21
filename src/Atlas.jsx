@@ -1,7 +1,7 @@
 import Arrow from "./Arrow";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import Freedom from "./Freedom";
-import {destinations} from "./data";
+import {destinations,projects} from "./data";
 import {createGlobe} from "./earth";
 
 const clamp=n=>Math.min(3,Math.max(1,n));
@@ -203,7 +203,7 @@ export default function Atlas({explore,showMap}){
     </div>
     <button className="scroll-cue" aria-label="Scroll to featured photographs" onClick={()=>document.querySelector(".featured-section").scrollIntoView()}><Arrow direction="down"/></button>
   </section>;
-  return <section className="atlas">
+  return <><section className="atlas">
     <div className="caption intro">
       <p className="eyebrow">Wildlife &amp; Nature Photography</p>
       <PortfolioTitle/>
@@ -211,9 +211,55 @@ export default function Atlas({explore,showMap}){
       <button className="enter" onClick={()=>explore("ALL")}>Explore all photos &nbsp; <Arrow direction="upRight"/></button>
     </div>
     <Globe explore={explore}/>
-    <div className="atlas-foot">
-      {destinations.map(d=><button key={d.name} onClick={()=>explore(d.name.toUpperCase())}><img src={d.cover} alt=""/>{d.name}</button>)}
-    </div>
   </section>
+  <section className="journeys" aria-label="Destinations">
+    {destinations.map(d=><Ticket key={d.name} name={d.name} explore={explore}/>)}
+  </section></>
 }
 
+const pairs={Tanzania:[1,41],Catalunya:[36,35]};
+function Ticket({name,explore}){
+  const [progress,setProgress]=useState(0);
+  const drag=useRef(null);
+  const [moving,setMoving]=useState(false);
+  const open=progress===1;
+  function start(e){
+    if(!e.isPrimary || e.button!==0)return;
+    const track=e.currentTarget;
+    track.setPointerCapture(e.pointerId);
+    drag.current={id:e.pointerId,x:e.clientX,initial:progress,width:track.clientWidth-46};
+    setMoving(true);
+  }
+  function finish(e){
+    const d=drag.current;
+    if(!d || d.id!==e.pointerId)return;
+    drag.current=null;
+    setMoving(false);
+    const dx=e.clientX-d.x;
+    setProgress(e.type==="pointercancel"?d.initial:Math.abs(dx)<6?1-d.initial:Number(d.initial+dx/d.width>.42));
+  }
+  return <article className={moving?"ticket moving":"ticket"} style={{"--cut":progress}}>
+    <div className="ticket-row">
+      <button className="tear" aria-expanded={open} aria-label={(open?"Hide ":"Reveal ")+name+" photographs"}
+        onPointerDown={start} onPointerUp={finish} onPointerCancel={finish}
+        onClick={e=>{if(e.detail===0)setProgress(open?0:1)}}
+        onPointerMove={e=>{
+          const d=drag.current;
+          if(d?.id===e.pointerId)setProgress(Math.max(0,Math.min(1,d.initial+(e.clientX-d.x)/d.width)));
+        }}>
+        <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round">
+          <path d="M29 16Q29 14 25 14L20 14 11 3H8L12 14 5 15 2 11H1L2 16 1 21H2L5 17 12 18 8 29H11L20 18H25Q29 18 29 16Z"/>
+        </svg>
+      </button>
+      <button className="ticket-title" onClick={()=>explore(name.toUpperCase())}>{name} <Arrow direction="upRight"/></button>
+    </div>
+    <div className="ticket-window" aria-hidden={!open}>
+      <button tabIndex={open?0:-1} onClick={()=>explore(name.toUpperCase())} aria-label={"Explore "+name}>
+        {pairs[name].map(id=>{
+          const p=projects.find(photo=>photo.id===id);
+          return <img key={id} loading="lazy" src={p.image} alt={p.title}/>;
+        })}
+      </button>
+    </div>
+  </article>
+}
