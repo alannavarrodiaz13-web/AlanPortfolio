@@ -1,25 +1,12 @@
-import { getGelatoTemplate } from "../lib/gelato.js";
+import owner from "../lib/owner.js"
+import {createHash} from "node:crypto"
+import {getGelatoTemplate} from "../lib/gelato.js"
 
-export default async function handler(req, res) {
-  if (req.method !== "GET") {
-    return res.status(405).json({ error: "Method not allowed" });
-  }
-
-  const { templateId } = req.query;
-
-  if (!templateId) {
-    return res.status(400).json({ error: "Missing templateId" });
-  }
-
-  try {
-    const template = await getGelatoTemplate(templateId);
-
-    return res.status(200).json(template);
-  } catch (error) {
-    console.error("Gelato template error:", error);
-
-    return res.status(500).json({
-      error: error.message,
-    });
-  }
+export default async function handler(req,res){
+ res.setHeader("Cache-Control","private, no-store")
+ const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
+ if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).end()
+ if(req.method!=="GET"||!/^[-a-f0-9]{36}$/.test(req.query.templateId))return res.status(400).end()
+ try{return res.json(await getGelatoTemplate(req.query.templateId))}
+ catch{return res.status(502).end()}
 }

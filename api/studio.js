@@ -12,6 +12,13 @@ export default async function handler(req,res){
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
  if(action==="open")return res.json({ok:true})
+ if(action==="status"){
+  try{
+   const item=(await listStoreProducts(store)).find(p=>p.id===req.body.id)
+   if(!item)return res.status(404).json({error:"Producto no encontrado."})
+   return res.json({state:item.publishingErrorCode||item.errors?.length?"error":item.status})
+  }catch{return res.status(502).json({error:"No se pudo consultar el estado."})}
+ }
  if(!Object.hasOwn(templates,kind)||typeof title!=="string"||!title.trim()||title.length>120)return res.status(400).json({error:"Revisa el formato y el título (máximo 120 caracteres)."})
  try{
   const products=await listStoreProducts(store)

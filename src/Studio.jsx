@@ -69,7 +69,21 @@ export default function Studio({request}){
    info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality])
- const [notice,notify]=useState("")
+ const [notice,notify]=useState(""),[pending,track]=useState("")
+ useEffect(()=>{
+  if(!pending)return
+  let active=true,n=0
+  const timer=setInterval(async()=>{
+   try{
+    const {state}=await request({action:"status",id:pending})
+    if(!active)return
+    if(state==="active"){notify("Publicado en Gelato. Shop se actualizará en unos minutos.");track("")}
+    else if(/error|fail/i.test(state)){notify("Gelato no pudo procesarlo. Abre la tienda para revisar el diseño.");track("")}
+   }catch{}
+   if(++n>=24)clearInterval(timer)
+  },15000)
+  return ()=>{active=false;clearInterval(timer)}
+ },[pending,request])
  async function publish(){
   if(!title.trim()||!ready||busy)return
   const kind=paper?(vertical?"portrait":"landscape"):format
@@ -86,7 +100,7 @@ export default function Studio({request}){
    const {put}=await import("@vercel/blob/client")
    await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
    notify("Creando el producto en Gelato…")
-   await request({action:"publish",kind,title:label,pathname})
+   const result=await request({action:"publish",kind,title:label,pathname});track(result.id)
    notify("Gelato ha recibido el producto. Aparecerá en Shop cuando termine de generar las imágenes.")
   }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
   finally{B(false)}
@@ -123,5 +137,5 @@ export default function Studio({request}){
  <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  <hr/><button disabled={busy||!ready||!title.trim()||(paper&&format!=="A4")} onClick={publish}>Publicar en Gelato y Shop</button>
  <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Tienda Field Notes · Solo catálogo, sin cobros ni pedidos."}</small>
- <p role="status">{notice}</p><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main>
+ <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main>
 }
