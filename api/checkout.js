@@ -1,15 +1,16 @@
-const titles=["Elephants","Giraffe & Birds","Focus on the freedom"];
+const titles=["Elephants","Giraffe & Birds","Focus on the freedom","Butterfly I · Natural tote","Just here · iPhone 16 Pro Max"];
 
 export default async function checkout(req,res){
   res.setHeader("Cache-Control","no-store");
   const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env;
   const prices={A4:Number(process.env.PRINT_A4_CENTS),A3:Number(process.env.PRINT_A3_CENTS)};
   const enabled=["live","test"].includes(mode)&&key?.startsWith("sk_"+mode+"_")&&pub?.startsWith("pk_"+mode+"_")&&Object.values(prices).every(n=>Number.isSafeInteger(n)&&n>=100&&n<=100000);
+  if(mode==="test") Object.assign(prices,{A5:100,A2:300,Tote:400,Case:500});
   if(req.method==="GET")return res.status(200).json(enabled?{prices,pub,mode}:{mode:"off"});
   if(req.method!=="POST")return res.status(405).end();
   if(!enabled)return res.status(503).end();
   const {index,size,amount}=req.body??{};
-  if(!Number.isInteger(index)||!titles[index]||!["A4","A3"].includes(size)||amount!==prices[size])return res.status(400).end();
+  if(!Number.isInteger(index)||!titles[index]||!(index<3?["A5","A4","A3","A2"]:[index===3?"Tote":"Case"]).includes(size)||!Number.isSafeInteger(prices[size])||amount!==prices[size])return res.status(400).end();
   const title=titles[index];
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",

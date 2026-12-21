@@ -2,11 +2,8 @@ import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
 
-const prints=[
-  ["Elephants","Serengeti","elephants/1"],
-  ["Giraffe & Birds","Serengeti","giraffe/birds"],
-  ["Focus on the freedom","Garraf","artyy"]
-];
+import {designs} from "./Studio";
+const prints=designs.slice(0,3);
 
 function Sheet({index}){
   const [name,place,path]=prints[index];
@@ -32,10 +29,10 @@ function loadStripe(){
 }
 
 function Options({index,config}){
-  const [size,setSize]=useState("A4");
+  const [size,setSize]=useState(designs[index][3]);
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
-  const title=prints[index][0];
+  const title=designs[index][0];
   const amount=config?.prices?.[size];
   function dispose(){
     generation.current++;
@@ -70,12 +67,14 @@ function Options({index,config}){
   }
   return <>
     <div className="print-options">
-      <select aria-label={"Size for "+title} value={size} onChange={e=>setSize(e.target.value)}>
+      {index<3?<select aria-label={"Size for "+title} value={size} onChange={e=>setSize(e.target.value)}>
+        <option value="A5">A5 · 14.8 × 21 cm</option>
         <option value="A4">A4 · 21 × 29.7 cm</option>
         <option value="A3">A3 · 29.7 × 42 cm</option>
-      </select>
+        <option value="A2">A2 · 42 × 59.4 cm</option>
+      </select>:<span>{index===3?"Natural cotton":"iPhone 16 Pro Max"}</span>}
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
-        <a href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Field Notes — "+title+" · "+size+" print")}>Enquire <Arrow direction="upRight"/></a>}
+        <a href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Field Notes — "+title+" · "+size)}>Enquire <Arrow direction="upRight"/></a>}
     </div>
     {amount&&<small>Spain only · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
@@ -108,6 +107,17 @@ function Prints(){
           <Options index={i} config={config}/>
         </article>
       })}
+    </section>
+    <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
+      {designs.slice(3).map(([title,place,file,type],i)=><article key={type}>
+        <div className="fn-stage" style={{cursor:"default"}}><div className={i?"fnCase":"fnBag"}>
+          <img alt={title} src={"/photos/"+file+".jpg"}/>
+          <div>{title}<small>{place.toUpperCase()} / 2026 · A L A N   N A V A R R O</small></div>
+        </div></div>
+        <div className="fn-info"><h2>{title}</h2></div>
+        <small>{i?"Phone case":"Tote bag"} · {place}</small>
+        <Options index={3+i} config={config}/>
+      </article>)}
     </section>
     <dialog ref={dialog} className="fn-view" aria-label="Print preview" onClick={e=>{if(e.target===dialog.current)dialog.current.close()}} onKeyDown={e=>{if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)}}>
       <button aria-label="Close preview" onClick={()=>dialog.current.close()}>×</button>

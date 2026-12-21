@@ -45,3 +45,14 @@ body:has(.fn-view[open]){overflow:hidden}
 .print-checkout button{float:right;font-size:20px;padding:8px 14px}
 .print-checkout>div{clear:both}
 body:has(.print-checkout[open]){overflow:hidden}
+.fnBag,.fnCase{position:relative;container-type:inline-size;box-shadow:4px 10px 20px #49372638;color:#222b24;font-family:Georgia,serif}
+.fnBag{width:42%;aspect-ratio:1/1.09;margin-top:19%;background:linear-gradient(95deg,#cbbca3,#eee3cd 8%,#f5ecd9 64%,#dccdb4);border-radius:1% 1% 5% 5%}
+.fnBag:before{content:"";position:absolute;bottom:99%;left:25%;width:50%;height:43%;border:3cqw solid #deceb2;border-bottom:none;border-radius:60% 60% 0 0}
+.fnBag img,.fnCase img{position:absolute;object-fit:cover}
+.fnBag img{left:16%;top:18%;width:68%;height:61%}
+.fnBag div{position:absolute;left:16%;top:81%;width:68%;font-size:4cqw}
+.fnCase{width:31%;aspect-ratio:100/205;border-radius:16% / 8%;overflow:hidden;border:2px solid #444}
+.fnCase img{inset:0;width:100%;height:100%}
+.fnCase:before{content:"";position:absolute;z-index:1;left:6%;top:3%;width:48%;aspect-ratio:1;border-radius:22%;background:#dfdcd3;box-shadow:inset 1px 2px 6px #0006}
+.fnCase div{position:absolute;bottom:8%;left:10%;width:80%;background:#fffdf7ed;text-align:center;padding:4% 0;font-size:5cqw}
+.site .fn-grid .fnCase small,.site .fn-grid .fnBag small{display:block;color:inherit;font:2cqw Arial;letter-spacing:0;margin:1cqw 0 0}
