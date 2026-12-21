@@ -7,7 +7,7 @@ import {createGlobe} from "./earth";
 const clamp=n=>Math.min(3,Math.max(1,n));
 const rad=Math.PI/180;
 const zero=()=>[0,0,0];
-const initial=()=>compose(turn([18*rad,0,0]),turn([0,-15*rad,0]));
+const initial=()=>compose(turn([40*rad,0,0]),turn([0,3.7*rad,0]));
 function turn(v){
   const length=Math.hypot(...v);
   const k=length ? Math.sin(length/2)/length : 0;
@@ -36,7 +36,19 @@ function Globe({explore}){
   const motion=useRef({q:initial(),speed:zero()});
   useEffect(()=>{
     const el=canvas.current,m=motion.current;
-    let frame,last=0;
+    let frame,last=0,timer;
+    m.stopReturn=()=>{clearTimeout(timer);m.home=null};
+    m.schedule=()=>{
+      m.stopReturn();
+      timer=setTimeout(()=>{
+        if(fingers.current.size)return;
+        m.speed=zero();
+        const target=initial();
+        const sign=m.q.reduce((sum,v,i)=>sum+v*target[i],0)<0?-1:1;
+        m.home={from:m.q,to:target.map(v=>sign*v),start:performance.now()};
+        m.animate();
+      },2200);
+    };
     let radius=el.getBoundingClientRect().width*.48/Number(el.parentElement.dataset.zoom);
     const resize=new ResizeObserver(([entry])=>{
       radius=entry.contentRect.width*.48;
@@ -50,6 +62,15 @@ function Globe({explore}){
       last=now;
       m.q=compose(turn(m.speed.map(v=>v*dt)),m.q);
       m.speed=m.speed.map(v=>v*Math.exp(-dt/620));
+      if(m.home){
+        const {from,to,start}=m.home;
+        const t=Math.max(0,Math.min(1,(now-start)/1650));
+        const ease=t*t*(3-2*t);
+        const q=from.map((v,i)=>v+(to[i]-v)*ease);
+        const norm=Math.hypot(...q);
+        m.q=q.map(v=>v/norm);
+        if(t===1)m.home=null;
+      }
       m.draw??=createGlobe(el,()=>m.animate());
       // Filter orientation once for both the canvas and the labels.
       const prev=m.rendered??m.q;
@@ -74,11 +95,11 @@ function Globe({explore}){
       });
       frame=0;
       if(Math.hypot(...m.speed)<=.000008)m.speed=zero();
-      if(settling||Math.hypot(...m.speed)>0)m.animate();
+      if(m.home||settling||Math.hypot(...m.speed)>0)m.animate();
     }
     m.animate=()=>{if(!frame)frame=requestAnimationFrame(tick)};
     m.animate();
-    return ()=>{resize.disconnect();m.animate=()=>{};cancelAnimationFrame(frame);el.removeEventListener("wheel",wheel)};
+    return ()=>{m.stopReturn();resize.disconnect();m.animate=()=>{};cancelAnimationFrame(frame);el.removeEventListener("wheel",wheel)};
   },[]);
   function move(e){
     const map=fingers.current,prev=map.get(e.pointerId),m=motion.current;
@@ -107,6 +128,7 @@ function Globe({explore}){
   function release(e){
     const m=motion.current,prev=fingers.current.get(e.pointerId);
     fingers.current.delete(e.pointerId);
+    if(prev && !fingers.current.size)m.schedule();
     if(prev && !fingers.current.size && e.timeStamp-prev.timeStamp<90 && !matchMedia("(prefers-reduced-motion: reduce)").matches){
       m.speed=m.v.map(v=>v/Math.max(1,Math.hypot(...m.v)/.005));
       m.animate();
@@ -115,14 +137,14 @@ function Globe({explore}){
   return <div className="world">
     <div className="sphere" data-zoom={zoom} style={{"--pin-scale":1/zoom,transform:"scale("+zoom+")"}}>
       <canvas ref={canvas} width="2048" height="2048" aria-label="Drag to rotate, pinch or Shift-scroll to zoom"
-        onPointerDown={e=>{motion.current.v=motion.current.speed=zero();fingers.current.set(e.pointerId,e);e.currentTarget.setPointerCapture(e.pointerId)}}
-        onPointerUp={release} onLostPointerCapture={e=>fingers.current.delete(e.pointerId)} onPointerMove={move}/>
+        onPointerDown={e=>{motion.current.stopReturn();motion.current.v=motion.current.speed=zero();fingers.current.set(e.pointerId,e);e.currentTarget.setPointerCapture(e.pointerId)}}
+        onPointerUp={release} onLostPointerCapture={release} onPointerMove={move}/>
       {destinations.map((d,i)=><button key={d.name} ref={el=>{pins.current[i]=el}} className="pin"
         onClick={()=>explore(d.name.toUpperCase())}>{d.name} <Arrow direction="upRight"/></button>)}
     </div>
     <div className="zoom">
       <button aria-label="Zoom out" onClick={()=>setZoom(clamp(zoom-.25))}>−</button>
-      <button aria-label="Reset globe" onClick={()=>{const m=motion.current;m.q=initial();m.rendered=m.q;m.speed=zero();m.animate();setZoom(1)}}>{Math.round(zoom*100)}%</button>
+      <button aria-label="Reset globe" onClick={()=>{const m=motion.current;m.stopReturn();m.q=initial();m.rendered=m.q;m.speed=zero();m.animate();setZoom(1)}}>{Math.round(zoom*100)}%</button>
       <button aria-label="Zoom in" onClick={()=>setZoom(clamp(zoom+.25))}>+</button>
     </div>
   </div>
@@ -241,20 +263,23 @@ function Ticket({destination,explore}){
     const width=track.width-46;
     const x=globe.left+globe.width/2-track.left-23;
     const y=Math.min(-155,globe.top+globe.height*.88-track.top-26);
-    const bend=Math.min(92,width*.19);
-    const start=Math.min(progress,.78)*width;
-    // A straight run followed by a bank into the lower edge of the globe.
+    const radius=Math.min(53,width*.145);
+    const start=progress*.78*width;
+    const end=width-radius*1.35;
     const frames=[];
-    for(let i=0;i<=60;i++){
-      const t=i/60, u=Math.max(0,(t-.36)/.64), v=1-u;
-      const end=width-bend;
-      const px=t<.36?start+(end-start)*t/.36:
-        v**3*end+3*v*v*u*(width+bend*.48)+3*v*u*u*(width-bend*.22)+u**3*x;
-      const py=3*v*u*u*y*.62+u**3*y;
-      const angle=Math.atan2(py-(frames.at(-1)?.y??0),px-(frames.at(-1)?.x??start))*180/Math.PI;
-      frames.push({x:px,y:py,transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.75)+")",opacity:Math.min(1,4*v)});
+    // Keep full size through the loop, then bank towards Spain.
+    for(let i=0;i<=120;i++){
+      const t=i/120;
+      const a=Math.min(1,Math.max(0,(t-.26)/.46))*2*Math.PI;
+      const u=Math.max(0,(t-.72)/.28);
+      const v=1-u;
+      const entry=end+(start-end)*Math.max(0,1-t/.26);
+      const px=entry+radius*Math.sin(a)+2*v*u*radius*1.45+u*u*(x-end);
+      const py=radius*(Math.cos(a)-1)+u*u*y;
+      const angle=u===0?-a/rad:-360+Math.atan2(u*y,(1-2*u)*radius*1.45+u*(x-end))/rad;
+      frames.push({transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.8)+")",opacity:Math.min(1,3*v)});
     }
-    icon.animate(frames.map(f=>({transform:f.transform,opacity:f.opacity})),{duration:880,easing:"cubic-bezier(.22,.15,.4,1)"});
+    icon.animate(frames,{duration:1450,easing:"linear"});
   }
   const [progress,setProgress]=useState(0);
   const drag=useRef(null);
@@ -274,16 +299,18 @@ function Ticket({destination,explore}){
     setMoving(false);
     const dx=e.clientX-d.x;
     if(e.type==="pointercancel")setProgress(d.initial);
-    else launch(Math.abs(dx)<6?1-d.initial:Number(dx>0));
+    else if(!d.initial && dx<18)setProgress(0);
+    else if(d.initial && dx>6)setProgress(1);
+    else launch(1-d.initial);
   }
   return <article className={moving?"ticket moving":"ticket"} style={{"--cut":progress}}>
     <div className="ticket-row">
       <button className="tear" aria-expanded={open} aria-label={(open?"Hide ":"Reveal ")+name+" photographs"}
         onPointerDown={start} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){setProgress(drag.current.initial);drag.current=null;setMoving(false)}}}
-        onClick={e=>{if(e.detail===0)launch(open?0:1)}}
+        onClick={e=>{if(e.detail===0)launch(open?0:1)}} aria-description="Drag right to take off, or press Enter"
         onPointerMove={e=>{
           const d=drag.current;
-          if(d?.id===e.pointerId)setProgress(Math.max(0,Math.min(1,d.initial+(e.clientX-d.x)/d.width)));
+          if(d?.id===e.pointerId)setProgress(Math.max(0,Math.min(d.initial?1:.99,d.initial+(e.clientX-d.x)/d.width)));
         }}>
         <svg ref={plane} aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round">
           <path d="M29 16Q29 14 25 14L20 14 11 3H8L12 14 5 15 2 11H1L2 16 1 21H2L5 17 12 18 8 29H11L20 18H25Q29 18 29 16Z"/>

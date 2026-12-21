@@ -104,7 +104,12 @@ window.scrollTo(0, 0);
 
 const landing = atlas && page==="home" && !selectedProject;
 return ( <div onClickCapture={e=>{
-  if(e.target.closest("button:not(.tear),a,[role=button],.photo-card")) navigator.vibrate?.(9);
+  const control=e.target.closest("button:not(.tear),a,[role=button],.photo-card");
+  if(!control)return;
+  if(navigator.vibrate?.(14))return;
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    control.animate([{filter:"brightness(.88)"},{filter:"brightness(1.05)"},{filter:"brightness(1)"}],{duration:240});
+  }
 }} className={landing?"site landing":"site"}>
 
 
