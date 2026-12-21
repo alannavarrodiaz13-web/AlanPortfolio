@@ -99,7 +99,7 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .landing .navbar::before{content:"";position:absolute;inset:0;background:#fcfcfad9;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);z-index:-1;opacity:var(--fold,0)}
 .landing .navbar .logo{opacity:clamp(0,1 - var(--fold,0)*2,1)}
 .compact .navbar .logo{pointer-events:none}
-.landing .world{opacity:var(--fade,1);translate:0 var(--lift,0px)}
+.landing .world{opacity:var(--fade,1)}
 .landing .caption .eyebrow,.landing .caption .enter,.landing .atlas-foot{opacity:var(--fade,1)}
 .compact :is(.world,.atlas-foot,.caption .enter){visibility:hidden}
 .landing .atlas{background:transparent}
@@ -164,4 +164,5 @@ h1.wordmark .portfolio-word{margin-top:.62em}
   .site .project-details h1,.site .simple-page h1,.site .collection h1{font-size:clamp(36px,11vw,65px);padding-inline:.46em .2em}
   .nature .navbar,.landing .navbar::before{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+
 

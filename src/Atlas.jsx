@@ -145,7 +145,7 @@ function PortfolioTitle(){
       const p=reduce.matches?Number(ratio>.65):ratio*ratio*(3-2*ratio);
       site.style.setProperty("--fold",p);
       site.style.setProperty("--fade",clamp01(1-p*1.1));
-      site.style.setProperty("--lift",reduce.matches?"0px":Math.min(scroll,layout.distance)*.55+"px");
+
       site.classList.toggle("compact",p>.94);
       for(const part of layout.parts){
         const {el,x,y,dx,dy,scale}=part;
@@ -184,7 +184,7 @@ function PortfolioTitle(){
       document.fonts.removeEventListener("loadingdone",measure);
       cancelAnimationFrame(frame);
       site.classList.remove("compact");
-      for(const key of ["--fold","--lift","--fade"])site.style.removeProperty(key);
+      for(const key of ["--fold","--fade"])site.style.removeProperty(key);
     };
   },[]);
   const words=<><span className="script-word">My</span> <span className="portfolio-word">PORTFOLIO</span></>;
@@ -216,3 +216,4 @@ export default function Atlas({explore,showMap}){
     </div>
   </section>
 }
+
