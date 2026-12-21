@@ -1,4 +1,4 @@
-import Studio from './Studio.jsx'
+import Gate from './Gate.jsx'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
@@ -6,6 +6,6 @@ import App from './App.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {location.hash==="#studio"?<Studio/>:<App/>}
+    {location.hash==="#studio"?<Gate/>:<App/>}
   </StrictMode>,
 )

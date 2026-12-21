@@ -1,0 +1,40 @@
+import {createHash,randomUUID} from 'node:crypto'
+import {head,issueSignedToken,presignUrl} from '@vercel/blob'
+import {generateClientTokenFromReadWriteToken} from '@vercel/blob/client'
+import owner from './lib/owner.js'
+import {templates,store} from './lib/field.js'
+import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from './lib/gelato.js'
+
+export default async function handler(req,res){
+ res.setHeader("Cache-Control","private, no-store")
+ if(req.method!=="POST")return res.status(405).end()
+ const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
+ if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
+ const {action,title,kind,pathname}=req.body||{}
+ if(action==="open")return res.json({ok:true})
+ if(!Object.hasOwn(templates,kind)||typeof title!=="string"||!title.trim()||title.length>120)return res.status(400).json({error:"Revisa el formato y el título (máximo 120 caracteres)."})
+ try{
+  const products=await listStoreProducts(store)
+  if(products.some(p=>p.title===title))return res.status(409).json({error:"Ya existe ese título en Gelato. Revisa la tienda antes de crear otra versión."})
+  if(action==="upload"){
+   const path="field/"+randomUUID()+".png"
+   const token=await generateClientTokenFromReadWriteToken({pathname:path,validUntil:Date.now()+900000,allowedContentTypes:["image/png"],maximumSizeInBytes:150000000,addRandomSuffix:false,allowOverwrite:false})
+   return res.json({token,pathname:path})
+  }
+  if(action!=="publish"||typeof pathname!=="string"||!/^field\/[a-f0-9-]{36}\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
+  const file=await head(pathname)
+  if(file.contentType!=="image/png"||file.size<1000)throw Error()
+  const templateId=templates[kind],template=await getGelatoTemplate(templateId)
+  if(template.variants.length!==1||template.variants[0].imagePlaceholders.length!==1)throw Error()
+  const v=template.variants[0]
+  const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+86400000})
+  const {presignedUrl:fileUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
+  const response=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products:create-from-template",{
+   method:"POST",headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},
+   body:JSON.stringify({title,description:title+" / Alan Navarro",templateId,publishProduct:true,variants:[{templateVariantId:v.id,imagePlaceholders:[{name:v.imagePlaceholders[0].name,fileUrl}]}]})
+  })
+  if(!response.ok)throw Error()
+  const product=await response.json()
+  return res.json({id:product.id})
+ }catch{return res.status(502).json({error:"No se ha podido confirmar la publicación. Comprueba la tienda Field Notes de Gelato antes de reintentar."})}
+}

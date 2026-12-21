@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
 
-import {designs} from "./Studio";
+import {designs} from "./designs";
 const prints=designs.slice(0,3);
 
 function Sheet({index}){
@@ -87,7 +87,7 @@ function Options({index,config}){
   </>
 }
 
-function Prints(){
+function Prints({items}){
   const [config,configure]=useState(null);
   useEffect(()=>{
     if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
@@ -97,7 +97,7 @@ function Prints(){
     <section className="fn-grid" aria-label="Field Notes prints">
       {prints.map(([name,place],i)=>{
         return <article key={name}>
-          <Gallery index={i} Sheet={Sheet}/>
+          <Gallery index={i} Sheet={Sheet} photos={items?.find(p=>p.title.startsWith("Field Notes 0"+(i+1)+" - "+name+" - A4"))?.photos}/>
           <div className="fn-info"><h2>{name}</h2></div>
           <small>{place} · Museum-quality matte paper</small>
           <Options index={i} config={config}/>
@@ -120,7 +120,7 @@ function Product({product}){
   const [choice,choose]=useState(0);
   const variant=product.variants[choice];
   return <article className="shop-piece">
-    <img src={product.image} alt={product.title} loading="lazy" referrerPolicy="no-referrer"/>
+    <Gallery photos={product.photos} product={product.title}/>
     <h2>{product.title}</h2>
     {product.variants.length>1 ?
       <select aria-label={"Options for "+product.title} value={choice} onChange={e=>choose(Number(e.target.value))}>
@@ -144,9 +144,9 @@ export default function Shop({onBack}){
       }).catch(()=>{if(!controller.signal.aborted)setItems([])});
     return ()=>controller.abort();
   },[]);
-  const extras=items?.filter(p=>!/^Field Notes 0[123]\b/i.test(p.title))??[];
+  const extras=items?.filter(p=>!/^Field Notes 0[123] - .* - A4$/.test(p.title))??[];
   return <main className="simple-page shop-front">
-    <Prints/>
+    <Prints items={items}/>
     {extras.length>0 && <section className="shop-pieces">{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
     <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
   </main>;

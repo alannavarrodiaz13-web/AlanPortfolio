@@ -1,37 +1,19 @@
-import {listStoreProducts} from "../lib/gelato.js";
-
-function https(value){
-  try{
-    const url=new URL(value);
-    return url.protocol==="https:" && !url.username && !url.password ? url.href : null;
-  }catch{return null}
-}
-
+import {listStoreProducts,getGelatoApiKey} from "../lib/gelato.js"
+import {store} from "../lib/field.js"
 export default async function handler(req,res){
-  if(req.method!=="GET"){
-    res.setHeader("Allow","GET");
-    return res.status(405).json({error:"Method not allowed"});
-  }
-  const store=process.env.GELATO_STORE_ID?.trim();
-  if(!store)return res.status(200).json({products:[]});
-  try{
-    // An optional product ID list restricts the collection to selected designs.
-    const selected=new Set((process.env.GELATO_PRODUCT_IDS??"").split(",").map(x=>x.trim()).filter(Boolean));
-    const links=JSON.parse(process.env.SHOP_PRODUCT_LINKS||"{}");
-    const products=[];
-    for(const p of await listStoreProducts(store)){
-      if(!p.id || !p.title || p.status!=="active" || (selected.size&&!selected.has(p.id)))continue;
-      const image=https(p.externalPreviewUrl)||https(p.previewUrl)||https(p.externalThumbnailUrl);
-      const options=(p.variants??[]).filter(v=>v.connectionStatus==="connected");
-      if(!image || !options.length)continue;
-      products.push({
-        id:p.id,title:p.title,image,
-        variants:options.map(v=>({id:v.id,title:v.title||p.title,link:https(links[v.id])||https(links[p.id])}))
-      });
-    }
-    res.setHeader("Cache-Control","public, max-age=30, s-maxage=180, stale-while-revalidate=300");
-    return res.status(200).json({products});
-  }catch{
-    return res.status(502).json({error:"Store temporarily unavailable"});
-  }
+ if(req.method!=="GET")return res.status(405).end()
+ try{
+  const list=await listStoreProducts(store)
+  const products=await Promise.all(list.filter(p=>p.status==="active"&&p.variants.some(v=>v.connectionStatus==="connected")).map(async p=>{
+   let photos=[]
+   try{
+    const r=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+encodeURIComponent(p.id),{headers:{"X-API-KEY":getGelatoApiKey()},signal:AbortSignal.timeout(4500)})
+    if(r.ok)photos=(await r.json()).productImages.sort((a,b)=>Number(b.isPrimary)-Number(a.isPrimary)).map(i=>i.fileUrl).filter(x=>x?.startsWith("https://"))
+   }catch{}
+   if(!photos.length&&p.previewUrl?.startsWith("https://"))photos=[p.previewUrl]
+   return {id:p.id,title:p.title,image:photos[0],photos,variants:p.variants.filter(v=>v.connectionStatus==="connected").map(v=>({id:v.id,title:v.title||p.title}))}
+  }))
+  res.setHeader("Cache-Control","public, max-age=30, s-maxage=90")
+  res.json({products:products.filter(p=>p.image)})
+ }catch{res.status(502).json({error:"Store temporarily unavailable"})}
 }

@@ -1,6 +1,6 @@
 const GELATO_CATALOG_URL = "https://product.gelatoapis.com/v3/catalogs";
 
-function getGelatoApiKey() {
+export function getGelatoApiKey() {
   // GELATO_API_KEY is used locally. API preserves the name already configured
   // in Vercel until it is renamed there.
   const apiKey = process.env.GELATO_API_KEY ?? process.env.API;

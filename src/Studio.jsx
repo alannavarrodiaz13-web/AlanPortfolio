@@ -1,13 +1,7 @@
 import {useState,useRef,useEffect} from "react"
-export const designs=[
- ["Elephants","Serengeti","elephants/1","A4"],
- ["Giraffe & Birds","Serengeti","giraffe/birds","A4"],
- ["Focus on the freedom","Garraf","artyy","A4"],
- ["Butterfly I","Garraf","btrfly","Tote"],
- ["Just here","Roses","boatyy","Case"]
-]
+import {designs} from "./designs"
 const sizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
-export default function Studio(){
+export default function Studio({request}){
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
@@ -75,6 +69,28 @@ export default function Studio(){
    info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality])
+ const [notice,notify]=useState("")
+ async function publish(){
+  if(!title.trim()||!ready||busy)return
+  const kind=paper?(vertical?"portrait":"landscape"):format
+  const label=title.trim()+" · "+(format==="Case"?"iPhone 16 Pro Max":format)
+  if(!confirm("¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
+  B(true)
+  try{
+   notify("Preparando el archivo de impresión…")
+   const out=render.current()
+   const file=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
+   if(!file)throw Error("Falta memoria para exportar.")
+   const {token,pathname}=await request({action:"upload",kind,title:label})
+   notify("Enviando el PNG al almacén privado…")
+   const {put}=await import("@vercel/blob/client")
+   await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
+   notify("Creando el producto en Gelato…")
+   await request({action:"publish",kind,title:label,pathname})
+   notify("Gelato ha recibido el producto. Aparecerá en Shop cuando termine de generar las imágenes.")
+  }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
+  finally{B(false)}
+ }
  async function save(){
   B(true)
   try{const out=render.current();const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(blob,".png")}
@@ -104,5 +120,8 @@ export default function Studio(){
  <button onClick={reset}>Restablecer encuadre y color</button>
  <label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Incluye 4 mm de sangrado por lado.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
- <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button></section></main>
+ <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
+ <hr/><button disabled={busy||!ready||!title.trim()||(paper&&format!=="A4")} onClick={publish}>Publicar en Gelato y Shop</button>
+ <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Tienda Field Notes · Solo catálogo, sin cobros ni pedidos."}</small>
+ <p role="status">{notice}</p><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main>
 }
