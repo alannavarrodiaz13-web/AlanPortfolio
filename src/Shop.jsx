@@ -1,3 +1,4 @@
+import {models} from "../api/lib/models.js"
 import Gallery from "./Gallery";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
@@ -29,12 +30,12 @@ function loadStripe(){
   return stripeReady;
 }
 
-function Options({index,config}){
+function Options({index,config,model,setModel,hidden}){
   const [size,setSize]=useState(designs[index][3]);
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
   const title=designs[index][0];
-  const amount=config?.prices?.[size];
+  const amount=index===4&&config?.mode!=="test"?null:config?.prices?.[size];
   function dispose(){
     generation.current++;
     checkout.current?.destroy();
@@ -50,7 +51,7 @@ function Options({index,config}){
       if(id!==generation.current)return;
       const instance=await Stripe(config.pub).initEmbeddedCheckout({
         fetchClientSecret:async()=>{
-          const res=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index,size,amount})});
+          const res=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index,size,amount,model})});
           if(!res.ok)throw new Error();
           return (await res.json()).secret;
         },
@@ -66,6 +67,7 @@ function Options({index,config}){
       setStatus("");
     }catch{if(id===generation.current)setStatus("Checkout unavailable. Close and try again.")}
   }
+  if(hidden)return null
   return <>
     <div className="print-options">
       {index<3?<select aria-label={"Size for "+title} value={size} onChange={e=>setSize(e.target.value)}>
@@ -73,14 +75,17 @@ function Options({index,config}){
         <option value="A4">A4 · 21 × 29.7 cm</option>
         <option value="A3">A3 · 29.7 × 42 cm</option>
         <option value="A2">A2 · 42 × 59.4 cm</option>
-      </select>:<span>{index===3?"Natural cotton":"iPhone 16 Pro Max"}</span>}
+      </select>:index===3?<span>Natural cotton</span>:<select aria-label="iPhone model" value={model} onChange={e=>setModel(e.target.value)}>
+        {models.map(m=><option key={m}>{m}</option>)}
+      </select>}
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
     </div>
+    {index===4&&<small>Illustrative preview. Camera cutout varies by model.</small>}
     {amount&&<small>Spain only · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
-      <p>{title} · {size}</p>
+      <p>{title} · {index===4?model:size}</p>
       <p role="status">{status}</p>
       <div ref={mount}/>
     </dialog>
@@ -89,6 +94,9 @@ function Options({index,config}){
 
 const accessoryTitles=["Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 function Prints({items}){
+  const [views,setViews]=useState({})
+  const [model,setModel]=useState("iPhone 16 Pro Max")
+  const change=i=>label=>setViews(old=>({...old,[i]:label}))
   const [config,configure]=useState(null);
   useEffect(()=>{
     if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
@@ -98,19 +106,19 @@ function Prints({items}){
     <section className="fn-grid" aria-label="Field Notes prints">
       {prints.map(([name,place],i)=>{
         return <article key={name}>
-          <Gallery index={i} Sheet={Sheet} photos={items?.find(p=>p.title.startsWith("Field Notes 0"+(i+1)+" - "+name+" - A4"))?.photos}/>
+          <Gallery onView={change(i)} index={i} Sheet={Sheet} photos={items?.find(p=>p.title.startsWith("Field Notes 0"+(i+1)+" - "+name+" - A4"))?.photos}/>
           <div className="fn-info"><h2>{name}</h2></div>
           <small>{place} · Museum-quality matte paper</small>
-          <Options index={i} config={config}/>
+          <Options hidden={views[i]==="Photograph"} index={i} config={config}/>
         </article>
       })}
     </section>
     <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
-      {designs.slice(3).map(([title,place,file,type],i)=><article key={type}>
-        <Gallery index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
+      {designs.slice(3).map(([title,place,,type],i)=><article key={type}>
+        <Gallery model={model} onView={change(i+3)} index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
         <div className="fn-info"><h2>{title}</h2></div>
         <small>{i?"Phone case":"Tote bag"} · {place}</small>
-        <Options index={3+i} config={config}/>
+        <Options model={model} setModel={setModel} hidden={views[i+3]==="Photograph"} index={3+i} config={config}/>
       </article>)}
     </section>
 

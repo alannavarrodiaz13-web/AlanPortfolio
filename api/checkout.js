@@ -1,4 +1,5 @@
-const titles=["Elephants","Giraffe & Birds","Focus on the freedom","Butterfly I · Natural tote","Just here · iPhone 16 Pro Max"];
+import {models} from "./lib/models.js"
+const titles=["Elephants","Giraffe & Birds","Focus on the freedom","Butterfly I · Natural tote","Just here"];
 
 export default async function checkout(req,res){
   res.setHeader("Cache-Control","no-store");
@@ -11,7 +12,8 @@ export default async function checkout(req,res){
   if(!enabled)return res.status(503).end();
   const {index,size,amount}=req.body??{};
   if(!Number.isInteger(index)||!titles[index]||!(index<3?["A5","A4","A3","A2"]:[index===3?"Tote":"Case"]).includes(size)||!Number.isSafeInteger(prices[size])||amount!==prices[size])return res.status(400).end();
-  const title=titles[index];
+  if(index===4&&(mode!=="test"||!models.includes(req.body.model)))return res.status(400).end();
+  const title=index===4?"Just here - "+req.body.model:titles[index];
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
     "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":"ES",

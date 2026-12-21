@@ -54,8 +54,7 @@ export default function Studio({request}){
    const scale=Math.max(W/im.width,H/im.height)*zoom/100
    g.save();g.filter="brightness("+light+"%) contrast("+contrast+"%) saturate("+sat+"%)";g.beginPath();g.rect(a,b,W,H);g.clip();g.drawImage(im,a+(W-im.width*scale)*x/100,b+(H-im.height*scale)*y/100,im.width*scale,im.height*scale);g.restore()
    g.fillStyle="#282d26"
-   if(phone){g.fillStyle="#fffdf7ed";g.fillRect(10,h-38,80,22);g.fillStyle="#282d26";g.textAlign="center";g.font="5px Georgia";g.fillText(title,50,h-28,72);g.font="2px Arial";g.fillText(place.toUpperCase()+" / "+year+"   ·   A L A N   N A V A R R O",50,h-21,72)}
-   else{
+   if(!phone){
     const base=bag?h*.965:h*(vertical?.96:.947)
     g.font=W*.027+"px Georgia";g.fillText(title,a,base,W*.51)
     g.textAlign="right";g.font=W*.013+"px Arial";g.fillText(place.toUpperCase()+" / "+year+"   ·   A L A N   N A V A R R O",w-a,base,W*.46)
@@ -87,7 +86,7 @@ export default function Studio({request}){
  async function publish(){
   if(!title.trim()||!ready||busy)return
   const kind=paper?(vertical?"portrait":"landscape"):format
-  const label=title.trim()+" · "+(format==="Case"?"iPhone 16 Pro Max":format)
+  const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
   if(!confirm("¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
@@ -128,7 +127,7 @@ export default function Studio({request}){
  <label>Foto original · {fileLabel}<input ref={fileInput} type="file" accept="image/*" onChange={e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=""}}/></label>
  <label>Formato<select value={format} onChange={e=>size(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}</select></label>
  {paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>rotate(!!+e.target.value)}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
- {[[title,name,"Título"],[place,loc,"Lugar"],[year,date,"Año"]].map(([v,s,t])=><label key={t}>{t}<input value={v} onChange={e=>s(e.target.value)}/></label>)}
+ {[[title,name,format==="Case"?"Nombre en Shop":"Título"],[place,loc,"Lugar"],[year,date,"Año"]].slice(0,format==="Case"?1:3).map(([v,s,t])=><label key={t}>{t}<input value={v} onChange={e=>s(e.target.value)}/></label>)}
  {[[x,X,"Horizontal"],[y,Y,"Vertical"],[zoom,Z,"Zoom"]].map(([v,s,t],i)=><label key={t}>{t}<input type="range" min={i===2?100:0} max={i===2?250:100} value={v} onChange={e=>s(+e.target.value)}/></label>)}
  {[[light,L,"Luz"],[contrast,C,"Contraste"],[sat,S,"Saturación"]].map(([v,s,t])=><label key={t}>{t} · {v}%<input type="range" min="0" max="200" value={v} onChange={e=>s(+e.target.value)}/></label>)}
  <button onClick={reset}>Restablecer encuadre y color</button>

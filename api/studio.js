@@ -32,13 +32,13 @@ export default async function handler(req,res){
   const file=await head(pathname)
   if(file.contentType!=="image/png"||file.size<1000)throw Error()
   const templateId=templates[kind],template=await getGelatoTemplate(templateId)
-  if(template.variants.length!==1||template.variants[0].imagePlaceholders.length!==1)throw Error()
-  const v=template.variants[0]
+  const variants=template.variants
+  if(!variants.length||(kind!=="Case"&&variants.length!==1)||variants.some(v=>v.imagePlaceholders.length!==1))throw Error()
   const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+86400000})
   const {presignedUrl:fileUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
   const response=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products:create-from-template",{
    method:"POST",headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},
-   body:JSON.stringify({title,description:title+" / Alan Navarro",templateId,publishProduct:true,variants:[{templateVariantId:v.id,imagePlaceholders:[{name:v.imagePlaceholders[0].name,fileUrl}]}]})
+   body:JSON.stringify({title,description:title+" / Alan Navarro",templateId,publishProduct:true,variants:variants.map(v=>({templateVariantId:v.id,imagePlaceholders:[{name:v.imagePlaceholders[0].name,fileUrl}]}))})
   })
   if(!response.ok)throw Error()
   const product=await response.json()
