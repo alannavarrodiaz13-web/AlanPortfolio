@@ -35,8 +35,7 @@
 .sphere canvas:active{cursor:grabbing}
 .atlas .pin{position:absolute;left:50%;top:50%;width:max-content;will-change:transform;backdrop-filter:none;-webkit-backdrop-filter:none;white-space:nowrap;z-index:1;font-size:12px;font-weight:500;color:#162c38;padding:10px 14px;background-color:#ffffff85}
 .pin:before{content:"";display:inline-block;width:7px;height:7px;background:#1a675d;border-radius:50%;margin-right:7px}
-.zoom,
-.zoom{right:6vw;z-index:3;padding:2px;gap:0;background:#ffffff9c}
+.zoom{position:absolute;bottom:5vh;display:flex;flex-flow:row nowrap;align-items:center;width:max-content;right:6vw;z-index:3;padding:2px;gap:0;background:#ffffff9c}
 .zoom button{display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:transparent;border-radius:48px;color:#213639;font-size:11px;padding:5px 12px 5px 5px}
 .zoom button{padding:0;width:32px;height:32px;font-size:16px}
 .zoom button:nth-child(2){font-size:10px;width:36px;font-variant-numeric:tabular-nums;color:#4f6269}
@@ -207,11 +206,11 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .site .folder-title .arrow-icon,.ticket-title .arrow-icon{width:12px;height:12px;vertical-align:middle}
 .journeys{margin:0 7vw 7vh}
 .ticket{border-bottom:1px solid #243b4224}
-.ticket-row{display:flex;align-items:center;gap:4vw;padding:22px 0}
+.ticket-row{display:flex;flex-direction:column-reverse;align-items:flex-end;padding:22px 0 8px}
 .ticket button{border:0;background:none;color:#273d41;padding:0;cursor:pointer}
 .ticket-title{font-size:clamp(23px,3.8vw,66px);white-space:nowrap}
 .ticket-title .arrow-icon{vertical-align:top;margin-top:.5em}
-.ticket .tear{position:relative;flex:1;height:52px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.ticket .tear{position:relative;width:100%;height:52px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .tear:before{content:"";position:absolute;inset:50% 20px auto;background:radial-gradient(circle,#607779 1px,transparent 1.3px) left center/9px 4px;height:4px;clip-path:inset(0 0 0 calc(var(--cut)*100%))}
 .tear svg{position:absolute;width:46px;height:46px;padding:10px;top:3px;left:calc(var(--cut)*(100% - 46px));background:#fcfcfa;pointer-events:none}
 .ticket-window{height:calc(var(--cut)*min(32vw,435px));overflow:hidden;clip-path:inset(0 calc(100% - var(--cut)*100%) 0 0)}
@@ -223,5 +222,12 @@ h1.wordmark .portfolio-word{margin-top:.62em}
   .ticket-window button{height:47vw}
 }
 @media(prefers-reduced-motion:no-preference){
-  .ticket:not(.moving) :is(.ticket-window,.tear svg),.ticket:not(.moving) .tear:before{transition:height .55s ease,clip-path .55s ease,left .55s ease}
+  .ticket:not(.moving) .tear[aria-expanded=true] svg{animation:takeoff .38s ease-in-out}
+  @keyframes takeoff{
+    0%{transform:translateY(0) rotate(-12deg)}
+    40%{transform:translateY(-15px) rotate(-4deg)}
+    78%{transform:translateY(-6px) rotate(10deg)}
+    100%{transform:translateY(0) rotate(0)}
+  }
+  .ticket:not(.moving) :is(.ticket-window,.tear svg),.ticket:not(.moving) .tear:before{transition:height .38s ease,clip-path .38s ease,left .38s cubic-bezier(.16,.55,.44,1)}
 }

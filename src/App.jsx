@@ -225,7 +225,7 @@ return ( <div className={landing?"site landing":"site"}>
           })}
         </section> :
 
-        <section className="featured-section">
+        !showMap && <section className="featured-section">
 
           <div className="section-heading">
             {worksFilter === "ALL"

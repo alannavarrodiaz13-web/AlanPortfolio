@@ -236,12 +236,14 @@ function Ticket({name,explore}){
     drag.current=null;
     setMoving(false);
     const dx=e.clientX-d.x;
-    setProgress(e.type==="pointercancel"?d.initial:Math.abs(dx)<6?1-d.initial:Number(d.initial+dx/d.width>.42));
+    if(e.type==="pointercancel")setProgress(d.initial);
+    else if(Math.abs(dx)<6)setProgress(1-d.initial);
+    else setProgress(Number(dx>0));
   }
   return <article className={moving?"ticket moving":"ticket"} style={{"--cut":progress}}>
     <div className="ticket-row">
       <button className="tear" aria-expanded={open} aria-label={(open?"Hide ":"Reveal ")+name+" photographs"}
-        onPointerDown={start} onPointerUp={finish} onPointerCancel={finish}
+        onPointerDown={start} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){setProgress(drag.current.initial);drag.current=null;setMoving(false)}}}
         onClick={e=>{if(e.detail===0)setProgress(open?0:1)}}
         onPointerMove={e=>{
           const d=drag.current;
