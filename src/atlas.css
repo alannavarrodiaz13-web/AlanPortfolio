@@ -212,22 +212,23 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .ticket-title .arrow-icon{vertical-align:top;margin-top:.5em}
 .ticket .tear{position:relative;width:100%;height:52px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .tear:before{content:"";position:absolute;inset:50% 20px auto;background:radial-gradient(circle,#607779 1px,transparent 1.3px) left center/9px 4px;height:4px;clip-path:inset(0 0 0 calc(var(--cut)*100%))}
-.tear svg{position:absolute;width:46px;height:46px;padding:10px;top:3px;left:calc(var(--cut)*(100% - 46px));background:#fcfcfa;pointer-events:none}
-.ticket-window{height:calc(var(--cut)*min(32vw,435px));overflow:hidden;clip-path:inset(0 calc(100% - var(--cut)*100%) 0 0)}
-.ticket-window button{display:grid;width:100%;height:min(29vw,400px);grid-template-columns:1fr 1fr;gap:1.5vw}
-.ticket-window img{width:100%;height:100%;min-height:0;object-fit:cover;border-radius:12px}
+.tear svg{position:absolute;width:46px;height:46px;padding:10px;top:3px;left:0;pointer-events:none;z-index:4;will-change:transform}
+.tear[aria-expanded=true] svg{opacity:0}
+.tear[aria-expanded=true]:after{content:"−";position:absolute;left:12px;top:14px;font-size:18px}
+.tear[aria-expanded=true]:before{clip-path:none;opacity:.34;left:42px}
+.ticket.moving .tear svg{transform:none;left:calc(var(--cut)*(78% - 36px))}
+.ticket-window{--size:clamp(210px,32vw,460px);height:calc(var(--cut)*(var(--size) + 56px));overflow:hidden;clip-path:inset(0 calc(100% - var(--cut)*100%) 0 0)}
+.filmstrip{display:flex;position:relative;gap:clamp(10px,1vw,18px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;cursor:grab;user-select:none}
+.filmstrip::-webkit-scrollbar{display:none}
+.filmstrip.pulling{scroll-snap-type:none;cursor:grabbing}
+.filmstrip img{height:var(--size);width:min(72vw,520px);flex:none;object-fit:cover;border-radius:12px;scroll-snap-align:start}
+.filmstrip:after{content:"";flex:none;width:max(0px,calc(100% - min(72vw,520px) - clamp(10px,1vw,18px)))}
+.strip-controls{display:flex;align-items:center;justify-content:center;gap:12px;font-size:11px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+.strip-controls button{width:46px;height:48px;font-size:18px}
 @media(max-width:650px){
   .ticket-row{padding:10px 0}
-  .ticket-window{height:calc(var(--cut)*52vw)}
-  .ticket-window button{height:47vw}
+  .ticket-window{--size:78vw}
 }
 @media(prefers-reduced-motion:no-preference){
-  .ticket:not(.moving) .tear[aria-expanded=true] svg{animation:takeoff .38s ease-in-out}
-  @keyframes takeoff{
-    0%{transform:translateY(0) rotate(-12deg)}
-    40%{transform:translateY(-15px) rotate(-4deg)}
-    78%{transform:translateY(-6px) rotate(10deg)}
-    100%{transform:translateY(0) rotate(0)}
-  }
-  .ticket:not(.moving) :is(.ticket-window,.tear svg),.ticket:not(.moving) .tear:before{transition:height .38s ease,clip-path .38s ease,left .38s cubic-bezier(.16,.55,.44,1)}
+  .ticket:not(.moving) .ticket-window,.ticket:not(.moving) .tear:before{transition:height .38s ease,clip-path .38s ease}
 }

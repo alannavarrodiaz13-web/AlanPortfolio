@@ -103,7 +103,9 @@ window.scrollTo(0, 0);
 };
 
 const landing = atlas && page==="home" && !selectedProject;
-return ( <div className={landing?"site landing":"site"}>
+return ( <div onClickCapture={e=>{
+  if(e.target.closest("button:not(.tear),a,[role=button],.photo-card")) navigator.vibrate?.(9);
+}} className={landing?"site landing":"site"}>
 
 
   {/* NAVIGATION */}

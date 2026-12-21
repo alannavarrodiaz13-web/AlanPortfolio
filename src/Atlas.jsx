@@ -1,7 +1,7 @@
 import Arrow from "./Arrow";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import Freedom from "./Freedom";
-import {destinations,projects} from "./data";
+import {destinations,projects,inFolder} from "./data";
 import {createGlobe} from "./earth";
 
 const clamp=n=>Math.min(3,Math.max(1,n));
@@ -213,12 +213,49 @@ export default function Atlas({explore,showMap}){
     <Globe explore={explore}/>
   </section>
   <section className="journeys" aria-label="Destinations">
-    {destinations.map(d=><Ticket key={d.name} name={d.name} explore={explore}/>)}
+    {destinations.map(d=><Ticket key={d.name} destination={d} explore={explore}/>)}
   </section></>
 }
 
-const pairs={Tanzania:[1,41],Catalunya:[36,35]};
-function Ticket({name,explore}){
+
+function Ticket({destination,explore}){
+  const {name,folders}=destination;
+  const photos=projects.filter(p=>folders.some(f=>inFolder(p,f)));
+  const strip=useRef(null);
+  const plane=useRef(null);
+  const mouse=useRef(null);
+  const [index,setIndex]=useState(0);
+  function step(direction){
+    const row=strip.current;
+    const stride=row.children[1].offsetLeft-row.children[0].offsetLeft;
+    row.scrollBy({left:stride*direction,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  }
+  function launch(next){
+    const icon=plane.current;
+    icon.getAnimations().forEach(a=>a.cancel());
+    setProgress(next);
+    navigator.vibrate?.(next?[12,45,9]:9);
+    if(!next || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const track=icon.parentElement.getBoundingClientRect();
+    const globe=document.querySelector(".sphere").getBoundingClientRect();
+    const width=track.width-46;
+    const x=globe.left+globe.width/2-track.left-23;
+    const y=Math.min(-155,globe.top+globe.height*.88-track.top-26);
+    const bend=Math.min(92,width*.19);
+    const start=Math.min(progress,.78)*width;
+    // A straight run followed by a bank into the lower edge of the globe.
+    const frames=[];
+    for(let i=0;i<=60;i++){
+      const t=i/60, u=Math.max(0,(t-.36)/.64), v=1-u;
+      const end=width-bend;
+      const px=t<.36?start+(end-start)*t/.36:
+        v**3*end+3*v*v*u*(width+bend*.48)+3*v*u*u*(width-bend*.22)+u**3*x;
+      const py=3*v*u*u*y*.62+u**3*y;
+      const angle=Math.atan2(py-(frames.at(-1)?.y??0),px-(frames.at(-1)?.x??start))*180/Math.PI;
+      frames.push({x:px,y:py,transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.75)+")",opacity:Math.min(1,4*v)});
+    }
+    icon.animate(frames.map(f=>({transform:f.transform,opacity:f.opacity})),{duration:880,easing:"cubic-bezier(.22,.15,.4,1)"});
+  }
   const [progress,setProgress]=useState(0);
   const drag=useRef(null);
   const [moving,setMoving]=useState(false);
@@ -237,31 +274,45 @@ function Ticket({name,explore}){
     setMoving(false);
     const dx=e.clientX-d.x;
     if(e.type==="pointercancel")setProgress(d.initial);
-    else if(Math.abs(dx)<6)setProgress(1-d.initial);
-    else setProgress(Number(dx>0));
+    else launch(Math.abs(dx)<6?1-d.initial:Number(dx>0));
   }
   return <article className={moving?"ticket moving":"ticket"} style={{"--cut":progress}}>
     <div className="ticket-row">
       <button className="tear" aria-expanded={open} aria-label={(open?"Hide ":"Reveal ")+name+" photographs"}
         onPointerDown={start} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){setProgress(drag.current.initial);drag.current=null;setMoving(false)}}}
-        onClick={e=>{if(e.detail===0)setProgress(open?0:1)}}
+        onClick={e=>{if(e.detail===0)launch(open?0:1)}}
         onPointerMove={e=>{
           const d=drag.current;
           if(d?.id===e.pointerId)setProgress(Math.max(0,Math.min(1,d.initial+(e.clientX-d.x)/d.width)));
         }}>
-        <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round">
+        <svg ref={plane} aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round">
           <path d="M29 16Q29 14 25 14L20 14 11 3H8L12 14 5 15 2 11H1L2 16 1 21H2L5 17 12 18 8 29H11L20 18H25Q29 18 29 16Z"/>
         </svg>
       </button>
       <button className="ticket-title" onClick={()=>explore(name.toUpperCase())}>{name} <Arrow direction="upRight"/></button>
     </div>
-    <div className="ticket-window" aria-hidden={!open}>
-      <button tabIndex={open?0:-1} onClick={()=>explore(name.toUpperCase())} aria-label={"Explore "+name}>
-        {pairs[name].map(id=>{
-          const p=projects.find(photo=>photo.id===id);
-          return <img key={id} loading="lazy" src={p.image} alt={p.title}/>;
-        })}
-      </button>
+    <div className="ticket-window" inert={!open}>
+      <div className="filmstrip" ref={strip} tabIndex={0} role="region" aria-label={name+" photographs"}
+        onScroll={e=>{
+          const row=e.currentTarget;
+          setIndex(Math.round(row.scrollLeft/(row.children[1].offsetLeft-row.children[0].offsetLeft)));
+        }}
+        onPointerDown={e=>{
+          if(e.pointerType!=="mouse" || e.button!==0)return;
+          const row=e.currentTarget;
+          mouse.current={x:e.clientX,left:row.scrollLeft};
+          row.setPointerCapture(e.pointerId);
+          row.classList.add("pulling");
+        }}
+        onPointerMove={e=>{if(mouse.current)e.currentTarget.scrollLeft=mouse.current.left+mouse.current.x-e.clientX}}
+        onLostPointerCapture={e=>{mouse.current=null;e.currentTarget.classList.remove("pulling")}}>
+        {photos.map(p=><img key={p.id} draggable={false} loading="lazy" src={p.image} alt={p.title}/>)}
+      </div>
+      <div className="strip-controls">
+        <button aria-label={"Previous "+name+" photograph"} onClick={()=>step(-1)}><Arrow direction="left"/></button>
+        <span>{index+1} / {photos.length}</span>
+        <button aria-label={"Next "+name+" photograph"} onClick={()=>step(1)}><Arrow/></button>
+      </div>
     </div>
   </article>
 }
