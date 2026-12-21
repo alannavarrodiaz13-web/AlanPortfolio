@@ -46,7 +46,7 @@ function Options({index,config}){
   async function buy(){
     const id=++generation.current;
     modal.current.showModal();
-    setStatus("Opening secure checkout…");
+    setStatus(config.mode==="test"?"Test checkout. No real payment or order.":"Opening secure checkout…");
     try{
       const Stripe=await loadStripe();
       if(id!==generation.current)return;
