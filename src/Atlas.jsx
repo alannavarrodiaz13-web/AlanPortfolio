@@ -199,13 +199,13 @@ export default function Atlas({explore,showMap}){
     <Freedom/>
     <div className="caption intro">
       <PortfolioTitle/>
-      <p className="nature-credit">Photography by Alan Navarro</p>
+      <p className="nature-credit">Wildlife &amp; Nature Photography</p>
     </div>
     <button className="scroll-cue" aria-label="Scroll to featured photographs" onClick={()=>document.querySelector(".featured-section").scrollIntoView()}><Arrow direction="down"/></button>
   </section>;
   return <section className="atlas">
     <div className="caption intro">
-      <p className="eyebrow">Alan Navarro &nbsp; / &nbsp; Photography</p>
+      <p className="eyebrow">Wildlife &amp; Nature Photography</p>
       <PortfolioTitle/>
 
       <button className="enter" onClick={()=>explore("ALL")}>Explore all photos &nbsp; <Arrow direction="upRight"/></button>

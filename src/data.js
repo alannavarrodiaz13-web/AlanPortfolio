@@ -590,7 +590,7 @@ export const projects = [
   {
     id: 35,
     title: "Just here",
-    location: "Barcelona",
+    location: "Roses",
     image: "/photos/boatyy.jpg",
     date: "September 2026",
     camera: "Sony α6400",
@@ -607,7 +607,7 @@ export const projects = [
   {
     id: 36,
     title: "Focus on the freedom",
-    location: "Barcelona",
+    location: "Garraf",
     image: "/photos/artyy.jpg",
     date: "September 2026",
     camera: "Sony α6400",
@@ -658,7 +658,7 @@ export const projects = [
   {
     id: 39,
     title: "Real glam",
-    location: "Barcelona",
+    location: "Garraf",
     image: "/photos/reflejos.jpg",
     date: "September 2026",
     camera: "Sony α6400",
@@ -709,7 +709,7 @@ export const projects = [
   {
     id: 42,
     title: "Bv",
-    location: "Barcelona",
+    location: "Garraf",
     image: "/photos/yatch.jpg",
     date: "September 2026",
     camera: "Sony α6400",
@@ -724,10 +724,10 @@ export const projects = [
 
   }
 ,
-  { id:43, title:"Butterfly in Garraf", image:"/photos/butterfly garraf.jpg", location:"Garraf", albums:["Barcelona"] },
+  { id:43, title:"Butterfly in Garraf", image:"/photos/butterfly garraf.jpg", location:"Garraf" },
   {id:44,title:"Bruma",image:"/photos/bruma.jpg",location:"Barcelona"},
-  {id:45,title:"Butterfly I",image:"/photos/btrfly.jpg",location:"Barcelona"},
-  {id:46,title:"Butterfly II",image:"/photos/BUTTRFLY.jpg",location:"Barcelona"},
+  {id:45,title:"Butterfly I",image:"/photos/btrfly.jpg",location:"Garraf"},
+  {id:46,title:"Butterfly II",image:"/photos/BUTTRFLY.jpg",location:"Garraf"},
   {id:47,title:"Cat",image:"/photos/cat.jpg",location:"Barcelona"},
   {id:48,title:"Libèl·lula",image:"/photos/lblla.jpg",location:"Barcelona"},
   {id:49,title:"Butterfly III",image:"/photos/queenbtrfly.jpg",location:"Barcelona"}
@@ -735,7 +735,7 @@ export const projects = [
 
 export const destinations = [
   {name:"Tanzania", lon:34.83, lat:-2.33, cover:"/photos/serengeti/sunrise.jpg", folders:["Serengeti","Zanzibar"]},
-  {name:"Catalunya", lon:2.17, lat:41.38, cover:"/photos/butterfly garraf.jpg", folders:["Barcelona","Garraf","Blanes"]}
+  {name:"Catalunya", lon:2.17, lat:41.38, cover:"/photos/butterfly garraf.jpg", folders:["Barcelona","Garraf","Blanes","Roses"]}
 ];
 
 for(const p of projects){p.path=p.image;p.image=globalThis.portfolioPhotos?.[p.path] ?? p.path}

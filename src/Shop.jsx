@@ -38,13 +38,13 @@ export default function Shop({onBack}){
     <p className="eyebrow">SHOP</p>
     {items===null && <p role="status">Loading collection…</p>}
     {items===false && <div role="alert">The shop is temporarily unavailable.
-      <button className="back" onClick={()=>{setItems(null);retry(n=>n+1)}}>Try again</button></div>}
+      <button className="back" aria-label="Portfolio" onClick={()=>{setItems(null);retry(n=>n+1)}}>Try again</button></div>}
     {items?.length===0 && <h1>Coming <span className="contrast-title">soon.</span></h1>}
     {items?.length>0 && <>
       <h1>The <span className="contrast-title">collection.</span></h1>
       <section className="shop-pieces">{items.map(p=><Product key={p.id} product={p}/>)}</section>
     </>}
-    <button className="back" onClick={onBack}><Arrow direction="left"/> Back to portfolio</button>
+    <button className="back" onClick={onBack}><Arrow direction="left"/></button>
   </main>;
 }
 

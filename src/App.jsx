@@ -206,7 +206,7 @@ return ( <div className={landing?"site landing":"site"}>
 
         {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap}/> :
           <section className="collection">
-            <button onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/> Back to {parent?.name ?? "portfolio"}</button>
+            <button className="back" aria-label={parent?.name ?? "Portfolio"} onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/></button>
             <h1>{destination?.name ?? worksFilter.toLowerCase()}</h1>
             {filteredProjects.length} photograph{filteredProjects.length===1?"":"s"}
           </section>}
@@ -308,14 +308,14 @@ return ( <div className={landing?"site landing":"site"}>
       <main className="location-page">
 
         <button
-          className="back"
+          className="back" aria-label="Return to gallery"
           onClick={() => {
             setSelectedLocation(null);
             setPage("home");
             window.scrollTo(0, 0);
           }}
         >
-          <Arrow/> BACK TO WORKS
+          <Arrow direction="left"/>
         </button>
 
 
@@ -404,10 +404,10 @@ return ( <div className={landing?"site landing":"site"}>
     <main className="project-page">
 
       <button
-        className="back"
+        className="back" aria-label="Return to gallery"
         onClick={() => {setSelectedProject(null); if(atlas) requestAnimationFrame(()=>document.querySelector(".featured-section")?.scrollIntoView())}}
       >
-        <Arrow direction="left"/> BACK TO COLLECTION
+        <Arrow direction="left"/>
       </button>
 
 <div className="project-image">
