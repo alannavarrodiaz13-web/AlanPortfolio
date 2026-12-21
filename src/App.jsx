@@ -9,7 +9,6 @@ import "./atlas.css";
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
 
-const [showMap,setShowMap]=useState(false);
 const [atlas,setAtlas] = useState(true);
 const [page, setPage] = useState("home");
 const [selectedProject, setSelectedProject] = useState(null);
@@ -62,6 +61,7 @@ project.title.toLowerCase() === title.toLowerCase()
 
 
 
+const showMap=worksFilter==="MAP";
 const workCategories = ["FEATURED", "MAP", ...destinations.map(d=>d.name.toUpperCase()),"ALL"];
 const destination = destinations.find(d=>d.name.toUpperCase()===worksFilter);
 const parent = destinations.find(d=>d.folders.some(folder=>folder.toUpperCase()===worksFilter));
@@ -70,7 +70,6 @@ const filteredProjects = worksFilter==="ALL" ? projects :
   projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
 const openHome = () => {
-setShowMap(false);
 setAtlas(true);
 setWorksFilter("FEATURED");
 setPage("home");
@@ -82,10 +81,9 @@ window.scrollTo(0, 0);
 };
 
 const selectWorksCategory = (category) => {
-setShowMap(category==="MAP");
 setAtlas(category==="MAP");
 
-setWorksFilter(category==="MAP"?"FEATURED":category);
+setWorksFilter(category);
 setWorksOpen(false);
 setSelectedProject(null);
 setSelectedLocation(null);
@@ -127,7 +125,8 @@ return ( <div onClickCapture={e=>{
     <nav>
 
       <button
-        className={worksOpen ? "nav-active" : ""}
+        aria-expanded={worksOpen}
+        className={worksOpen || (page==="home" && showMap) ? "nav-active" : ""}
         onClick={() => {
           setWorksOpen(!worksOpen);
           setSelectedProject(null);
@@ -184,6 +183,7 @@ return ( <div onClickCapture={e=>{
 
         <button
           key={category}
+          aria-current={worksFilter===category?"page":undefined}
           className={
             worksFilter === category
               ? "works-category active"
