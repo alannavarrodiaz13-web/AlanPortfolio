@@ -19,7 +19,79 @@ function Sheet({index}){
   </svg>
 }
 
-function Prints({items}){
+let stripeReady;
+function loadStripe(){
+  if(!stripeReady)stripeReady=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="https://js.stripe.com/v3/";
+    script.onload=()=>resolve(window.Stripe);
+    script.onerror=()=>{stripeReady=null;reject(new Error("Stripe unavailable"))};
+    document.head.append(script);
+  });
+  return stripeReady;
+}
+
+function Options({index,config}){
+  const [size,setSize]=useState("A4");
+  const [status,setStatus]=useState("");
+  const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
+  const title=prints[index][0];
+  const amount=config?.prices?.[size];
+  function dispose(){
+    generation.current++;
+    checkout.current?.destroy();
+    checkout.current=null;
+  }
+  useEffect(()=>()=>dispose(),[]);
+  async function buy(){
+    const id=++generation.current;
+    modal.current.showModal();
+    setStatus("Opening secure checkout…");
+    try{
+      const Stripe=await loadStripe();
+      if(id!==generation.current)return;
+      const instance=await Stripe(config.pub).initEmbeddedCheckout({
+        fetchClientSecret:async()=>{
+          const res=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index,size,amount})});
+          if(!res.ok)throw new Error();
+          return (await res.json()).secret;
+        },
+        onComplete:()=>{
+          if(id!==generation.current)return;
+          dispose();
+          setStatus(config.mode==="test"?"Test complete. No order placed.":"Thank you. Check your email for payment confirmation.");
+        }
+      });
+      if(id!==generation.current){instance.destroy();return}
+      checkout.current=instance;
+      instance.mount(mount.current);
+      setStatus("");
+    }catch{if(id===generation.current)setStatus("Checkout unavailable. Close and try again.")}
+  }
+  return <>
+    <div className="print-options">
+      <select aria-label={"Size for "+title} value={size} onChange={e=>setSize(e.target.value)}>
+        <option value="A4">A4 · 21 × 29.7 cm</option>
+        <option value="A3">A3 · 29.7 × 42 cm</option>
+      </select>
+      {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
+        <a href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Field Notes — "+title+" · "+size+" print")}>Enquire <Arrow direction="upRight"/></a>}
+    </div>
+    {amount&&<small>Spain only · Shipping included</small>}
+    <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
+      <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
+      <p>{title} · {size}</p>
+      <p role="status">{status}</p>
+      <div ref={mount}/>
+    </dialog>
+  </>
+}
+
+function Prints(){
+  const [config,configure]=useState(null);
+  useEffect(()=>{
+    if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
+  },[]);
   const dialog=useRef(null);
   const [index,select]=useState(0);
   const step=dir=>select(i=>(i+dir+prints.length)%prints.length);
@@ -27,13 +99,13 @@ function Prints({items}){
     <div className="fn-heading"><h1>Field <em>Notes</em></h1><span>Photographic prints · Vol. 01</span></div>
     <section className="fn-grid" aria-label="Field Notes prints">
       {prints.map(([name,place],i)=>{
-        const link=items?.find?.(p=>p.title.startsWith("Field Notes 0"+(i+1)))?.variants[0]?.link;
         return <article key={name}>
           <button className="fn-stage" aria-label={"Enlarge "+name} onClick={()=>{select(i);dialog.current.showModal()}}>
             <Sheet index={i}/><span><Arrow direction="upRight"/></span>
           </button>
-          <div className="fn-info"><h2>{name}</h2><a href={link||"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Field Notes — "+name+" · A4 print")}>{link?"View in store":"Enquire"} <Arrow direction="upRight"/></a></div>
-          <small>{place} · A4 · Museum-quality matte paper</small>
+          <div className="fn-info"><h2>{name}</h2></div>
+          <small>{place} · Museum-quality matte paper</small>
+          <Options index={i} config={config}/>
         </article>
       })}
     </section>
@@ -80,7 +152,7 @@ export default function Shop({onBack}){
   },[]);
   const extras=items?.filter(p=>!/^Field Notes 0[123]\b/i.test(p.title))??[];
   return <main className="simple-page shop-front">
-    <Prints items={items}/>
+    <Prints/>
     {extras.length>0 && <section className="shop-pieces">{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
     <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
   </main>;

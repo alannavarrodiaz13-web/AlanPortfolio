@@ -37,3 +37,11 @@ body:has(.fn-view[open]){overflow:hidden}
 .fn-view span{font-size:21px;text-align:center}
 }
 .fn-view .fn-paper{width:min(95vw,107dvh)}.fn-view .fn-paper[viewBox="0 0 2100 2970"]{width:min(95vw,53dvh)}
+.print-options{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0 8px}
+.print-options :is(select,button,a),.print-checkout button{border:1px solid #dadfdc;font:12px Inter,sans-serif;border-radius:28px;padding:13px 17px;color:inherit;background:white;cursor:pointer;text-decoration:none}
+.print-options :is(button,a){background:#23363d;color:white;border-color:transparent}
+.print-checkout{width:min(96vw,1040px);max-height:92dvh;border:0;border-radius:20px;padding:16px;color:#23363d}
+.print-checkout::backdrop{background:#10222d88}
+.print-checkout button{float:right;font-size:20px;padding:8px 14px}
+.print-checkout>div{clear:both}
+body:has(.print-checkout[open]){overflow:hidden}
