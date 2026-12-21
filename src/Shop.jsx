@@ -87,6 +87,7 @@ function Options({index,config}){
   </>
 }
 
+const accessoryTitles=["Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 function Prints({items}){
   const [config,configure]=useState(null);
   useEffect(()=>{
@@ -106,7 +107,7 @@ function Prints({items}){
     </section>
     <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
       {designs.slice(3).map(([title,place,file,type],i)=><article key={type}>
-        <Gallery index={i+3} Sheet={Sheet}/>
+        <Gallery index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
         <div className="fn-info"><h2>{title}</h2></div>
         <small>{i?"Phone case":"Tote bag"} · {place}</small>
         <Options index={3+i} config={config}/>
@@ -144,7 +145,7 @@ export default function Shop({onBack}){
       }).catch(()=>{if(!controller.signal.aborted)setItems([])});
     return ()=>controller.abort();
   },[]);
-  const extras=items?.filter(p=>!/^Field Notes 0[123] - .* - A4$/.test(p.title))??[];
+  const extras=items?.filter(p=>!accessoryTitles.includes(p.title)&&!prints.some(([name],i)=>p.title==="Field Notes 0"+(i+1)+" - "+name+" - A4"))??[];
   return <main className="simple-page shop-front">
     <Prints items={items}/>
     {extras.length>0 && <section className="shop-pieces">{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
