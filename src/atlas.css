@@ -29,7 +29,7 @@
 .sphere{position:relative;width:min(48vw,69svh);aspect-ratio:1}
 .sphere canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none;border-radius:50%;filter:drop-shadow(12px 30px 28px #42668038)}
 .sphere canvas:active{cursor:grabbing}
-.atlas .pin{position:absolute;white-space:nowrap;z-index:1;font-size:12px;font-weight:500;color:#162c38;padding:10px 14px;background-color:#ffffff85}
+.atlas .pin{position:absolute;left:50%;top:50%;width:max-content;will-change:transform;backdrop-filter:none;-webkit-backdrop-filter:none;white-space:nowrap;z-index:1;font-size:12px;font-weight:500;color:#162c38;padding:10px 14px;background-color:#ffffff85}
 .pin:before{content:"";display:inline-block;width:7px;height:7px;background:#1a675d;border-radius:50%;margin-right:7px}
 .zoom,.atlas-foot{position:absolute;bottom:5vh;display:flex;align-items:center;padding:5px;gap:3px}
 .zoom{right:6vw;z-index:3}
@@ -131,22 +131,18 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 
 .arrow-icon{display:inline-block;vertical-align:-.13em;flex:none}
 .folder-title .arrow-icon{width:.74em;height:.74em;vertical-align:.02em}
-.freedom{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:var(--fade,1);transform:translate3d(0,var(--lift,0px),0);background:#763b33;contain:strict}
+.freedom{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:var(--fade,1);background:#763b33;contain:strict}
 .freedom-frame{position:absolute;width:max(109%,72svh);aspect-ratio:1333/2000;left:50%;top:40%;transform:translate(-50%,-40%)}
-.freedom-frame img,.blossoms{position:absolute;inset:0;width:100%;height:100%;display:block}
-.blossoms{
-  --petals:radial-gradient(ellipse 29% 21% at 11% 22%,black 45%,transparent 99%),radial-gradient(ellipse 12% 9% at 40% 22%,black 38%,transparent 100%),radial-gradient(ellipse 16% 12% at 13% 51%,black 50%,transparent 100%),radial-gradient(ellipse 40% 17% at 25% 77%,black 52%,transparent 100%),radial-gradient(ellipse 12% 11% at 51% 69%,black 35%,transparent 100%);
-  -webkit-mask-image:var(--petals);mask-image:var(--petals);
-  transition:transform 1.15s cubic-bezier(.2,.7,.25,1);
-  transform:translate3d(var(--sway,0%),var(--rise,0%),0);
+.freedom-frame img{display:block;width:100%;height:100%}
+.reflection{position:absolute;inset:0;pointer-events:none;opacity:0;background:
+ radial-gradient(ellipse .9% .21% at 63% 31%,#fffbea,transparent),
+ radial-gradient(ellipse .57% .16% at 68% 47%,#fffefa,transparent),
+ radial-gradient(ellipse 1.15% .22% at 76% 57%,#fffbdd,transparent);
+ mix-blend-mode:screen}
+@media(prefers-reduced-motion:no-preference){
+ .reflection{animation:glint 8s ease-in-out infinite}
 }
-.blossoms img{transform-origin:20% 75%;animation:flower-breeze 8s ease-in-out infinite alternate}
-@keyframes flower-breeze{
-  0%{transform:translate3d(-.9%,.25%,0) rotate(-.8deg)}
-  42%{transform:translate3d(.35%,-.12%,0) rotate(.6deg)}
-  70%{transform:translate3d(-.2%,.1%,0) rotate(.2deg)}
-  100%{transform:translate3d(1.05%,-.3%,0) rotate(1deg)}
-}
+@keyframes glint{0%,34%,63%,100%{opacity:0}47%{opacity:.34}53%{opacity:.16}56%{opacity:.24}}
 .freedom:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,#3c171d68,transparent 71%),linear-gradient(#39170c30,transparent 35%,#2f10142b)}
 .nature .caption.intro{color:#fffaf0}
 .nature .nature-credit{color:#fffaf0;text-shadow:0 1px 5px #311712}
@@ -168,4 +164,4 @@ h1.wordmark .portfolio-word{margin-top:.62em}
   .site .project-details h1,.site .simple-page h1,.site .collection h1{font-size:clamp(36px,11vw,65px);padding-inline:.46em .2em}
   .nature .navbar,.landing .navbar::before{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
-@media(prefers-reduced-motion:reduce){.blossoms{display:none}}
+

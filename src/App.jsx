@@ -1,6 +1,7 @@
 import Arrow from "./Arrow";
 import { useState, useEffect } from "react";
 import { projects, destinations, inFolder } from "./data";
+import Shop from "./Shop";
 import Atlas from "./Atlas";
 import "./App.css";
 import "./atlas.css";
@@ -193,11 +194,7 @@ return ( <div className={landing?"site landing":"site"}>
   )}
 
 
-  {page === "shop" && <main className="simple-page">
-    <p className="eyebrow">SHOP</p>
-    <h1>Coming <span className="contrast-title">soon.</span></h1>
-    <button className="back" onClick={openHome}><Arrow direction="left"/> Back to portfolio</button>
-  </main>}
+  {page === "shop" && <Shop onBack={openHome}/>}
 
   {/* HOME */}
 

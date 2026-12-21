@@ -54,3 +54,15 @@ export async function getGelatoTemplate(templateId) {
 
   return response.json();
 }
+// Store products are separate from Gelato's catalogue of blank products.
+export async function listStoreProducts(storeId) {
+  const url = new URL("/v1/stores/" + encodeURIComponent(storeId) + "/products", GELATO_API_URL);
+  const result = await fetch(url, {
+    headers: { Accept: "application/json", "X-API-KEY": getGelatoApiKey() },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!result.ok) throw new Error("Store request failed: " + result.status);
+  const { products } = await result.json();
+  if (!Array.isArray(products)) throw new Error("Unexpected store response");
+  return products;
+}

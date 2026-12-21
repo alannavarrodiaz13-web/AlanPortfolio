@@ -37,32 +37,48 @@ function Globe({explore}){
   useEffect(()=>{
     const el=canvas.current,m=motion.current;
     let frame,last=0;
+    let radius=el.getBoundingClientRect().width*.48/Number(el.parentElement.dataset.zoom);
+    const resize=new ResizeObserver(([entry])=>{
+      radius=entry.contentRect.width*.48;
+      m.animate();
+    });
+    resize.observe(el);
     function wheel(e){if(!e.ctrlKey && !e.shiftKey)return;e.preventDefault();setZoom(v=>clamp(v-e.deltaY*.0015))}
     el.addEventListener("wheel",wheel,{passive:false});
     function tick(now){
-      const dt=Math.min(40,now-last);
+      const dt=Math.min(32,now-last);
       last=now;
       m.q=compose(turn(m.speed.map(v=>v*dt)),m.q);
       m.speed=m.speed.map(v=>v*Math.exp(-dt/620));
       m.draw??=createGlobe(el,()=>m.animate());
-      const rotation=matrix(m.q);
+      // Filter orientation once for both the canvas and the labels.
+      const prev=m.rendered??m.q;
+      const sign=prev.reduce((sum,v,i)=>sum+v*m.q[i],0)<0?-1:1;
+      const alpha=1-Math.exp(-dt/28);
+      const step=prev.map((v,i)=>sign*m.q[i]-v);
+      const settling=Math.hypot(...step)>.00002;
+      const blended=prev.map((v,i)=>v+step[i]*alpha);
+      const length=Math.hypot(...blended);
+      m.rendered=settling?blended.map(v=>v/length):m.q;
+      const rotation=matrix(m.rendered);
       m.draw(rotation);
       destinations.forEach((d,i)=>{
         const a=d.lon*rad,b=d.lat*rad;
         const x=Math.cos(b)*Math.sin(a),z=Math.cos(b)*Math.cos(a),y=Math.sin(b);
         const project=j=>rotation[j]*x+rotation[j+3]*y+rotation[j+6]*z;
         const pin=pins.current[i];
-        pin.hidden=project(2)<.06;
-        pin.style.left=50+project(0)*48+"%";
-        pin.style.top=50-project(1)*48+"%";
+        const opacity=Math.min(1,Math.max(0,(project(2)-.025)/.16));
+        pin.style.opacity=opacity;
+        pin.style.visibility=opacity>0?"visible":"hidden";
+        pin.style.transform="translate3d("+project(0)*radius+"px,"+(-project(1)*radius)+"px,0) translate(-50%,-50%) scale(var(--pin-scale))";
       });
       frame=0;
-      if(Math.hypot(...m.speed)>.000008) m.animate();
-      else m.speed=zero();
+      if(Math.hypot(...m.speed)<=.000008)m.speed=zero();
+      if(settling||Math.hypot(...m.speed)>0)m.animate();
     }
     m.animate=()=>{if(!frame)frame=requestAnimationFrame(tick)};
     m.animate();
-    return ()=>{m.animate=()=>{};cancelAnimationFrame(frame);el.removeEventListener("wheel",wheel)};
+    return ()=>{resize.disconnect();m.animate=()=>{};cancelAnimationFrame(frame);el.removeEventListener("wheel",wheel)};
   },[]);
   function move(e){
     const map=fingers.current,prev=map.get(e.pointerId),m=motion.current;
@@ -97,16 +113,16 @@ function Globe({explore}){
     }
   }
   return <div className="world">
-    <div className="sphere" style={{transform:"scale("+zoom+")"}}>
+    <div className="sphere" data-zoom={zoom} style={{"--pin-scale":1/zoom,transform:"scale("+zoom+")"}}>
       <canvas ref={canvas} width="2048" height="2048" aria-label="Drag to rotate, pinch or Shift-scroll to zoom"
         onPointerDown={e=>{motion.current.v=motion.current.speed=zero();fingers.current.set(e.pointerId,e);e.currentTarget.setPointerCapture(e.pointerId)}}
         onPointerUp={release} onLostPointerCapture={e=>fingers.current.delete(e.pointerId)} onPointerMove={move}/>
       {destinations.map((d,i)=><button key={d.name} ref={el=>{pins.current[i]=el}} className="pin"
-        style={{transform:"translate(-50%,-50%) scale("+1/zoom+")"}} onClick={()=>explore(d.name.toUpperCase())}>{d.name} <Arrow direction="upRight"/></button>)}
+        onClick={()=>explore(d.name.toUpperCase())}>{d.name} <Arrow direction="upRight"/></button>)}
     </div>
     <div className="zoom">
       <button aria-label="Zoom out" onClick={()=>setZoom(clamp(zoom-.25))}>−</button>
-      <button aria-label="Reset globe" onClick={()=>{const m=motion.current;m.q=initial();m.speed=zero();m.animate();setZoom(1)}}>{Math.round(zoom*100)}%</button>
+      <button aria-label="Reset globe" onClick={()=>{const m=motion.current;m.q=initial();m.rendered=m.q;m.speed=zero();m.animate();setZoom(1)}}>{Math.round(zoom*100)}%</button>
       <button aria-label="Zoom in" onClick={()=>setZoom(clamp(zoom+.25))}>+</button>
     </div>
   </div>
