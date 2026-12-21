@@ -75,13 +75,12 @@ function Options({index,config,model,setModel,hidden}){
         <option value="A4">A4 · 21 × 29.7 cm</option>
         <option value="A3">A3 · 29.7 × 42 cm</option>
         <option value="A2">A2 · 42 × 59.4 cm</option>
-      </select>:index===3?<span>Natural cotton</span>:<select aria-label="iPhone model" value={model} onChange={e=>setModel(e.target.value)}>
+      </select>:index===3?<small>Natural cotton</small>:<select aria-label="iPhone model" value={model} onChange={e=>setModel(e.target.value)}>
         {models.map(m=><option key={m}>{m}</option>)}
       </select>}
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
     </div>
-    {index===4&&<small>Illustrative preview. Camera cutout varies by model.</small>}
     {amount&&<small>Spain only · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
@@ -102,8 +101,8 @@ function Prints({items}){
     if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
   },[]);
   return <>
-    <div className="fn-heading"><h1>Field <em>Notes</em></h1><span>Photographic prints · Vol. 01</span></div>
-    <section className="fn-grid" aria-label="Field Notes prints">
+    <div className="fn-heading"><h1>Shop</h1></div>
+    <section className="fn-grid" aria-label="Photographic prints">
       {prints.map(([name,place],i)=>{
         return <article key={name}>
           <Gallery onView={change(i)} index={i} Sheet={Sheet} photos={items?.find(p=>p.title.startsWith("Field Notes 0"+(i+1)+" - "+name+" - A4"))?.photos}/>
@@ -115,7 +114,7 @@ function Prints({items}){
     </section>
     <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
       {designs.slice(3).map(([title,place,,type],i)=><article key={type}>
-        <Gallery model={model} onView={change(i+3)} index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
+        <Gallery onView={change(i+3)} index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
         <div className="fn-info"><h2>{title}</h2></div>
         <small>{i?"Phone case":"Tote bag"} · {place}</small>
         <Options model={model} setModel={setModel} hidden={views[i+3]==="Photograph"} index={3+i} config={config}/>
@@ -128,14 +127,20 @@ function Prints({items}){
 function Product({product}){
   const [choice,choose]=useState(0);
   const variant=product.variants[choice];
-  return <article className="shop-piece">
-    <Gallery photos={product.photos} product={product.title}/>
-    <h2>{product.title}</h2>
-    {product.variants.length>1 ?
-      <select aria-label={"Options for "+product.title} value={choice} onChange={e=>choose(Number(e.target.value))}>
+  const title=product.title.replace(/^Field Notes \d+ - /i,"").replace(/ (?:·|-) (?:Natural Tote|Tote|iPhone.*|A[2-5])$/i,"")
+  const description=/tote/i.test(product.title)?"Tote bag · Natural cotton":
+    /iphone/i.test(product.title)?"Phone case · "+variant.title.replace(/^Apple - /i,""):
+    variant.title!==product.title?variant.title:""
+  return <article>
+    <Gallery photos={product.photos} product={title}/>
+    <div className="fn-info"><h2>{title}</h2></div>
+    {description&&<small>{description}</small>}
+    <div className="print-options">
+      {product.variants.length>1&&<select aria-label={"Options for "+title} value={choice} onChange={e=>choose(Number(e.target.value))}>
         {product.variants.map((v,i)=><option value={i} key={v.id}>{v.title}</option>)}
-      </select> : variant.title!==product.title && <p>{variant.title}</p>}
-    {variant.link && !variant.link.startsWith("mailto:")?<a href={variant.link}>View in store</a>:<span>Coming soon</span>}
+      </select>}
+      {variant.link && !variant.link.startsWith("mailto:")?<a href={variant.link}>View in store</a>:<span className="soon">Coming soon</span>}
+    </div>
   </article>;
 }
 
@@ -156,7 +161,7 @@ export default function Shop({onBack}){
   const extras=items?.filter(p=>!accessoryTitles.includes(p.title)&&!prints.some(([name],i)=>p.title==="Field Notes 0"+(i+1)+" - "+name+" - A4"))??[];
   return <main className="simple-page shop-front">
     <Prints items={items}/>
-    {extras.length>0 && <section className="shop-pieces">{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
+    {extras.length>0 && <section className="fn-grid" style={{marginTop:"5vw"}}>{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
     <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
   </main>;
 }
