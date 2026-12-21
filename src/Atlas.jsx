@@ -7,7 +7,7 @@ import {createGlobe} from "./earth";
 const clamp=n=>Math.min(3,Math.max(1,n));
 const rad=Math.PI/180;
 const zero=()=>[0,0,0];
-const initial=()=>compose(turn([40*rad,0,0]),turn([0,3.7*rad,0]));
+const initial=()=>compose(turn([19*rad,0,0]),turn([0,3.7*rad,0]));
 function turn(v){
   const length=Math.hypot(...v);
   const k=length ? Math.sin(length/2)/length : 0;
@@ -259,27 +259,26 @@ function Ticket({destination,explore}){
     navigator.vibrate?.(next?[12,45,9]:9);
     if(!next || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
     const track=icon.parentElement.getBoundingClientRect();
-    const globe=document.querySelector(".sphere").getBoundingClientRect();
     const width=track.width-46;
-    const x=globe.left+globe.width/2-track.left-23;
-    const y=Math.min(-155,globe.top+globe.height*.88-track.top-26);
-    const radius=Math.min(53,width*.145);
-    const start=progress*.78*width;
-    const end=width-radius*1.35;
+    const x=document.documentElement.clientWidth-track.left+32;
+    const radius=Math.min(105,width*.26,window.innerHeight*.16);
+    const y=-radius*1.65;
+    const start=progress*.70*width;
+    const end=width-radius*1.1;
     const frames=[];
-    // Keep full size through the loop, then bank towards Spain.
+    // Keep full size through the loop, then climb past the right edge.
     for(let i=0;i<=120;i++){
       const t=i/120;
       const a=Math.min(1,Math.max(0,(t-.26)/.46))*2*Math.PI;
       const u=Math.max(0,(t-.72)/.28);
       const v=1-u;
       const entry=end+(start-end)*Math.max(0,1-t/.26);
-      const px=entry+radius*Math.sin(a)+2*v*u*radius*1.45+u*u*(x-end);
+      const px=entry+radius*Math.sin(a)+2*v*u*radius*.84+u*u*(x-end);
       const py=radius*(Math.cos(a)-1)+u*u*y;
-      const angle=u===0?-a/rad:-360+Math.atan2(u*y,(1-2*u)*radius*1.45+u*(x-end))/rad;
-      frames.push({transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.8)+")",opacity:Math.min(1,3*v)});
+      const angle=u===0?-a/rad:-360+Math.atan2(u*y,(1-2*u)*radius*.84+u*(x-end))/rad;
+      frames.push({transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.55)+")",opacity:1});
     }
-    icon.animate(frames,{duration:1450,easing:"linear"});
+    icon.animate(frames,{duration:1640,easing:"linear"});
   }
   const [progress,setProgress]=useState(0);
   const drag=useRef(null);

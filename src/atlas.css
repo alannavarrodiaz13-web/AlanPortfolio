@@ -204,7 +204,7 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 }
 .site .folder-title{font:500 13px/1.5 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase}
 .site .folder-title .arrow-icon,.ticket-title .arrow-icon{width:12px;height:12px;vertical-align:middle}
-.journeys{margin:0 7vw 7vh}
+.journeys{padding-inline:7vw;margin-bottom:7vh;overflow-x:clip}
 .ticket{border-bottom:1px solid #243b4224}
 .ticket-row{display:flex;flex-direction:column-reverse;align-items:flex-end;padding:22px 0 8px}
 .ticket button{border:0;background:none;color:#273d41;padding:0;cursor:pointer}
@@ -216,7 +216,7 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .tear[aria-expanded=true] svg{opacity:0}
 .tear[aria-expanded=true]:after{content:"−";position:absolute;left:12px;top:14px;font-size:18px}
 .tear[aria-expanded=true]:before{clip-path:none;opacity:.34;left:42px}
-.ticket.moving .tear svg{background:#fcfcfa;transform:none;left:calc(var(--cut)*(78% - 36px))}
+.ticket.moving .tear svg{background:#fcfcfa;transform:none;left:calc(var(--cut)*(70% - 32px))}
 .ticket-window{--size:clamp(210px,32vw,460px);height:calc(var(--cut)*(var(--size) + 56px));overflow:hidden;clip-path:inset(0 calc(100% - var(--cut)*100%) 0 0)}
 .filmstrip{display:flex;position:relative;gap:clamp(10px,1vw,18px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;cursor:grab;user-select:none}
 .filmstrip::-webkit-scrollbar{display:none}
