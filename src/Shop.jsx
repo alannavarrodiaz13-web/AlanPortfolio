@@ -1,3 +1,4 @@
+import Gallery from "./Gallery";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
@@ -74,7 +75,7 @@ function Options({index,config}){
         <option value="A2">A2 · 42 × 59.4 cm</option>
       </select>:<span>{index===3?"Natural cotton":"iPhone 16 Pro Max"}</span>}
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
-        <a href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Field Notes — "+title+" · "+size)}>Enquire <Arrow direction="upRight"/></a>}
+        <span className="soon">Coming soon</span>}
     </div>
     {amount&&<small>Spain only · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
@@ -91,17 +92,12 @@ function Prints(){
   useEffect(()=>{
     if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
   },[]);
-  const dialog=useRef(null);
-  const [index,select]=useState(0);
-  const step=dir=>select(i=>(i+dir+prints.length)%prints.length);
   return <>
     <div className="fn-heading"><h1>Field <em>Notes</em></h1><span>Photographic prints · Vol. 01</span></div>
     <section className="fn-grid" aria-label="Field Notes prints">
       {prints.map(([name,place],i)=>{
         return <article key={name}>
-          <button className="fn-stage" aria-label={"Enlarge "+name} onClick={()=>{select(i);dialog.current.showModal()}}>
-            <Sheet index={i}/><span><Arrow direction="upRight"/></span>
-          </button>
+          <Gallery index={i} Sheet={Sheet}/>
           <div className="fn-info"><h2>{name}</h2></div>
           <small>{place} · Museum-quality matte paper</small>
           <Options index={i} config={config}/>
@@ -110,29 +106,19 @@ function Prints(){
     </section>
     <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
       {designs.slice(3).map(([title,place,file,type],i)=><article key={type}>
-        <div className="fn-stage" style={{cursor:"default"}}><div className={i?"fnCase":"fnBag"}>
-          <img alt={title} src={"/photos/"+file+".jpg"}/>
-          <div>{title}<small>{place.toUpperCase()} / 2026 · A L A N   N A V A R R O</small></div>
-        </div></div>
+        <Gallery index={i+3} Sheet={Sheet}/>
         <div className="fn-info"><h2>{title}</h2></div>
         <small>{i?"Phone case":"Tote bag"} · {place}</small>
         <Options index={3+i} config={config}/>
       </article>)}
     </section>
-    <dialog ref={dialog} className="fn-view" aria-label="Print preview" onClick={e=>{if(e.target===dialog.current)dialog.current.close()}} onKeyDown={e=>{if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)}}>
-      <button aria-label="Close preview" onClick={()=>dialog.current.close()}>×</button>
-      <Sheet index={index}/>
-      <div><button aria-label="Previous print" onClick={()=>step(-1)}><Arrow direction="left"/></button>
-      <span aria-live="polite">{prints[index][0]}</span>
-      <button aria-label="Next print" onClick={()=>step(1)}><Arrow/></button></div>
-    </dialog>
+
   </>
 }
 
 function Product({product}){
   const [choice,choose]=useState(0);
   const variant=product.variants[choice];
-  const subject=encodeURIComponent(product.title+" / "+variant.title);
   return <article className="shop-piece">
     <img src={product.image} alt={product.title} loading="lazy" referrerPolicy="no-referrer"/>
     <h2>{product.title}</h2>
@@ -140,9 +126,7 @@ function Product({product}){
       <select aria-label={"Options for "+product.title} value={choice} onChange={e=>choose(Number(e.target.value))}>
         {product.variants.map((v,i)=><option value={i} key={v.id}>{v.title}</option>)}
       </select> : variant.title!==product.title && <p>{variant.title}</p>}
-    <a href={variant.link||"mailto:alannavarrodiaz13@gmail.com?subject="+subject} rel="noreferrer">
-      {variant.link?"View in store":"Enquire about this piece"} <Arrow direction="upRight"/>
-    </a>
+    {variant.link && !variant.link.startsWith("mailto:")?<a href={variant.link}>View in store</a>:<span>Coming soon</span>}
   </article>;
 }
 
