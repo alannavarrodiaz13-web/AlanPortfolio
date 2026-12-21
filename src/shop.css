@@ -6,3 +6,34 @@
 .shop-piece select,.shop-piece a{font:inherit;font-size:14px;color:inherit;padding:12px 19px;border-radius:30px}
 .shop-piece select{max-width:100%;background:white;border:1px solid #d5dad9}
 .shop-piece a{background:#223c36;color:white;text-decoration:none;margin-top:auto}
+.site .shop-front.simple-page{padding:clamp(125px,16vh,195px) 5vw 10vh}
+.fn-heading,.fn-info,.fn-view div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fn-heading{margin-bottom:30px;flex-wrap:wrap}
+.site .shop-front .fn-heading h1,.fn-info h2,.fn-view span{font:400 clamp(44px,6vw,92px)/1.08 "The Seasons","Cormorant Garamond",Georgia,serif;padding:0;margin:0;text-transform:none}
+.fn-heading span,.fn-grid small{font:11px/1.6 Inter,sans-serif;letter-spacing:.06em;color:#54615e}
+.fn-heading span{text-transform:uppercase;letter-spacing:.16em}
+.fn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4vw 2.4vw}
+.fn-stage{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1.28;border:0;padding:0;background:linear-gradient(125deg,#edece6,#dbd7ce);border-radius:16px;cursor:zoom-in;overflow:hidden}
+.site button.fn-stage:hover,.site button.fn-stage:active{scale:1}
+.fn-stage span{position:absolute;right:10px;bottom:10px;background:#ffffffd9;border-radius:50%;display:grid;place-items:center;width:34px;height:34px;color:#253431}
+.fn-paper{display:block;width:88%;height:auto;box-shadow:1px 2px 3px #31221420,5px 12px 24px #31221429}
+.fn-grid article:last-child .fn-stage{aspect-ratio:1.28}
+.fn-grid article:last-child .fn-paper{width:48%}
+.fn-info{margin:18px 0 6px}
+.fn-info h2,.fn-view span{font-size:clamp(24px,2.7vw,46px)}
+.fn-info a{font-size:12px;color:inherit;text-underline-offset:4px;white-space:nowrap;padding-block:10px}
+.fn-view[open]{display:grid;place-items:center;align-content:center;gap:16px;width:100%;height:100%;max-width:none;max-height:none;background:#e8e6e0f7;color:#233532;border:0;padding:0}
+.fn-view .fn-paper{width:auto;height:auto;max-width:95vw;max-height:76dvh}
+.fn-view div{width:min(92vw,540px)}
+.fn-view button{border:0;background:#fff9;border-radius:50%;width:44px;height:44px;cursor:pointer;color:inherit;font-size:20px;flex:none}
+.fn-view>button{position:absolute;right:16px;top:16px}
+body:has(.fn-view[open]){overflow:hidden}
+@media(max-width:780px){
+.fn-grid{grid-template-columns:1fr;gap:34px}
+.fn-heading{flex-direction:column;align-items:flex-start;gap:5px;margin-bottom:22px}
+.fn-grid article:last-child .fn-stage{aspect-ratio:.86}
+.fn-grid article:last-child .fn-paper{width:71%}
+.fn-info{margin:9px 0 0}
+.fn-view span{font-size:21px;text-align:center}
+}
+.fn-view .fn-paper{width:min(95vw,107dvh)}.fn-view .fn-paper[viewBox="0 0 2100 2970"]{width:min(95vw,53dvh)}
