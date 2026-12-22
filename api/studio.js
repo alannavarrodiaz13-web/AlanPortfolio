@@ -1,6 +1,6 @@
 import {supplier} from "./_private/suppliers.js"
 import {manageOriginal} from "./_private/originals.js"
-import {quote} from "./checkout.js"
+import {quote,frameRates} from "./checkout.js"
 import {editShop,publicShop} from './lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {head,issueSignedToken,presignUrl} from '@vercel/blob'
@@ -23,6 +23,7 @@ export default async function handler(req,res){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
  }
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
+ if(action==="frameRates")return frameRates(req.body,res)
  if(action==="quote")return quote(req.body.productId,res,req.body.country)
  if(action==="open")return res.json({ok:true})
  if(action==="status"){

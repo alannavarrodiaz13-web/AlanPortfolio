@@ -28,6 +28,11 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
    notify("Tarifas británicas disponibles para "+Object.keys(quotes).length+" variantes. Comprueba impuestos y comisiones antes de fijar precio.")
   }catch(e){notify(e.message)}finally{lock(false)}
  }
+ const [frames,showFrames]=useState(null)
+ async function checkFrames(){
+  lock(true)
+  try{showFrames(await request({action:"frameRates",productId:p.id}))}catch(e){notify(e.message)}finally{lock(false)}
+ }
  const [costs,setCosts]=useState({})
  const [all,setAll]=useState("")
  const prices=card.prices||{}
@@ -54,6 +59,8 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
  }
  return <details className="priceBox"><summary>Precios y venta · {visible.filter(v=>prices[v.id]).length} de {visible.length}</summary>
  <p>Un artículo con envío nacional. Objetivo de 6 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
+ {card.views.some(v=>v.kind==="Frame")&&<><button disabled={busy} onClick={checkFrames}>Consultar marcos de Gelato</button>
+ {frames&&<div style={{overflowWrap:"anywhere"}}><p>{frames.selection}</p><small>Referencias actuales · {frames.samples.join(", ")}</small><p>Marcos · {frames.examples.join(", ")}</p></div>}</>}
  <button onClick={calculate} disabled={busy}>Calcular con Gelato · margen de 6 €</button>
  <label>Precio común en euros<input type="number" step=".01" min="1" max="1000" value={all} onChange={e=>setAll(e.target.value)}/></label>
  <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.filter(v=>v.id!=="manual-a5").map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar en España salvo A5 manual</button>

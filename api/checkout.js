@@ -15,6 +15,13 @@ export async function quote(productId,res,country="ES"){
   const variants=p.variants.filter(v=>v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
   const uids=[...new Set(variants.map(v=>v.productUid))]
   if(!uids.length)throw Error("Sin variantes")
+  const costs=await pricing(uids,country)
+  const quotes=Object.fromEntries(variants.filter(v=>costs[v.productUid]).map(v=>[v.id,costs[v.productUid]]))
+  if(!Object.keys(quotes).length)throw Error("Sin tarifa")
+  return res.json({quotes})
+ }catch{return res.status(502).json({error:"Gelato no ha devuelto tarifas."})}
+}
+async function pricing(uids,country){
   const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
   const costs={}
   const queue=uids.slice()
@@ -32,10 +39,31 @@ export async function quote(productId,res,country="ES"){
    }
   }
   await Promise.all(Array.from({length:5},worker))
-  const quotes=Object.fromEntries(variants.filter(v=>costs[v.productUid]).map(v=>[v.id,costs[v.productUid]]))
-  if(!Object.keys(quotes).length)throw Error("Sin tarifa")
-  return res.json({quotes})
- }catch{return res.status(502).json({error:"Gelato no ha devuelto la tarifa de España. Puedes indicar costes y envío a mano."})}
+  return costs
+}
+export async function frameRates({productId},res){
+ try{
+  if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
+  const product=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
+  const base="https://product.gelatoapis.com/v3/catalogs/framed-posters/products:search"
+  const first=await gelato(base,{limit:1})
+  const options=first.hits.attributeHits
+  const samples=product.variants.map(x=>x.productUid)
+  const values=Object.keys(options.PaperFormat||{}).filter(x=>/210x297|297x420|420x594|148x210|^a[2345]$/i.test(x))
+  const selection=Object.entries(options).map(([k,v])=>k+" · "+Object.keys(v).filter(t=>k!=="PaperFormat"||values.includes(t)).slice(0,20).join(", ")).join(" / ")
+  const list=[]
+  for(const size of values.slice(0,8)){
+   const r=await gelato(base,{limit:100,attributeFilters:{PaperFormat:[size]}})
+   const candidates=r.products.filter(p=>/wood/i.test(p.productUid)&&/matte/i.test(p.productUid))
+   const types=new Set()
+   for(const p of candidates){
+    const type=p.productUid.replace(/black|white|dark.wood|natural.wood/gi,"colour")
+    if(types.has(type))continue
+    types.add(type);list.push(p.productUid)
+   }
+  }
+  return res.json({selection,samples,examples:list.slice(0,6)})
+ }catch{return res.status(502).json({error:"No se ha podido consultar el catálogo de marcos."})}
 }
 export default async function checkout(req,res){
  res.setHeader("Cache-Control","no-store")
