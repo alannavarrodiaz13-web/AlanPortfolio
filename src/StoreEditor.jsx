@@ -1,34 +1,98 @@
 import {useEffect,useState} from "react"
 import {ProductCard} from "./Shop"
-import {defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
 import "./editor.css"
 
 async function photoData(file){
  const img=await createImageBitmap(file)
  const canvas=document.createElement("canvas")
- const k=Math.min(1,2000/Math.max(img.width,img.height))
+ const k=Math.min(1,1400/Math.max(img.width,img.height))
  canvas.width=Math.round(img.width*k);canvas.height=Math.round(img.height*k)
  const ctx=canvas.getContext("2d")
  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height)
  ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close()
- for(const q of [.91,.78,.62]){
+ for(const q of [.82,.72,.6]){
   const data=canvas.toDataURL("image/jpeg",q).split(",")[1]
   if(data.length<3500000)return data
  }
  throw Error("Prueba con una imagen más pequeña.")
 }
-export default function StoreEditor({request,close}){
+const draftKey="studio.shop.draft.v2"
+function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
+ const [costs,setCosts]=useState({})
+ const [all,setAll]=useState("")
+ const prices=card.prices||{}
+ const visible=p.variants.filter(v=>!card.disabled.includes(v.id))
+ function price(id,amount){
+  const next={...prices}
+  if(amount)next[id]=amount
+  else delete next[id]
+  change({prices:next})
+ }
+ async function calculate(){
+  lock(true);notify("Consultando costes y envío a España…")
+  try{
+   const {quotes}=await request({action:"quote",productId:p.id})
+   setCosts(quotes)
+   const next={...prices}
+   for(const v of visible){
+    const c=quotes[v.id]
+    if(c)next[v.id]=suggested(c.base,c.shipping)
+   }
+   change({prices:next})
+   notify("Cálculo disponible para "+visible.filter(v=>quotes[v.id]).length+" de "+visible.length+" variantes. Revisa antes de publicar.")
+  }catch(e){notify(e.message)}finally{lock(false)}
+ }
+ return <details className="priceBox"><summary>Precios y venta · {visible.filter(v=>prices[v.id]).length} de {visible.length}</summary>
+ <p>Un artículo con envío nacional. Objetivo de 6 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
+ <button onClick={calculate} disabled={busy}>Calcular con Gelato · margen de 6 €</button>
+ <label>Precio común en euros<input type="number" step=".01" min="1" max="1000" value={all} onChange={e=>setAll(e.target.value)}/></label>
+ <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar a todas las visibles</button>
+ {visible.map(v=>{
+  const c=costs[v.id]
+  return <div key={v.id} className="priceRow"><label>{labelOf(v)} · €<input type="number" min="1" max="1000" step=".01" placeholder="Sin precio" key={prices[v.id]??"empty"} defaultValue={prices[v.id]===undefined?"":prices[v.id]/100} onBlur={e=>price(v.id,Math.round(e.target.valueAsNumber*100))}/></label>
+  {c&&<small>Producto {euros(c.base)} + envío {euros(c.shipping)} · margen estimado {euros(Math.round((prices[v.id]||0)*(1/1.21-.015)-25-c.base-c.shipping))}</small>}</div>
+ })}
+ <label><input type="checkbox" checked={!!card.sale} onChange={e=>change({sale:e.target.checked})}/> Permitir comprar las variantes con precio</label>
+ <p>{mode==="live"?"Stripe en producción":mode==="test"?"Stripe en pruebas. No se cobra.":"Stripe desactivado. Puedes publicar los precios."} Los pedidos se tramitan manualmente en Gelato.</p>
+ </details>
+}
+export default function StoreEditor({request,close,webCopy}){
  const [data,set]=useState(null),[draft,update]=useState({}),[id,pick]=useState("")
  const [pos,select]=useState(0),[choice,choose]=useState(""),[busy,lock]=useState(false),[msg,notify]=useState("")
  const dirty=Object.keys(draft).length>0
- useEffect(()=>{fetchShop().then(set).catch(e=>notify(e.message))},[])
+ const [mode,setMode]=useState("off")
+ useEffect(()=>{
+  let active=true
+  fetch("/api/checkout").then(r=>r.json()).then(c=>setMode(c.mode)).catch(()=>{})
+  fetchShop().then(result=>{
+   if(!active)return
+   set(result)
+   try{
+    const saved=JSON.parse(localStorage.getItem(draftKey))
+    if(saved?.draft&&Object.keys(saved.draft).length){
+     if(saved.revision===result.revision||confirm("Hay un borrador local anterior. ¿Recuperarlo sobre las fichas actuales?")){
+      update(saved.draft);pick(Object.keys(saved.draft)[0]);notify("Borrador recuperado. Revisa antes de publicar.")
+     }else localStorage.removeItem(draftKey)
+    }
+   }catch{notify("No se pudo recuperar el borrador local.")}
+  }).catch(e=>notify(e.message))
+  return ()=>{active=false}
+ },[])
+ useEffect(()=>{
+  if(!data)return
+  try{
+   if(dirty)localStorage.setItem(draftKey,JSON.stringify({revision:data.revision,draft}))
+   else localStorage.removeItem(draftKey)
+  }catch{notify("Sin copia local. Mantén esta pestaña abierta.")}
+ },[data,draft,dirty])
  useEffect(()=>{
   if(!dirty)return
   const warn=e=>{e.preventDefault();e.returnValue=""}
   window.addEventListener("beforeunload",warn)
   return ()=>window.removeEventListener("beforeunload",warn)
  },[dirty])
- function leave(){if(!dirty||confirm("¿Salir sin publicar los cambios?"))close()}
+ function leave(){if(!dirty||confirm("¿Volver a Studio dejando el borrador sin publicar?"))close()}
  const p=data?.items.find(i=>i.id===id)||data?.items[0]
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
@@ -54,18 +118,57 @@ export default function StoreEditor({request,close}){
    assign(source,one)
   }catch(e){notify("No se pudo subir la foto. "+e.message)}finally{lock(false)}
  }
+ async function quoteAll(){
+  if(!confirm("¿Calcular precios para las variantes visibles sin precio de toda la tienda? Revisa el borrador antes de publicarlo."))return
+  lock(true)
+  const next={...draft}
+  let total=0,missing=0
+  try{
+   for(const item of data.items){
+    const c=next[item.id]||data.cards[item.id]||defaults(item)
+    const needed=item.variants.filter(v=>!c.disabled.includes(v.id)&&!c.prices?.[v.id])
+    if(c.hidden||!needed.length)continue
+    notify("Calculando "+c.title+"…")
+    const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}))
+    const prices={...c.prices}
+    for(const v of needed){
+     const q=quotes[v.id]
+     if(q){prices[v.id]=suggested(q.base,q.shipping);total++}else missing++
+    }
+    if(Object.keys(prices).length){next[item.id]={...c,prices};update({...next})}
+   }
+   notify(total+" precios nuevos · "+missing+" sin tarifa. Revisa antes de publicar.")
+  }finally{lock(false)}
+ }
  async function publish(){
   lock(true);notify("Publicando…")
   try{
    const cards={...data.cards,...draft}
    if(Object.values(cards).some(c=>!c.title.trim()||c.views.some(v=>!v.label.trim())))throw Error("Falta un título o un nombre de vista.")
+   if(Object.values(cards).some(c=>Object.values(c.prices||{}).some(n=>!Number.isSafeInteger(n)||n<100||n>100000)))throw Error("El precio debe estar entre 1 y 1.000 €.")
    const saved=await request({action:"shopSave",cards,revision:data.revision})
    set({...data,...saved});update({});notify("Publicado. Abre Shop para verlo.")
-  }catch(e){notify(e.message)}finally{lock(false)}
+  }catch(e){
+   if(e.conflict){
+    try{
+     const latest=await fetchShop()
+     if(confirm("Hay otra versión. ¿Mantener tus fichas editadas y cargar las demás de la última publicación?")){
+      set(latest);select(0);notify("Revisa tus fichas y pulsa Publicar de nuevo.")
+     }else notify(e.message)
+    }catch{notify("No se pudo revisar la versión. Conserva el borrador.")}
+   }else notify(e.message)
+  }finally{lock(false)}
  }
  function move(step){
   const next=views.slice()
   next.splice(pos+step,0,...next.splice(pos,1));change({views:next});select(pos+step)
+ }
+ async function useCopy(){
+  lock(true)
+  try{
+   const {source}=await request({action:"shopPhoto",data:webCopy.split(",")[1]})
+   change({views:views.map((v,i)=>i===pos||(["Frame","Print"].includes(view.kind)&&["Frame","Print"].includes(v.kind))?{...v,src:source}:v)})
+  }catch(e){notify(e.message)}finally{lock(false)}
  }
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,"Gelato "+(i+1)])]
  function sourcePicker(one){
@@ -95,6 +198,10 @@ export default function StoreEditor({request,close}){
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
     <label>Texto pequeño<input maxLength={200} value={card.description} onChange={e=>change({description:e.target.value})}/></label>
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
+    <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
+    <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
+    <button onClick={quoteAll}>Calcular precios que faltan · toda la tienda · +6 €</button>
+    <PriceEditor key={p.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <h2>Vistas</h2>
     <div className="sourceList">{views.map((v,i)=><button key={i} aria-pressed={pos===i} onClick={()=>select(i)}>{i+1} · {v.label}</button>)}
     <button disabled={views.length>=30} onClick={()=>{change({views:[...views,newView("Mockup","gelato:0","View "+(views.length+1))]});select(views.length)}}>+ Añadir</button></div>
@@ -106,6 +213,7 @@ export default function StoreEditor({request,close}){
      {["Print","Frame","Photograph","Detail","Mockup"].map(k=><option key={k}>{k}</option>)}
     </select></label>
     <label>Nombre del botón<input maxLength={60} value={view.label} onChange={e=>changeView({label:e.target.value})}/></label>
+    {webCopy&&<button onClick={useCopy}>Usar diseño de Studio · {["Frame","Print"].includes(view.kind)?"Print y Frame":view.label}</button>}
     <strong>Imagen general de esta vista</strong>{sourcePicker(false)}
     {variant&&p.phone&&<>
      <h2>Foto por modelo</h2>

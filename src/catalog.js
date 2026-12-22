@@ -36,3 +36,9 @@ export async function fetchShop(){
  }))
  return {items:products(store.products),...settings}
 }
+
+export function suggested(base,shipping){
+ return Math.ceil((base+shipping+600+25)/(1/1.21-.015))
+}
+export const fonts=["Arial","Georgia","Verdana","Times New Roman","Courier New","Trebuchet MS"]
+export const euros=cents=>(cents/100).toFixed(2)+" €"

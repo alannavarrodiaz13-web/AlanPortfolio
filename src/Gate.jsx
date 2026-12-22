@@ -8,8 +8,8 @@ export default function Gate(){
   const key=await file.text()
   async function request(body){
    const r=await fetch("/api/studio",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify(body)})
-   const result=await r.json()
-   if(!r.ok)throw Error(result.error||"No se pudo completar la operación.")
+   const result=await r.json().catch(()=>({error:"Error "+r.status+". Reintenta sin cerrar Studio."}))
+   if(!r.ok)throw Object.assign(Error(result.error||"No se pudo completar la operación."),{conflict:result.conflict})
    return result
   }
   try{await request({action:"open"});start({request})}catch{show("No se pudo abrir Studio. Comprueba la llave y la conexión.")}

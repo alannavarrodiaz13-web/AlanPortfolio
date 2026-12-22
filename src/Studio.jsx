@@ -1,3 +1,4 @@
+import {fonts} from "./catalog.js"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
 import {designs} from "./designs"
@@ -6,6 +7,8 @@ export default function Studio({request}){
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
+ const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
+ const [webCopy,copy]=useState(null)
  const fileInput=useRef(),projectInput=useRef()
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
@@ -20,7 +23,7 @@ export default function Studio({request}){
  }
  async function project(){
   const file=original.current||await fetch(src).then(r=>r.blob())
-  const meta=JSON.stringify({version:1,title,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
+  const meta=JSON.stringify({version:1,face,caption,caps,typeSize,title,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
   download(new Blob([meta,"\n",file]),".fieldnotes")
  }
  async function openProject(file){
@@ -28,7 +31,7 @@ export default function Studio({request}){
    const bytes=new Uint8Array(await file.slice(0,65536).arrayBuffer()),n=bytes.indexOf(10)
    const m=JSON.parse(new TextDecoder().decode(bytes.slice(0,n)))
    if(n<1||m.version!==1||!Object.hasOwn(sizes,m.format)||!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(m.type)||![m.title,m.place,m.year,m.fileLabel].every(v=>typeof v==="string")||!["300","native"].includes(m.quality)||![m.x,m.y,m.zoom,m.light,m.sat,m.contrast].every(v=>Number.isFinite(v)&&v>=0&&v<=250)||m.zoom<100)throw Error()
-   const pic=file.slice(n+1,file.size,m.type);original.current=pic;photo(URL.createObjectURL(pic));pick(-1);name(m.title);loc(m.place);date(m.year);size(m.format);rotate(!!m.vertical);X(m.x);Y(m.y);Z(m.zoom);L(m.light);C(m.contrast);S(m.sat);Q(m.quality);F(m.fileLabel)
+   const pic=file.slice(n+1,file.size,m.type);original.current=pic;photo(URL.createObjectURL(pic));pick(-1);name(m.title);loc(m.place);date(m.year);size(m.format);rotate(!!m.vertical);X(m.x);Y(m.y);Z(m.zoom);L(m.light);C(m.contrast);S(m.sat);Q(m.quality);F(m.fileLabel);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize>=60&&m.typeSize<=140?m.typeSize:100)
   }catch{info("No se pudo abrir este proyecto Field Notes.")}
  }
  const paper=format.startsWith("A")
@@ -57,8 +60,8 @@ export default function Studio({request}){
    g.fillStyle="#282d26"
    if(!phone){
     const base=bag?h*.965:h*(vertical?.96:.947)
-    g.font=W*.027+"px Georgia";g.fillText(title,a,base,W*.51)
-    g.textAlign="right";g.font=W*.013+"px Arial";g.fillText(place.toUpperCase()+" / "+year+"   ·   A L A N   N A V A R R O",w-a,base,W*.46)
+    g.font=W*.027*typeSize/100+"px "+face;g.fillText(caps?title.toUpperCase():title,a,base,W*.51)
+    g.textAlign="right";g.font=W*.013+"px "+caption;g.fillText(place.toUpperCase()+" / "+year+"   ·   A L A N   N A V A R R O",w-a,base,W*.46)
    }
    return scale
    }
@@ -68,7 +71,7 @@ export default function Studio({request}){
    render.current=()=>{const out=document.createElement("canvas");paint(out,false);return out}
    info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
- },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality])
+ },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
  const [notice,notify]=useState(""),[pending,track]=useState("")
  useEffect(()=>{
   if(!pending)return
@@ -92,6 +95,7 @@ export default function Studio({request}){
   B(true)
   try{
    notify("Preparando el archivo de impresión…")
+   const preview=displayCopy()
    const out=render.current()
    const file=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
    if(!file)throw Error("Falta memoria para exportar.")
@@ -101,7 +105,19 @@ export default function Studio({request}){
    await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
    notify("Creando el producto en Gelato…")
    const result=await request({action:"publish",kind,title:label,pathname});track(result.id)
-   notify("Gelato ha recibido el producto. Aparecerá en Shop cuando termine de generar las imágenes.")
+   try{
+    const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
+    const response=await fetch("/api/studio",{cache:"no-store"})
+    if(!response.ok)throw Error()
+    const {cards,revision}=await response.json()
+    if(!cards[result.id]){
+     const view=(kind,src)=>({kind,src,label:kind,models:{}})
+     const views=paper?[view("Print",source),view("Frame",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
+     cards[result.id]={title:title.trim(),description:place,hidden:false,disabled:[],views}
+     await request({action:"shopSave",cards,revision})
+    }
+    notify("Diseño enviado. Vista web reducida guardada.")
+   }catch{notify("Gelato recibió el diseño. Revisa la vista reducida desde Editar tienda.")}
   }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
   finally{B(false)}
  }
@@ -109,6 +125,13 @@ export default function Studio({request}){
   B(true)
   try{const out=render.current();const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(blob,".png")}
   catch{info("No se pudo exportar. Prueba con 300 ppp o en ordenador.")}finally{B(false)}
+ }
+ function displayCopy(){
+  const target=document.createElement("canvas")
+  target.width=canvas.current.width;target.height=canvas.current.height
+  const ctx=target.getContext("2d")
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,target.width,target.height);ctx.drawImage(canvas.current,0,0)
+  return target.toDataURL("image/jpeg",.82)
  }
  const [editing,edit]=useState(false)
  return <><div hidden={editing}><main className="fnStudio"><style>{`
@@ -134,10 +157,19 @@ export default function Studio({request}){
  {[[x,X,"Horizontal"],[y,Y,"Vertical"],[zoom,Z,"Zoom"]].map(([v,s,t],i)=><label key={t}>{t}<input type="range" min={i===2?100:0} max={i===2?250:100} value={v} onChange={e=>s(+e.target.value)}/></label>)}
  {[[light,L,"Luz"],[contrast,C,"Contraste"],[sat,S,"Saturación"]].map(([v,s,t])=><label key={t}>{t} · {v}%<input type="range" min="0" max="200" value={v} onChange={e=>s(+e.target.value)}/></label>)}
  <button onClick={reset}>Restablecer encuadre y color</button>
+ {format!=="Case"&&<>
+ <label>Fuente del título impreso<select value={face} onChange={e=>setFace(e.target.value)}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
+ <label>Fuente del lugar, año y firma<select value={caption} onChange={e=>setCaption(e.target.value)}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
+ <label>Estilo del título<select value={+caps} onChange={e=>setCaps(!!+e.target.value)}><option value="0">Tal como lo escribo</option><option value="1">MAYÚSCULAS</option></select></label>
+ <label>Tamaño del título · {typeSize}%<input type="range" min="60" max="140" value={typeSize} onChange={e=>setTypeSize(+e.target.value)}/></label>
+ </>}
  <label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Incluye 4 mm de sangrado por lado.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
+ <small>El original se queda en tu equipo. Para productos nuevos se envía un PNG privado a Gelato y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
+ <button disabled={!ready||busy} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
+ <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
  <hr/><button disabled={busy||!ready||!title.trim()||(paper&&format!=="A4")} onClick={publish}>Publicar en Gelato y Shop</button>
- <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Tienda Field Notes · Solo catálogo, sin cobros ni pedidos."}</small>
- <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor request={request} close={()=>edit(false)}/>}</>
+ <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
+ <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }

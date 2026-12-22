@@ -22,3 +22,8 @@
 .sourceList :is(button,.fileButton){font-size:12px;display:grid;place-items:center;gap:6px;overflow-wrap:anywhere}
 .sourceList img{width:72px;height:68px;object-fit:contain;background:#eeeee9;border-radius:5px}
 @media(max-width:800px){.storeEdit .editorGrid{grid-template-columns:100%;gap:30px;padding:14px 0}.editorPreview{position:static}.storeEdit header{gap:7px;padding:9px 0;font-size:12px}.storeEdit header button{padding:10px}.editorPreview .fn-grid{max-width:100%}}
+
+.priceBox[open]{display:grid;gap:12px}
+.priceBox .priceRow label{display:grid;grid-template-columns:1fr 105px;gap:12px;align-items:center}
+.priceBox .priceRow small{display:block;color:#54615e}
+.storeEdit header [role=status]{max-width:42ch}

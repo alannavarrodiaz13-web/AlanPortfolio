@@ -1,35 +1,74 @@
-import {models} from "./lib/models.js"
-const titles=["Elephants","Giraffe & Birds","Focus on the freedom","Butterfly I · Natural tote","Just here"];
+import {catalog} from "./lib/showcase.js"
+import {getGelatoApiKey,listStoreProducts} from "./lib/gelato.js"
+import {store} from "./lib/field.js"
 
+async function gelato(url,body){
+ const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})
+ if(!response.ok)throw Error("Gelato "+response.status)
+ return response.json()
+}
+export async function quote(productId,res){
+ try{
+  if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
+  const p=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
+  const variants=p.variants.filter(v=>v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
+  const uids=[...new Set(variants.map(v=>v.productUid))]
+  if(!uids.length)throw Error("Sin variantes")
+  const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country:"ES",currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
+  const costs={}
+  const queue=uids.slice()
+  async function worker(){
+   while(queue.length){
+    const uid=queue.shift()
+    const methods=freight.prices.find(x=>x.productUid===uid)?.quantities?.find(q=>q.quantity===1)?.methods||[]
+    const shipping=Math.min(...methods.filter(m=>m.type==="normal").map(m=>m.avgPrice).filter(n=>Number.isFinite(n)&&n>=0))
+    if(!Number.isFinite(shipping))continue
+    try{
+     const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country=ES&currency=EUR")
+     const price=rows.find(r=>r.country==="ES"&&r.currency==="EUR"&&r.quantity===1)?.price
+     if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100)}
+    }catch{continue}
+   }
+  }
+  await Promise.all(Array.from({length:5},worker))
+  const quotes=Object.fromEntries(variants.filter(v=>costs[v.productUid]).map(v=>[v.id,costs[v.productUid]]))
+  if(!Object.keys(quotes).length)throw Error("Sin tarifa")
+  return res.json({quotes})
+ }catch{return res.status(502).json({error:"Gelato no ha devuelto la tarifa de España. Puedes indicar costes y envío a mano."})}
+}
 export default async function checkout(req,res){
-  res.setHeader("Cache-Control","no-store");
-  const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env;
-  const prices={A4:Number(process.env.PRINT_A4_CENTS),A3:Number(process.env.PRINT_A3_CENTS)};
-  const enabled=["live","test"].includes(mode)&&key?.startsWith("sk_"+mode+"_")&&pub?.startsWith("pk_"+mode+"_")&&Object.values(prices).every(n=>Number.isSafeInteger(n)&&n>=100&&n<=100000);
-  if(mode==="test") Object.assign(prices,{A5:100,A2:300,Tote:400,Case:500});
-  if(req.method==="GET")return res.status(200).json(enabled?{prices,pub,mode}:{mode:"off"});
-  if(req.method!=="POST")return res.status(405).end();
-  if(!enabled)return res.status(503).end();
-  const {index,size,amount}=req.body??{};
-  if(!Number.isInteger(index)||!titles[index]||!(index<3?["A5","A4","A3","A2"]:[index===3?"Tote":"Case"]).includes(size)||!Number.isSafeInteger(prices[size])||amount!==prices[size])return res.status(400).end();
-  if(index===4&&(mode!=="test"||!models.includes(req.body.model)))return res.status(400).end();
-  const title=index===4?"Just here - "+req.body.model:titles[index];
+ res.setHeader("Cache-Control","no-store")
+ const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env
+ const enabled=["live","test"].includes(mode)&&key?.startsWith("sk_"+mode+"_")&&pub?.startsWith("pk_"+mode+"_")
+ if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})
+ if(req.method!=="POST")return res.status(405).end()
+ if(!enabled)return res.status(503).end()
+ const {productId,variantId,amount}=req.body||{}
+ if(![productId,variantId].every(v=>typeof v==="string"&&/^[\w-]{1,100}$/.test(v)))return res.status(400).end()
+ try{
+  const {cards,revision}=await catalog()
+  const card=cards[productId]
+  if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==card.prices?.[variantId])return res.status(409).end()
+  const product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
+  const variant=product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
+  if(!variant)return res.status(409).end()
+  const title=card.title+" · "+(variant.title||product.title)
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
     "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":"ES",
     "line_items[0][price_data][currency]":"eur",
-    "line_items[0][price_data][unit_amount]":String(prices[size]),
-    "line_items[0][price_data][product_data][name]":"Field Notes 0"+(index+1)+" - "+title+" - "+size,
-    "line_items[0][quantity]":"1","metadata[print]":title,"metadata[size]":size,
-    "payment_intent_data[metadata][print]":title,"payment_intent_data[metadata][size]":size,
-    "payment_intent_data[description]":title+" - "+size+" - Spain shipping included"
-  });
-  try{
-    const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
-      method:"POST",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2024-06-20"},body,signal:AbortSignal.timeout(10000)
-    });
-    const data=await response.json();
-    if(response.ok&&data.client_secret)return res.status(200).json({secret:data.client_secret});
-  }catch{ /* Never expose provider credentials or customer information. */ }
-  return res.status(502).end();
+    "line_items[0][price_data][unit_amount]":String(amount),
+    "line_items[0][price_data][product_data][name]":title,
+    "line_items[0][quantity]":"1","payment_intent_data[description]":title
+  })
+  for(const [k,v] of Object.entries({productId,variantId,revision,fulfillment:"manual"})){
+    body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
+  }
+  const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
+   method:"POST",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2024-06-20"},body,signal:AbortSignal.timeout(10000)
+  })
+  const data=await response.json()
+  if(response.ok&&data.client_secret)return res.json({secret:data.client_secret})
+ }catch{ /* Never return credentials or upstream errors. */ }
+ return res.status(502).end()
 }

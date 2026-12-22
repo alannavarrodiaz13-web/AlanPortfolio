@@ -1,3 +1,4 @@
+import {quote} from "./checkout.js"
 import {editShop,publicShop} from './lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {head,issueSignedToken,presignUrl} from '@vercel/blob'
@@ -14,6 +15,7 @@ export default async function handler(req,res){
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
+ if(action==="quote")return quote(req.body.productId,res)
  if(action==="open")return res.json({ok:true})
  if(action==="status"){
   try{
