@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react"
-import {ProductCard} from "./Shop"
+import {ProductCard,shopVariants} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
 import "./editor.css"
 
@@ -19,15 +19,24 @@ async function photoData(file){
 }
 const draftKey="studio.shop.draft.v2"
 function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
+ const [british,setBritish]=useState({})
+ async function ukCosts(){
+  lock(true)
+  try{
+   const {quotes}=await request({action:"quote",productId:p.id,country:"GB"})
+   setBritish(quotes)
+   notify("Tarifas británicas disponibles para "+Object.keys(quotes).length+" variantes. Comprueba impuestos y comisiones antes de fijar precio.")
+  }catch(e){notify(e.message)}finally{lock(false)}
+ }
  const [costs,setCosts]=useState({})
  const [all,setAll]=useState("")
  const prices=card.prices||{}
- const visible=p.variants.filter(v=>!card.disabled.includes(v.id))
- function price(id,amount){
-  const next={...prices}
+ const visible=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
+ function price(id,amount,field="prices"){
+  const next={...card[field]}
   if(amount)next[id]=amount
   else delete next[id]
-  change({prices:next})
+  change({[field]:next})
  }
  async function calculate(){
   lock(true);notify("Consultando costes y envío a España…")
@@ -36,7 +45,7 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
    setCosts(quotes)
    const next={...prices}
    for(const v of visible){
-    const c=quotes[v.id]
+    const c=!card.providers?.[v.id]&&quotes[v.id]
     if(c)next[v.id]=suggested(c.base,c.shipping)
    }
    change({prices:next})
@@ -47,14 +56,25 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
  <p>Un artículo con envío nacional. Objetivo de 6 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
  <button onClick={calculate} disabled={busy}>Calcular con Gelato · margen de 6 €</button>
  <label>Precio común en euros<input type="number" step=".01" min="1" max="1000" value={all} onChange={e=>setAll(e.target.value)}/></label>
- <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar a todas las visibles</button>
+ <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.filter(v=>v.id!=="manual-a5").map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar en España salvo A5 manual</button>
+ <button disabled={busy} onClick={ukCosts}>Consultar costes de Gelato para Reino Unido</button>
+ <p>Tramitación manual. Cambiar de proveedor borra ambos precios de esa variante. Confirma la referencia en su catálogo antes de poner precio. Reino Unido se activa con su precio final en euros, envío incluido. A5 con marco requiere proveedor confirmado.</p>
  {visible.map(v=>{
-  const c=costs[v.id]
-  return <div key={v.id} className="priceRow"><label>{labelOf(v)} · €<input type="number" min="1" max="1000" step=".01" placeholder="Sin precio" key={prices[v.id]??"empty"} defaultValue={prices[v.id]===undefined?"":prices[v.id]/100} onBlur={e=>price(v.id,Math.round(e.target.valueAsNumber*100))}/></label>
-  {c&&<small>Producto {euros(c.base)} + envío {euros(c.shipping)} · margen estimado {euros(Math.round((prices[v.id]||0)*(1/1.21-.015)-25-c.base-c.shipping))}</small>}</div>
+  const c=!card.providers?.[v.id]&&costs[v.id]
+  return <div key={v.id} className="priceRow"><label>{labelOf(v)} · España €<input type="number" min="1" max="1000" step=".01" placeholder="Sin precio" key={prices[v.id]??"empty"} defaultValue={prices[v.id]===undefined?"":prices[v.id]/100} onBlur={e=>price(v.id,Math.round(e.target.valueAsNumber*100))}/></label>
+  <label>Reino Unido €<input type="number" step=".01" min="1" max="1000" placeholder="Desactivado" key={"gb"+(card.uk?.[v.id]??"")} defaultValue={card.uk?.[v.id]/100||""} onBlur={e=>price(v.id,Math.round(e.target.valueAsNumber*100),"uk")}/></label>
+  <label>Proveedor<select value={card.providers?.[v.id]||""} onChange={e=>{
+    const providers={...card.providers},uk={...card.uk},next={...prices}
+    if(e.target.value)providers[v.id]=e.target.value
+    else delete providers[v.id]
+    delete uk[v.id];delete next[v.id]
+    change({providers,uk,prices:next})
+  }}><option value="">{v.id==="manual-a5"?"Pendiente":"Gelato"}</option>{v.id==="manual-a5"&&<option>Gelato</option>}<option>Printify</option><option>Printful</option></select></label>
+  {british[v.id]&&!card.providers?.[v.id]&&<small>Reino Unido · producto {euros(british[v.id].base)} + envío medio {euros(british[v.id].shipping)}</small>}
+  {c&&<small>España · producto {euros(c.base)} + envío {euros(c.shipping)} · margen estimado {euros(Math.round((prices[v.id]||0)*(1/1.21-.015)-25-c.base-c.shipping))}</small>}</div>
  })}
  <label><input type="checkbox" checked={!!card.sale} onChange={e=>change({sale:e.target.checked})}/> Permitir comprar las variantes con precio</label>
- <p>{mode==="live"?"Stripe en producción":mode==="test"?"Stripe en pruebas. No se cobra.":"Stripe desactivado. Puedes publicar los precios."} Los pedidos se tramitan manualmente en Gelato.</p>
+ <p>{mode==="live"?"Stripe en producción":mode==="test"?"Stripe en pruebas. No se cobra.":"Stripe desactivado. Puedes publicar los precios."} Tramita cada pedido con el proveedor indicado en Stripe.</p>
  </details>
 }
 export default function StoreEditor({request,close,webCopy}){
@@ -97,7 +117,7 @@ export default function StoreEditor({request,close,webCopy}){
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]
- const enabled=p.variants.filter(v=>!card.disabled.includes(v.id))
+ const enabled=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
  const variant=enabled.find(v=>v.id===choice)||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
@@ -126,7 +146,7 @@ export default function StoreEditor({request,close,webCopy}){
   try{
    for(const item of data.items){
     const c=next[item.id]||data.cards[item.id]||defaults(item)
-    const needed=item.variants.filter(v=>!c.disabled.includes(v.id)&&!c.prices?.[v.id])
+    const needed=item.variants.filter(v=>!c.providers?.[v.id]&&!c.disabled.includes(v.id)&&!c.prices?.[v.id])
     if(c.hidden||!needed.length)continue
     notify("Calculando "+c.title+"…")
     const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}))
@@ -221,9 +241,9 @@ export default function StoreEditor({request,close,webCopy}){
      <p>{override?"Foto propia":view.src==="gelato:0"&&variantPhoto(p,variant)?"Imagen específica de Gelato":"Se usa la foto general"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
      {sourcePicker(true)}
     </>}
-    <details><summary>Variantes visibles · {enabled.length} de {p.variants.length}</summary>
+    <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p).length}</summary>
      <p>Para añadir otro tamaño, créalo en Gelato y vuelve a abrir el editor.</p>
-     {p.variants.map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
+     {shopVariants(p).map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
     </details>
     <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
     <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button>

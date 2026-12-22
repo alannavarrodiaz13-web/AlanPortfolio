@@ -40,7 +40,10 @@ const validId=s=>typeof s==='string'&&id.test(s)&&!Object.hasOwn(Object.prototyp
 const short=s=>typeof s==='string'&&s.length<=200
 const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|photo:[a-f0-9-]{36})$/.test(s)
 function valid(c){
- return c&&(!c.prices||(!Array.isArray(c.prices)&&typeof c.prices==="object"&&Object.entries(c.prices).every(([k,n])=>validId(k)&&Number.isSafeInteger(n)&&n>=100&&n<=100000)))&&
+ return c&&
+ (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
+ (!c.uk||typeof c.uk==="object"&&!Array.isArray(c.uk)&&Object.entries(c.uk).every(([k,v])=>validId(k)&&Number.isSafeInteger(v)&&v>=100&&v<=100000))&&
+ (!c.prices||(!Array.isArray(c.prices)&&typeof c.prices==="object"&&Object.entries(c.prices).every(([k,n])=>validId(k)&&Number.isSafeInteger(n)&&n>=100&&n<=100000)))&&
  (c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
  Array.isArray(c.disabled)&&c.disabled.every(validId)&&Array.isArray(c.views)&&c.views.length>0&&c.views.length<=30&&
  c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&

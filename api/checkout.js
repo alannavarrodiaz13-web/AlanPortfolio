@@ -7,14 +7,15 @@ async function gelato(url,body){
  if(!response.ok)throw Error("Gelato "+response.status)
  return response.json()
 }
-export async function quote(productId,res){
+export async function quote(productId,res,country="ES"){
+ if(!["ES","GB"].includes(country))return res.status(400).end()
  try{
   if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
   const p=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
   const variants=p.variants.filter(v=>v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
   const uids=[...new Set(variants.map(v=>v.productUid))]
   if(!uids.length)throw Error("Sin variantes")
-  const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country:"ES",currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
+  const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
   const costs={}
   const queue=uids.slice()
   async function worker(){
@@ -24,8 +25,8 @@ export async function quote(productId,res){
     const shipping=Math.min(...methods.filter(m=>m.type==="normal").map(m=>m.avgPrice).filter(n=>Number.isFinite(n)&&n>=0))
     if(!Number.isFinite(shipping))continue
     try{
-     const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country=ES&currency=EUR")
-     const price=rows.find(r=>r.country==="ES"&&r.currency==="EUR"&&r.quantity===1)?.price
+     const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country="+country+"&currency=EUR")
+     const price=rows.find(r=>r.country===country&&r.currency==="EUR"&&r.quantity===1)?.price
      if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100)}
     }catch{continue}
    }
@@ -43,25 +44,28 @@ export default async function checkout(req,res){
  if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})
  if(req.method!=="POST")return res.status(405).end()
  if(!enabled)return res.status(503).end()
- const {productId,variantId,amount}=req.body||{}
+ const {productId,variantId,amount,country="ES"}=req.body||{}
  if(![productId,variantId].every(v=>typeof v==="string"&&/^[\w-]{1,100}$/.test(v)))return res.status(400).end()
  try{
   const {cards,revision}=await catalog()
   const card=cards[productId]
-  if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==card.prices?.[variantId])return res.status(409).end()
+  if(!["ES","GB"].includes(country))return res.status(400).end()
+  const provider=card?.providers?.[variantId]||"Gelato"
+  if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==(country==="GB"?card.uk:card.prices)?.[variantId])return res.status(409).end()
   const product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
-  const variant=product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
+  const variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]
+    ?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
   if(!variant)return res.status(409).end()
   const title=card.title+" · "+(variant.title||product.title)
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
-    "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":"ES",
+    "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":country,
     "line_items[0][price_data][currency]":"eur",
     "line_items[0][price_data][unit_amount]":String(amount),
     "line_items[0][price_data][product_data][name]":title,
     "line_items[0][quantity]":"1","payment_intent_data[description]":title
   })
-  for(const [k,v] of Object.entries({productId,variantId,revision,fulfillment:"manual"})){
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
