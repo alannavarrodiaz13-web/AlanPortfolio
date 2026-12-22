@@ -187,7 +187,7 @@ export default function Studio({request}){
  <small>El original se queda en tu equipo. Al publicar con Gelato se envía un PNG privado y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
- <hr/><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option><option>Printful</option></select></label>
+ <hr/><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
  {external&&<>
  {provider==="Printify"&&<label>Tienda<select disabled={busy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
  <label>Producto base<select disabled={busy} value={model} onChange={e=>selectModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>

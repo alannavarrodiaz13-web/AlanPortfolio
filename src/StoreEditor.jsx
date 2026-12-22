@@ -60,7 +60,19 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
  return <details className="priceBox"><summary>Precios y venta · {visible.filter(v=>prices[v.id]).length} de {visible.length}</summary>
  <p>Un artículo con envío nacional. Objetivo de 6 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
  {card.views.some(v=>v.kind==="Frame")&&<><button disabled={busy} onClick={checkFrames}>Consultar marcos de Gelato</button>
- {frames&&<div style={{overflowWrap:"anywhere"}}><p>{frames.selection}</p><small>Referencias actuales · {frames.samples.join(", ")}</small><p>Marcos · {frames.examples.join(", ")}</p></div>}</>}
+ {frames&&<div><p>España · Madera y papel de archivo 250 g/m² · {Object.keys(frames.rates).length} tarifas de {frames.count} combinaciones.</p>
+ {visible.map(v=>Object.keys(finishes).map(name=>{
+   const key=v.id+"-"+name,r=frames.rates[key]
+   return r&&!card.providers?.[v.id]?<p key={key} title={r.uid}>{labelOf(v)} · {name} · {euros(suggested(r.base,r.shipping))}</p>:null
+ }))}
+ <button disabled={busy||!Object.keys(frames.rates).length} onClick={()=>{
+  const frameES={...card.frameES},frameRefs={...card.frameRefs}
+  for(const v of visible)for(const name of Object.keys(finishes)){
+   const k=v.id+"-"+name,r=frames.rates[k]
+   if(!card.providers?.[v.id]&&r&&!frameES[k]){frameES[k]=suggested(r.base,r.shipping);frameRefs[k]=r.uid}
+  }
+  change({frameES,frameRefs})
+ }}>Aplicar precios de marco que faltan · +6 €</button></div>}</>}
  <button onClick={calculate} disabled={busy}>Calcular con Gelato · margen de 6 €</button>
  <label>Precio común en euros<input type="number" step=".01" min="1" max="1000" value={all} onChange={e=>setAll(e.target.value)}/></label>
  <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.filter(v=>v.id!=="manual-a5").map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar en España salvo A5 manual</button>
@@ -76,8 +88,8 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
     else delete providers[v.id]
     delete uk[v.id];delete next[v.id]
     const clean=field=>Object.fromEntries(Object.entries(card[field]||{}).filter(([k])=>!k.startsWith(v.id+"-")))
-    change({providers,uk,prices:next,frameES:clean("frameES"),frameUK:clean("frameUK")})
-  }}><option value="">{v.id==="manual-a5"?"Pendiente":"Gelato"}</option>{v.id==="manual-a5"&&<option>Gelato</option>}<option>Printify</option><option>Printful</option></select></label>
+    change({providers,uk,prices:next,frameES:clean("frameES"),frameUK:clean("frameUK"),frameRefs:clean("frameRefs")})
+  }}><option value="">{v.id==="manual-a5"?"Pendiente":"Gelato"}</option>{v.id==="manual-a5"&&<option>Gelato</option>}<option>Printify</option>{card.providers?.[v.id]==="Printful"&&<option>Printful</option>}</select></label>
   {card.views.some(view=>view.kind==="Frame")&&<details><summary>Con marco · precio final por color</summary>
   <p>Confirma la disponibilidad del color y el precio con envío en el proveedor. En blanco solo se muestra la vista previa.</p>
   {Object.keys(finishes).map(name=>["frameES","frameUK"].map(field=>{

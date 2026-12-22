@@ -46,23 +46,27 @@ export async function frameRates({productId},res){
   if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
   const product=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
   const base="https://product.gelatoapis.com/v3/catalogs/framed-posters/products:search"
-  const first=await gelato(base,{limit:1})
-  const options=first.hits.attributeHits
-  const samples=product.variants.map(x=>x.productUid)
-  const values=Object.keys(options.PaperFormat||{}).filter(x=>/210x297|297x420|420x594|148x210|^a[2345]$/i.test(x))
-  const selection=Object.entries(options).map(([k,v])=>k+" · "+Object.keys(v).filter(t=>k!=="PaperFormat"||values.includes(t)).slice(0,20).join(", ")).join(" / ")
-  const list=[]
-  for(const size of values.slice(0,8)){
-   const r=await gelato(base,{limit:100,attributeFilters:{PaperFormat:[size]}})
-   const candidates=r.products.filter(p=>/wood/i.test(p.productUid)&&/matte/i.test(p.productUid))
-   const types=new Set()
-   for(const p of candidates){
-    const type=p.productUid.replace(/black|white|dark.wood|natural.wood/gi,"colour")
-    if(types.has(type))continue
-    types.add(type);list.push(p.productUid)
+  const colors={black:"Black",white:"White","dark-wood":"Dark wood","natural-wood":"Natural wood"}
+  const choices={}
+  const variants=product.variants.filter(v=>/^flat_a[234].*_250-gsm-100lb-uncoated-offwhite-archival_4-0_(ver|hor)$/i.test(v.productUid))
+  await Promise.all(variants.map(async v=>{
+   const size=v.productUid.slice(5,7).toLowerCase(),orientation=v.productUid.slice(-3)
+   const format=size==="a4"?"A4-8x12-inch":size
+   const response=await gelato(base,{limit:100,attributeFilters:{
+     UnifiedPaperFormat:[format],Orientation:[orientation],FrameMaterial:["wood"],ProductStatus:["activated"],
+     UnifiedPaperType:["250-gsm-100lb-uncoated-offwhite-archival"]
+   }})
+   for(const p of response.products){
+    const a=p.attributes
+    if(a.Orientation!==orientation||a.FrameMaterial!=="wood"||a.UnifiedPaperFormat!==format||a.ProductStatus!=="activated"||a.UnifiedPaperType!=="250-gsm-100lb-uncoated-offwhite-archival"||!colors[a.FrameColor])continue
+    const key=v.id+"-"+colors[a.FrameColor]
+    if(!choices[key]||a.ProductModel==="frame_and_poster_geo_simplified")choices[key]=p.productUid
    }
-  }
-  return res.json({selection,samples,examples:list.slice(0,6)})
+  }))
+  const ids=[...new Set(Object.values(choices))]
+  const costs=ids.length?await pricing(ids,"ES"):{}
+  const rates=Object.fromEntries(Object.entries(choices).filter(([,uid])=>costs[uid]).map(([k,uid])=>[k,{uid,...costs[uid]}]))
+  return res.json({rates,count:ids.length})
  }catch{return res.status(502).json({error:"No se ha podido consultar el catálogo de marcos."})}
 }
 export default async function checkout(req,res){
@@ -96,7 +100,7 @@ export default async function checkout(req,res){
     "line_items[0][price_data][product_data][name]":title,
     "line_items[0][quantity]":"1","payment_intent_data[description]":title
   })
-  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame}:{}),fulfillment:"manual"})){
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame,frameProduct:card.frameRefs?.[variantId+"-"+frame]||"manual"}:{}),fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
