@@ -9,6 +9,7 @@ import "./atlas.css";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
+ if(location.hash==="#order-received")return <main className="simple-page"><h1>Thank you</h1><p>Your payment has been received.</p><a style={{color:"inherit"}} href="/">Portfolio</a></main>
  if(location.hash.startsWith("#download="))return <Download session={location.hash.slice(10)}/>
  return <Portfolio/>
 }

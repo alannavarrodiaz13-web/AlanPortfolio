@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react"
+import {useEffect,useState,useRef} from "react"
 import {fetchShop,labelOf} from "./catalog"
 import {Options} from "./Shop"
 
@@ -9,6 +9,8 @@ async function api(data){
 }
 export function Download({session}){
  const [msg,status]=useState("")
+ const started=useRef(false)
+ useEffect(()=>{if(!started.current){started.current=true;download()}},[])
  async function download(){
   status("Checking payment…")
   try{
@@ -23,7 +25,7 @@ export function Download({session}){
  }
  return <main style={{padding:"15vh 8vw",fontFamily:"inherit",lineHeight:1.55}}>
  <h1>Your photograph</h1><p>Personal use · High-resolution JPEG</p>
- <p>Keep this page private. You can return to this link for seven days.</p>
+ <p>Your download starts automatically after payment. Keep this page private.</p>
  <button style={pill} onClick={download} disabled={msg==="Checking payment…"}>Download photograph</button>
  <p role="status">{msg}</p><a style={{color:"inherit"}} href="/">Portfolio</a></main>
 }
@@ -47,11 +49,12 @@ export default function PhotoPurchase({photo}){
  <button className="photoToggle" aria-expanded={open} onClick={()=>show(!open)}>Buy photograph <span>{open?"−":"+"}</span></button>
  {open&&<div className="photoMenu">
  <section><h2>Digital photograph</h2>
- <p>High-resolution JPEG · Personal use · Download within 7 days</p>
+ <p>High-resolution JPEG · Personal use · Instant download</p>
  {digital===null?"Loading…":digital.active?<div className="print-options"><Options digitalId={photo.id} config={digital} title={photo.title} model="Digital photograph" amount={995}/></div>:<small>Download unavailable</small>}</section>
  {print===null?<small>Loading prints…</small>:v&&<section><h2>Fine art print</h2>
  <div className="print-options">
  <select aria-label="Print size" value={v.id} onChange={e=>choose(e.target.value)}>{print.items.map(x=><option key={x.id} value={x.id}>{labelOf(x).replace(/^21x29.7.*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}</select>
  <Options key={v.id} country="ES" config={print.config} productId={print.product.id} variantId={v.id} amount={print.card.prices[v.id]} title={photo.title} model={labelOf(v)}/></div></section>}
+ <a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Framed print · "+photo.title+" · "+photo.location+" #"+photo.id)+"&body="+encodeURIComponent("Hi Alan, I’d like a framed print of "+photo.title+".\nSize: \nFrame colour: \nDelivery country: ")}>Request a framed print by email</a>
  </div>}</div>
 }

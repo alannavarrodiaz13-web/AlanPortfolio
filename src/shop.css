@@ -88,3 +88,7 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .photoMenu .print-options select{color:inherit}
 .photoMenu .print-options>button{cursor:pointer;background:#29342e;color:#fff}
 .photoMenu .print-checkout button{color:#29342e;background:#fff}
+
+.photoMenu .frameInquiry,.photoMenu .frameInquiry:visited{display:inline-block;color:inherit;opacity:.72;font:400 11px/1.6 Inter,sans-serif;text-underline-offset:3px;margin:6px 0 14px}
+.photoMenu .frameInquiry:hover{opacity:1}
+.print-checkout .fullPagePay{float:none;display:block;margin:12px auto;font:12px Inter,sans-serif;background:transparent;color:inherit;text-decoration:underline;text-underline-offset:3px;border:none;cursor:pointer}

@@ -164,6 +164,7 @@ export default function Studio({request}){
  <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
  <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
  <Originals request={request}/>
+ <FrameOrders request={request}/>
  <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
@@ -196,4 +197,33 @@ export default function Studio({request}){
  <button disabled={busy||!ready||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
  <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
  <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
+}
+
+function FrameOrders({request}){
+ const [orders,setOrders]=useState([]),[busy,setBusy]=useState(false),[note,setNote]=useState("")
+ async function run(order,file){
+  if(order&&(!file||!confirm("¿Enviar el PNG y los datos de envío a Gelato para crear solo un borrador de "+order.title+" · "+order.size+" · "+order.frame+"?")))return
+  setBusy(true);setNote("Consultando…")
+  try{
+   if(!order){
+    const data=await request({action:"paidFrames"})
+    setOrders(data.orders)
+    setNote(data.orders.length?"Comprueba en Stripe que no haya reembolso. Selecciona el PNG listo para imprimir.":"Sin marcos de Gelato en las últimas 100 compras.")
+    return
+   }
+   const {token,pathname}=await request({action:"frameToken"})
+   const {put}=await import("@vercel/blob/client")
+   await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
+   await request({action:"frameDraft",id:order.id,pathname})
+   setOrders(list=>list.filter(o=>o.id!==order.id))
+   setNote("Borrador "+order.ref+" verificado. Revisa el encuadre y apruébalo en Gelato.")
+  }catch(e){setNote(e.message||"Revisa el pedido en Gelato.")}
+  finally{setBusy(false)}
+ }
+ return <details><summary>Pedidos con marco · Gelato</summary>
+ <button disabled={busy} onClick={()=>run()}>Consultar pagos de Stripe</button>
+ <p role="status">{note}</p>
+ {orders.map(o=><label key={o.id}>{o.title} · {o.size} · {o.frame} · {o.country} · {(o.amount/100).toFixed(2)} €<br/>{o.ref}<br/>Crear borrador con PNG
+ <input disabled={busy} type="file" accept="image/png" onChange={e=>{run(o,e.target.files[0]);e.target.value=""}}/></label>)}
+ </details>
 }

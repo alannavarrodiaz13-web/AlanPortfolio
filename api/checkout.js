@@ -1,3 +1,4 @@
+import {validateFrame} from "./_private/frames.js"
 import {catalog} from "./lib/showcase.js"
 import {getGelatoApiKey,listStoreProducts} from "./lib/gelato.js"
 import {store} from "./lib/field.js"
@@ -91,6 +92,8 @@ export default async function checkout(req,res){
   const variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]
     ?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
   if(!variant)return res.status(409).end()
+  const frameProduct=card.frameRefs?.[variantId+"-"+frame]
+  if(frame&&(card.hiddenFrames?.includes(frame)||provider==="Gelato"&&!await validateFrame(productId,variantId,frame,frameProduct)))return res.status(409).end()
   const title=card.title+" · "+(variant.title||product.title)+(frame?" · "+frame+" frame":"")
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
@@ -100,13 +103,19 @@ export default async function checkout(req,res){
     "line_items[0][price_data][product_data][name]":title,
     "line_items[0][quantity]":"1","payment_intent_data[description]":title
   })
-  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame,frameProduct:card.frameRefs?.[variantId+"-"+frame]||"manual"}:{}),fulfillment:"manual"})){
+  if(req.body.hosted===true){
+    body.delete("ui_mode");body.delete("redirect_on_completion")
+    body.set("success_url","https://alannavarro.vercel.app/#order-received")
+    body.set("cancel_url","https://alannavarro.vercel.app/#shop")
+  }
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame,frameProduct:frameProduct||"manual",printTitle:card.title}:{}),fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
    method:"POST",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2024-06-20"},body,signal:AbortSignal.timeout(10000)
   })
   const data=await response.json()
+  if(response.ok&&req.body.hosted===true&&data.url)return res.json({url:data.url})
   if(response.ok&&data.client_secret)return res.json({secret:data.client_secret})
  }catch{ /* Never return credentials or upstream errors. */ }
  return res.status(502).end()

@@ -1,3 +1,4 @@
+import {frameOrders} from "./_private/orders.js"
 import {supplier} from "./_private/suppliers.js"
 import {manageOriginal} from "./_private/originals.js"
 import {quote,frameRates} from "./checkout.js"
@@ -16,6 +17,16 @@ export default async function handler(req,res){
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
+ if(["paidFrames","frameDraft","frameToken"].includes(action)){
+  try{
+   if(action==="frameToken"){
+    const path="frames/"+randomUUID()+".png"
+    const token=await generateClientTokenFromReadWriteToken({pathname:path,validUntil:Date.now()+900000,allowedContentTypes:["image/png"],maximumSizeInBytes:150000000,addRandomSuffix:false,allowOverwrite:false})
+    return res.json({token,pathname:path})
+   }
+   return await frameOrders(req.body,res)
+  }catch{return res.status(502).json({error:"No se pudo confirmar la operación. Revisa Stripe y Gelato antes de continuar."})}
+ }
  if(["originalToken","originalSave","originalStatus"].includes(action)){
   try{return res.json(await manageOriginal(req.body))}catch{return res.status(400).json({error:"Revisa el JPG y el almacén privado."})}
  }

@@ -30,9 +30,15 @@ export default async function handler(req,res){
    "metadata[kind]":"personal-jpeg","metadata[photo]":String(p.id),"metadata[version]":record.version,
    "payment_intent_data[description]":p.title+" · Personal download #"+p.id
   })
+  const hosted=req.body.hosted===true
+  if(hosted){
+   body.delete("ui_mode");body.delete("redirect_on_completion")
+   body.set("success_url","https://alannavarro.vercel.app/#download={CHECKOUT_SESSION_ID}")
+   body.set("cancel_url","https://alannavarro.vercel.app/#photo="+p.id)
+  }
   const checkout=await stripe("",body)
   const verified=await stripe("/"+checkout.id)
-  if(!checkout.client_secret||verified.metadata?.version!==record.version||verified.amount_total!==995||!verified.livemode)throw Error()
-  return res.json({secret:checkout.client_secret,session:checkout.id})
+  if(!(hosted?checkout.url:checkout.client_secret)||verified.metadata?.version!==record.version||verified.amount_total!==995||!verified.livemode)throw Error()
+  return res.json(hosted?{url:checkout.url}:{secret:checkout.client_secret,session:checkout.id})
  }catch{return res.status(503).json({error:"Unavailable"})}
 }

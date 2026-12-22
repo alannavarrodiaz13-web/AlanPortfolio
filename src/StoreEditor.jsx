@@ -247,6 +247,17 @@ export default function StoreEditor({request,close,webCopy}){
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
     <button onClick={quoteAll}>Calcular precios que faltan · toda la tienda · +6 €</button>
+    {card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
+     <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
+     {Object.entries(finishes).map(([name,hex],i)=>{
+      const hidden=card.hiddenFrames||[],on=!hidden.includes(name)
+      return <label key={name}><input type="checkbox" checked={on} disabled={on&&hidden.length===3} onChange={()=>{
+       const next=on?[...hidden,name]:hidden.filter(c=>c!==name)
+       change({hiddenFrames:next,defaultFrame:next.includes(card.defaultFrame||"Black")?Object.keys(finishes).find(c=>!next.includes(c)):card.defaultFrame||"Black"})
+      }}/><span style={{display:"inline-block",width:15,height:15,borderRadius:"50%",background:hex,border:"1px solid #0002",marginRight:6}}/>{["Negro","Blanco","Madera natural","Madera oscura"][i]}</label>
+     })}
+     <label>Color inicial<select value={card.defaultFrame||"Black"} onChange={e=>change({defaultFrame:e.target.value})}>{Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name)).map(name=><option key={name}>{name}</option>)}</select></label>
+    </details>}
     <PriceEditor key={p.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <h2>Vistas</h2>
     <div className="sourceList">{views.map((v,i)=><button key={i} aria-pressed={pos===i} onClick={()=>select(i)}>{i+1} · {v.label}</button>)}

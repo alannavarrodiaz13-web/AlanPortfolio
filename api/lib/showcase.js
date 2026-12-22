@@ -34,13 +34,16 @@ export async function publicShop(req,res){
    return res.end(Buffer.from(await new Response(file.stream).arrayBuffer()))
   }
   return res.json(await catalog())
- }catch{return res.status(503).json({error:'No se pudo leer la tienda.'})}
+ }catch(e){const code=e?.constructor?.name||'Error';console.error('Catalog',code);return res.status(503).json({error:'No se pudo leer la tienda.',code})}
 }
 const validId=s=>typeof s==='string'&&id.test(s)&&!Object.hasOwn(Object.prototype,s)
 const short=s=>typeof s==='string'&&s.length<=200
 const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|photo:[a-f0-9-]{36})$/.test(s)
+const frameColours=["Black","White","Natural wood","Dark wood"]
 function valid(c){
  return c&&
+ (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
+ (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
  (!c.uk||typeof c.uk==="object"&&!Array.isArray(c.uk)&&Object.entries(c.uk).every(([k,v])=>validId(k)&&Number.isSafeInteger(v)&&v>=100&&v<=100000))&&
  (!c.prices||(!Array.isArray(c.prices)&&typeof c.prices==="object"&&Object.entries(c.prices).every(([k,n])=>validId(k)&&Number.isSafeInteger(n)&&n>=100&&n<=100000)))&&
