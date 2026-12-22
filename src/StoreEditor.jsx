@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react"
-import {ProductCard,shopVariants} from "./Shop"
+import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
 import "./editor.css"
 
@@ -68,8 +68,15 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
     if(e.target.value)providers[v.id]=e.target.value
     else delete providers[v.id]
     delete uk[v.id];delete next[v.id]
-    change({providers,uk,prices:next})
+    const clean=field=>Object.fromEntries(Object.entries(card[field]||{}).filter(([k])=>!k.startsWith(v.id+"-")))
+    change({providers,uk,prices:next,frameES:clean("frameES"),frameUK:clean("frameUK")})
   }}><option value="">{v.id==="manual-a5"?"Pendiente":"Gelato"}</option>{v.id==="manual-a5"&&<option>Gelato</option>}<option>Printify</option><option>Printful</option></select></label>
+  {card.views.some(view=>view.kind==="Frame")&&<details><summary>Con marco · precio final por color</summary>
+  <p>Confirma la disponibilidad del color y el precio con envío en el proveedor. En blanco solo se muestra la vista previa.</p>
+  {Object.keys(finishes).map(name=>["frameES","frameUK"].map(field=>{
+   const k=v.id+"-"+name,n=card[field]?.[k]
+   return <label key={k+field}>{name} · {field==="frameES"?"ES":"UK"} €<input type="number" step=".01" min="1" max="1000" key={n??"empty"} defaultValue={n?n/100:""} placeholder="Sin venta" onBlur={e=>price(k,Math.round(e.target.valueAsNumber*100),field)}/></label>
+  }))}</details>}
   {british[v.id]&&!card.providers?.[v.id]&&<small>Reino Unido · producto {euros(british[v.id].base)} + envío medio {euros(british[v.id].shipping)}</small>}
   {c&&<small>España · producto {euros(c.base)} + envío {euros(c.shipping)} · margen estimado {euros(Math.round((prices[v.id]||0)*(1/1.21-.015)-25-c.base-c.shipping))}</small>}</div>
  })}

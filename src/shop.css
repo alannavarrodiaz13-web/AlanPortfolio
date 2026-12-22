@@ -64,7 +64,7 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .productScene>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .sceneDetail>img{object-fit:cover;transform:scale(1.7)}
 .sceneFrame{background:linear-gradient(125deg,#dfd8cc,#f8f6ef 48%,#cec8bc)}
-.sceneFrame .fn-paper{outline:1.55cqw solid #362e24;box-shadow:1cqw 2cqw 3cqw #291d10a1}
+.sceneFrame .fn-paper{outline:1.55cqw solid var(--finish,#362e24);box-shadow:1cqw 2cqw 3cqw #291d10a1}
 .productScene{grid-template:100% / 100%}
 
 .site .shop-front .fn-heading h1{font-size:clamp(29px,3vw,48px)}
@@ -74,3 +74,17 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .site .productViews button{overflow-wrap:anywhere;max-width:100%}
 .site .fn-grid article{min-width:0}
 .site .fn-grid small{overflow-wrap:anywhere}
+
+.frameChoices{display:flex;align-items:center;gap:12px;width:100%;margin:7px 3px;font:12px Inter,sans-serif}
+.frameChoices button{width:24px;height:24px;padding:0;border:1px solid #2222;cursor:pointer}
+.frameChoices button[aria-pressed=true]{outline:1px solid currentColor;outline-offset:3px;color:#25332b}
+.photoBuy{font:13px/1.6 Inter,sans-serif;text-align:center;margin:20px auto 42px;max-width:460px;color:inherit}
+.photoBuy .photoToggle{color:inherit;background:transparent;border:1px solid #87878175;border-radius:30px;font:inherit;letter-spacing:.03em;padding:11px 20px;cursor:pointer}
+.photoToggle span{margin-left:14px}
+.photoMenu{margin-top:22px;text-align:left}
+.photoMenu section{padding:21px 0;border-top:1px solid #8884}
+.photoMenu h2{margin:0;font:500 11px/1.6 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+.photoMenu p,.photoMenu small{margin:7px 0 12px;font:400 12px/1.65 Inter,sans-serif;color:inherit;opacity:.72}
+.photoMenu .print-options select{color:inherit}
+.photoMenu .print-options>button{cursor:pointer;background:#29342e;color:#fff}
+.photoMenu .print-checkout button{color:#29342e;background:#fff}

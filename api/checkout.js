@@ -44,19 +44,22 @@ export default async function checkout(req,res){
  if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})
  if(req.method!=="POST")return res.status(405).end()
  if(!enabled)return res.status(503).end()
- const {productId,variantId,amount,country="ES"}=req.body||{}
+ const {productId,variantId,amount,frame,country="ES"}=req.body||{}
  if(![productId,variantId].every(v=>typeof v==="string"&&/^[\w-]{1,100}$/.test(v)))return res.status(400).end()
  try{
   const {cards,revision}=await catalog()
   const card=cards[productId]
   if(!["ES","GB"].includes(country))return res.status(400).end()
   const provider=card?.providers?.[variantId]||"Gelato"
-  if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==(country==="GB"?card.uk:card.prices)?.[variantId])return res.status(409).end()
+  if(frame!==undefined&&!["Black","White","Natural wood","Dark wood"].includes(frame))return res.status(400).end()
+  if(variantId==="manual-a5"&&!frame)return res.status(409).end()
+  const expected=frame?(country==="GB"?card?.frameUK:card?.frameES)?.[variantId+"-"+frame]:(country==="GB"?card?.uk:card?.prices)?.[variantId]
+  if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==expected)return res.status(409).end()
   const product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
   const variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]
     ?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
   if(!variant)return res.status(409).end()
-  const title=card.title+" · "+(variant.title||product.title)
+  const title=card.title+" · "+(variant.title||product.title)+(frame?" · "+frame+" frame":"")
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
     "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":country,
@@ -65,7 +68,7 @@ export default async function checkout(req,res){
     "line_items[0][price_data][product_data][name]":title,
     "line_items[0][quantity]":"1","payment_intent_data[description]":title
   })
-  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,fulfillment:"manual"})){
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame}:{}),fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{

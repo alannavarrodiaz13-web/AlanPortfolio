@@ -1,5 +1,5 @@
 import {master,delivery,project} from "./_private/originals.js"
-const site="https://alannavarro.vercel.app/"
+
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
  res.setHeader("Referrer-Policy","no-referrer")
@@ -12,7 +12,7 @@ export default async function handler(req,res){
  }
  try{
   if(req.method==="POST"&&req.body?.session){
-   if(!enabled||!new RegExp("^cs_"+mode+"_[a-zA-Z0-9]{10,240}$").test(req.body.session))return res.status(403).end()
+   if(!enabled||mode!=="live"||!new RegExp("^cs_"+mode+"_[a-zA-Z0-9]{10,240}$").test(req.body.session))return res.status(403).end()
    const session=await stripe("/"+req.body.session)
    if(session.livemode!==(mode==="live"))return res.status(403).end()
    return res.json(await delivery(session))
@@ -20,17 +20,17 @@ export default async function handler(req,res){
   const p=project(req.method==="GET"?req.query.id:req.body?.id)
   if(!p)return res.status(404).end()
   const record=await master(p.id)
-  const active=!!(enabled&&record?.active)
-  if(req.method==="GET")return res.json({active,mode:active?mode:"off"})
+  const active=!!(enabled&&mode==="live"&&process.env.STRIPE_PUBLIC_KEY?.startsWith("pk_live_")&&record?.active)
+  if(req.method==="GET")return res.json({active,mode:active?mode:"off",pub:active?process.env.STRIPE_PUBLIC_KEY:undefined})
   if(req.method!=="POST"||!active)return res.status(409).end()
   const body=new URLSearchParams({
-   mode:"payment",success_url:site+"#download={CHECKOUT_SESSION_ID}",cancel_url:site+"#photo="+p.id,
+   mode:"payment",ui_mode:"embedded",redirect_on_completion:"never","payment_method_types[0]":"card",
    "line_items[0][price_data][product_data][name]":p.title+" · High-resolution JPEG · Personal use",
    "line_items[0][price_data][currency]":"eur","line_items[0][price_data][unit_amount]":"995","line_items[0][quantity]":"1",
    "metadata[kind]":"personal-jpeg","metadata[photo]":String(p.id),"metadata[version]":record.version,
    "payment_intent_data[description]":p.title+" · Personal download #"+p.id
   })
   const checkout=await stripe("",body)
-  return res.json({url:checkout.url})
+  return res.json({secret:checkout.client_secret,session:checkout.id})
  }catch{return res.status(503).json({error:"Unavailable"})}
 }

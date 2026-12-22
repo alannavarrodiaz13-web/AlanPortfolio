@@ -30,7 +30,7 @@ function loadStripe(){
   return stripeReady;
 }
 
-export function Options({country,productId,variantId,config,model,amount,title}){
+export function Options({digitalId,frame,country,productId,variantId,config,model,amount,title}){
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
   function dispose(){
@@ -41,6 +41,7 @@ export function Options({country,productId,variantId,config,model,amount,title})
   useEffect(()=>()=>dispose(),[]);
   async function buy(){
     const id=++generation.current;
+    let session;
     modal.current.showModal();
     setStatus(config.mode==="test"?"Test checkout. No real payment or order.":"Opening secure checkout…");
     try{
@@ -48,13 +49,14 @@ export function Options({country,productId,variantId,config,model,amount,title})
       if(id!==generation.current)return;
       const instance=await Stripe(config.pub).initEmbeddedCheckout({
         fetchClientSecret:async()=>{
-          const res=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,variantId,amount,country})});
+          const res=await fetch(digitalId?"/api/photograph":"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(digitalId?{id:digitalId}:{productId,variantId,amount,country,frame})});
           if(!res.ok)throw new Error();
-          return (await res.json()).secret;
+          const data=await res.json();session=data.session;return data.secret;
         },
         onComplete:()=>{
           if(id!==generation.current)return;
           dispose();
+          if(digitalId&&session){location.hash="download="+session;location.reload();return}
           setStatus(config.mode==="test"?"Test complete. No order placed.":"Thank you. Check your email for payment confirmation.");
         }
       });
@@ -67,7 +69,7 @@ export function Options({country,productId,variantId,config,model,amount,title})
   return <>
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
-    {amount&&<small>{country==="GB"?"United Kingdom":"Spain"} · Shipping included</small>}
+    {amount&&!digitalId&&<small>{country==="GB"?"United Kingdom":"Spain"} · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
       <p>{title} · {model}</p>
@@ -77,6 +79,7 @@ export function Options({country,productId,variantId,config,model,amount,title})
   </>
 }
 
+export const finishes={"Black":"#21201f","White":"#faf9f4","Natural wood":"#c89e70","Dark wood":"#503727"}
 export function shopVariants(p){
  if(p.index<0||p.index>2||!Number.isInteger(p.index)||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
  return [...p.variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
@@ -86,27 +89,32 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const options=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
  const variant=options.find(v=>v.id===choice)||options[0]
  const view=card.views[position]||card.views[0]
- const model=labelOf(variant)
+ const [finish,setFinish]=useState("Black")
+ const framed=view.kind==="Frame"||variant?.id==="manual-a5"
+ const frame=framed?finish:undefined
+ const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const [target,setTarget]=useState("ES")
- const uk=card.uk?.[variant?.id]
+ const uk=frame?card.frameUK?.[variant?.id+"-"+frame]:card.uk?.[variant?.id]
  const country=uk?target:"ES"
  const ready=variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"]
- const price=ready&&(country==="GB"?uk:card.prices?.[variant?.id])
+ const price=ready&&(country==="GB"?uk:frame?card.frameES?.[variant?.id+"-"+frame]:card.prices?.[variant?.id])
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
  const custom=view.models[variant?.id]
  const auto=view.src==="gelato:0"&&variantPhoto(p,variant)
  const resolve=v=>imageFor(p,v.models[variant?.id]||v.src)
  const photoOnly=view.kind==="Photograph"
  return <article>
-  <Gallery index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={v=>custom?resolve(v):auto||resolve(v)}/>
+  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={v=>custom?resolve(v):auto||resolve(v)}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
   {(!photoOnly||p.phone)&&<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
      {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}
     </select>}
+    {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
+    {Object.entries(finishes).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
     {!photoOnly&&uk&&ready&&<select aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="ES">Spain</option><option value="GB">United Kingdom</option></select>}
-    {!photoOnly&&(active?<Options key={variant.id+country} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(country==="GB"?" · UK shipping included · ":" · Spain shipping included · "):""}Coming soon</span>)}
+    {!photoOnly&&(active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(country==="GB"?" · UK shipping included · ":" · Spain shipping included · "):""}{framed&&!price?"Frame preview · Not available for purchase":"Coming soon"}</span>)}
   </div>}
   {p.phone&&variant&&!custom&&!auto&&view.kind==="Mockup"&&<small>Reference image · Camera cutout may vary for {model}</small>}
  </article>

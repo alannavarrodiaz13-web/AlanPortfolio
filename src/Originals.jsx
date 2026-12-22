@@ -43,6 +43,36 @@ export default function Originals({request}){
    save(best);status(Object.keys(best).length+" coincidencias. Revisa las fotos antes de activar la venta.")
   }catch{status("No se pudo completar la comparación.")}finally{lock(false)}
  }
+ async function batch(files){
+  lock(true)
+  let done=0,skip=0
+  const failed=[]
+  for(const f of files){
+   const key=Number(f.name.match(/^(\d+)\.jpg$/i)?.[1])
+   const p=projects.find(p=>p.id===key)
+   try{
+    if(!p||f.type!=="image/jpeg"||f.size>100000000)throw Error()
+    status("Verificando "+p.title+" · "+(done+skip+failed.length+1)+" / "+files.length)
+    const r=await check(key)
+    if(r.available){skip++;continue}
+    const web=await fetch(p.image)
+    if(!web.ok||error(await fingerprint(await web.blob()),await fingerprint(f))>16)throw Error()
+    const img=await createImageBitmap(f)
+    const ok=Math.max(img.width,img.height)>=2400
+    img.close()
+    if(!ok)throw Error()
+    const data=await request({action:"originalToken",id:key})
+    const {put}=await import("@vercel/blob/client")
+    await put(data.pathname,f,{access:"private",token:data.token,contentType:"image/jpeg",multipart:f.size>4500000})
+    await request({action:"originalSave",id:key,version:data.version,active:true})
+    if(!(await check(key)).active)throw Error()
+    done++
+   }catch(e){failed.push(f.name+" "+e.message.slice(0,55))}
+  }
+  status("Activadas "+done+" · ya guardadas "+skip+" · pendientes "+failed.length+" "+failed.join(", "))
+  lock(false)
+ }
+ const [batchFiles,prepare]=useState([])
  async function publish(active,upload){
   lock(true)
   try{
@@ -73,5 +103,9 @@ export default function Originals({request}){
  <label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
  <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por 9,95 €?"))publish(true,true)}}>Subir y activar descarga</button>
  {states[id]?.available&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
+ <details><summary>Importar originales verificados por número</summary>
+ <p>Usa el número de la foto como nombre, por ejemplo 1.jpg para Elephants. Se contrasta el contenido y se omiten los originales ya guardados.</p>
+ <label>JPG numerados<input type="file" multiple accept="image/jpeg" onChange={e=>prepare([...e.target.files])}/></label>
+ <button disabled={!batchFiles.length} onClick={()=>batch(batchFiles)}>Activar {batchFiles.length} originales a 9,95 €</button></details>
  </fieldset><p role="status">{msg}</p></details>
 }
