@@ -1,5 +1,5 @@
-import {supplier} from "./lib/suppliers.js"
-import {manageOriginal} from "./lib/originals.js"
+import {supplier} from "./_private/suppliers.js"
+import {manageOriginal} from "./_private/originals.js"
 import {quote} from "./checkout.js"
 import {editShop,publicShop} from './lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'

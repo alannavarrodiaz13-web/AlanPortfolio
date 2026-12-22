@@ -1,4 +1,4 @@
-import {master,delivery,project} from "./lib/originals.js"
+import {master,delivery,project} from "./_private/originals.js"
 const site="https://alannavarro.vercel.app/"
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
