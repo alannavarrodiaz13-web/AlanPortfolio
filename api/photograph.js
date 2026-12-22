@@ -6,7 +6,7 @@ export default async function handler(req,res){
  const {PRINT_SALES:mode,STRIPE_SECRET_KEY:key}=process.env
  const enabled=["live","test"].includes(mode)&&["sk","rk"].some(prefix=>key?.startsWith(prefix+"_"+mode+"_"))
  const stripe=async(path,body)=>{
-  const response=await fetch("https://api.stripe.com/v1/checkout/sessions"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+key},body,signal:AbortSignal.timeout(10000)})
+  const response=await fetch("https://api.stripe.com/v1/checkout/sessions"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2024-06-20"},body,signal:AbortSignal.timeout(10000)})
   if(!response.ok)throw Error()
   return response.json()
  }
@@ -31,6 +31,8 @@ export default async function handler(req,res){
    "payment_intent_data[description]":p.title+" · Personal download #"+p.id
   })
   const checkout=await stripe("",body)
+  const verified=await stripe("/"+checkout.id)
+  if(!checkout.client_secret||verified.metadata?.version!==record.version||verified.amount_total!==995||!verified.livemode)throw Error()
   return res.json({secret:checkout.client_secret,session:checkout.id})
  }catch{return res.status(503).json({error:"Unavailable"})}
 }
