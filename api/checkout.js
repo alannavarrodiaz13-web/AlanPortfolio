@@ -39,7 +39,7 @@ export async function quote(productId,res){
 export default async function checkout(req,res){
  res.setHeader("Cache-Control","no-store")
  const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env
- const enabled=["live","test"].includes(mode)&&key?.startsWith("sk_"+mode+"_")&&pub?.startsWith("pk_"+mode+"_")
+ const enabled=["live","test"].includes(mode)&&["sk","rk"].some(prefix=>key?.startsWith(prefix+"_"+mode+"_"))&&pub?.startsWith("pk_"+mode+"_")
  if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})
  if(req.method!=="POST")return res.status(405).end()
  if(!enabled)return res.status(503).end()
