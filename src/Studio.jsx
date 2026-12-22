@@ -1,3 +1,4 @@
+import Originals from "./Originals"
 import {fonts} from "./catalog.js"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
@@ -87,11 +88,27 @@ export default function Studio({request}){
   },15000)
   return ()=>{active=false;clearInterval(timer)}
  },[pending,request])
+ const [provider,selectProvider]=useState("Gelato"),[shop,selectShop]=useState(""),[model,selectModel]=useState("")
+ const [shops,setShops]=useState([]),[models,setModels]=useState([])
+ const external=provider!=="Gelato"
+ async function connect(provider,shop=""){
+  selectProvider(provider);selectShop(shop);selectModel("");setModels([]);notify("")
+  if(!shop)setShops([])
+  if(provider==="Gelato")return
+  B(true)
+  try{
+   const r=await request({action:"supplierList",provider,shop})
+   if(r.error){notify(r.error);return}
+   if(r.shops)setShops(r.shops)
+   if(r.models)setModels(r.models)
+   notify(r.shops?"Elige la tienda.":r.models.length?"Elige un producto base.":"Crea primero un producto base en "+provider+".")
+  }catch(e){notify(e.message)}finally{B(false)}
+ }
  async function publish(){
   if(!title.trim()||!ready||busy)return
   const kind=paper?(vertical?"portrait":"landscape"):format
   const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
-  if(!confirm("¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
+  if(!confirm(external?"¿Crear "+label+" en "+provider+" usando las variantes y precios del modelo seleccionado? Comprueba el encuadre allí antes de vender.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
    notify("Preparando el archivo de impresión…")
@@ -99,12 +116,12 @@ export default function Studio({request}){
    const out=render.current()
    const file=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
    if(!file)throw Error("Falta memoria para exportar.")
-   const {token,pathname}=await request({action:"upload",kind,title:label})
+   const {token,pathname}=await request({action:"upload",provider,kind,title:label})
    notify("Enviando el PNG al almacén privado…")
    const {put}=await import("@vercel/blob/client")
    await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
-   notify("Creando el producto en Gelato…")
-   const result=await request({action:"publish",kind,title:label,pathname});track(result.id)
+   notify("Creando el producto en "+provider+"…")
+   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop});if(external){notify("Creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se publica automáticamente en Shop.");return}track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -146,6 +163,7 @@ export default function Studio({request}){
  `}</style>
  <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
  <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
+ <Originals request={request}/>
  <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
@@ -166,10 +184,16 @@ export default function Studio({request}){
  <label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Incluye 4 mm de sangrado por lado.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
- <small>El original se queda en tu equipo. Para productos nuevos se envía un PNG privado a Gelato y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
+ <small>El original se queda en tu equipo. Al publicar con Gelato se envía un PNG privado y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
- <hr/><button disabled={busy||!ready||!title.trim()||(paper&&format!=="A4")} onClick={publish}>Publicar en Gelato y Shop</button>
- <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
+ <hr/><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option><option>Printful</option></select></label>
+ {external&&<>
+ {provider==="Printify"&&<label>Tienda<select disabled={busy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+ <label>Producto base<select disabled={busy} value={model} onChange={e=>selectModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+ <small>Usa un modelo del mismo formato, con una sola imagen. Se copiarán sus variantes y precios. Revisa el resultado en el proveedor antes de vender. No se añade automáticamente a Shop.</small>
+ <button disabled={busy} onClick={()=>connect(provider)}>Actualizar conexión</button></>}
+ <button disabled={busy||!ready||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
+ <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
  <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }

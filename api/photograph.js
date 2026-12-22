@@ -1,0 +1,36 @@
+import {master,delivery,project} from "./lib/originals.js"
+const site="https://alannavarro.vercel.app/"
+export default async function handler(req,res){
+ res.setHeader("Cache-Control","private, no-store")
+ res.setHeader("Referrer-Policy","no-referrer")
+ const {PRINT_SALES:mode,STRIPE_SECRET_KEY:key}=process.env
+ const enabled=["live","test"].includes(mode)&&["sk","rk"].some(prefix=>key?.startsWith(prefix+"_"+mode+"_"))
+ const stripe=async(path,body)=>{
+  const response=await fetch("https://api.stripe.com/v1/checkout/sessions"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+key},body,signal:AbortSignal.timeout(10000)})
+  if(!response.ok)throw Error()
+  return response.json()
+ }
+ try{
+  if(req.method==="POST"&&req.body?.session){
+   if(!enabled||!new RegExp("^cs_"+mode+"_[a-zA-Z0-9]{10,240}$").test(req.body.session))return res.status(403).end()
+   const session=await stripe("/"+req.body.session)
+   if(session.livemode!==(mode==="live"))return res.status(403).end()
+   return res.json(await delivery(session))
+  }
+  const p=project(req.method==="GET"?req.query.id:req.body?.id)
+  if(!p)return res.status(404).end()
+  const record=await master(p.id)
+  const active=!!(enabled&&record?.active)
+  if(req.method==="GET")return res.json({active,mode:active?mode:"off"})
+  if(req.method!=="POST"||!active)return res.status(409).end()
+  const body=new URLSearchParams({
+   mode:"payment",success_url:site+"#download={CHECKOUT_SESSION_ID}",cancel_url:site+"#photo="+p.id,
+   "line_items[0][price_data][product_data][name]":p.title+" · High-resolution JPEG · Personal use",
+   "line_items[0][price_data][currency]":"eur","line_items[0][price_data][unit_amount]":"995","line_items[0][quantity]":"1",
+   "metadata[kind]":"personal-jpeg","metadata[photo]":String(p.id),"metadata[version]":record.version,
+   "payment_intent_data[description]":p.title+" · Personal download #"+p.id
+  })
+  const checkout=await stripe("",body)
+  return res.json({url:checkout.url})
+ }catch{return res.status(503).json({error:"Unavailable"})}
+}

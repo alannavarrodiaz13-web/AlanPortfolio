@@ -30,7 +30,7 @@ function loadStripe(){
   return stripeReady;
 }
 
-function Options({country,productId,variantId,config,model,amount,title}){
+export function Options({country,productId,variantId,config,model,amount,title}){
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
   function dispose(){

@@ -1,3 +1,4 @@
+import PhotoPurchase,{Download} from "./PhotoPurchase"
 import Arrow from "./Arrow";
 import { useState, useEffect } from "react";
 import { projects, destinations, inFolder } from "./data";
@@ -8,10 +9,14 @@ import "./atlas.css";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
+ if(location.hash.startsWith("#download="))return <Download session={location.hash.slice(10)}/>
+ return <Portfolio/>
+}
+function Portfolio(){
 
 const [atlas,setAtlas] = useState(true);
 const [page, setPage] = useState(location.hash==="#shop"?"shop":"home");
-const [selectedProject, setSelectedProject] = useState(null);
+const [selectedProject, setSelectedProject] = useState(()=>projects.find(p=>location.hash==="#photo="+p.id)||null);
 const [selectedLocation, setSelectedLocation] = useState(null);
 const [worksOpen, setWorksOpen] = useState(false);
 const [worksFilter, setWorksFilter] = useState("FEATURED");
@@ -429,8 +434,9 @@ return ( <div onClickCapture={e=>{
 </div>
 
 <p className="image-note">
-  Web resolution · Originals: 24 MP
+  Web resolution
 </p>
+      <PhotoPurchase key={selectedProject.id} photo={selectedProject}/>
       <div className="project-details">
 
         <div>
@@ -512,7 +518,7 @@ return ( <div onClickCapture={e=>{
           <div className="about-image">
 
             <img
-              src={photo("/photos/alan.jpg")}
+              src={photo("/photos/alan-web.jpg")}
               alt="alan"
             />
 

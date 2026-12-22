@@ -1,3 +1,5 @@
+import {supplier} from "./lib/suppliers.js"
+import {manageOriginal} from "./lib/originals.js"
 import {quote} from "./checkout.js"
 import {editShop,publicShop} from './lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
@@ -14,6 +16,12 @@ export default async function handler(req,res){
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
+ if(["originalToken","originalSave","originalStatus"].includes(action)){
+  try{return res.json(await manageOriginal(req.body))}catch{return res.status(400).json({error:"Revisa el JPG y el almacén privado."})}
+ }
+ if(action==="supplierList"){
+  try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
+ }
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
  if(action==="quote")return quote(req.body.productId,res,req.body.country)
  if(action==="open")return res.json({ok:true})
@@ -26,7 +34,8 @@ export default async function handler(req,res){
  }
  if(!Object.hasOwn(templates,kind)||typeof title!=="string"||!title.trim()||title.length>120)return res.status(400).json({error:"Revisa el formato y el título (máximo 120 caracteres)."})
  try{
-  const products=await listStoreProducts(store)
+  const external=["Printful","Printify"].includes(req.body.provider)
+  const products=external?[]:await listStoreProducts(store)
   if(products.some(p=>p.title===title))return res.status(409).json({error:"Ya existe ese título en Gelato. Revisa la tienda antes de crear otra versión."})
   if(action==="upload"){
    const path="field/"+randomUUID()+".png"
@@ -36,6 +45,12 @@ export default async function handler(req,res){
   if(action!=="publish"||typeof pathname!=="string"||!/^field\/[a-f0-9-]{36}\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
   const file=await head(pathname)
   if(file.contentType!=="image/png"||file.size<1000)throw Error()
+  if(external){
+   const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+3600000})
+   const {presignedUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
+   const result=await supplier(req.body,presignedUrl)
+   return res.status(result.error?400:200).json(result)
+  }
   const templateId=templates[kind],template=await getGelatoTemplate(templateId)
   const variants=template.variants
   if(!variants.length||(kind!=="Case"&&variants.length!==1)||variants.some(v=>v.imagePlaceholders.length!==1))throw Error()
@@ -48,5 +63,5 @@ export default async function handler(req,res){
   if(!response.ok)throw Error()
   const product=await response.json()
   return res.json({id:product.id})
- }catch{return res.status(502).json({error:"No se ha podido confirmar la publicación. Comprueba la tienda Field Notes de Gelato antes de reintentar."})}
+ }catch{return res.status(502).json({error:"No se ha podido confirmar la publicación. Comprueba el catálogo del proveedor antes de reintentar."})}
 }
