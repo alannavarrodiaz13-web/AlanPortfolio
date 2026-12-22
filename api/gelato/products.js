@@ -5,15 +5,24 @@ export default async function handler(req,res){
  try{
   const list=await listStoreProducts(store)
   const products=await Promise.all(list.filter(p=>p.status==="active"&&p.variants.some(v=>v.connectionStatus==="connected")).map(async p=>{
-   let photos=[]
+   let photos=[],images=[],details=[]
    try{
     const r=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+encodeURIComponent(p.id),{headers:{"X-API-KEY":getGelatoApiKey()},signal:AbortSignal.timeout(4500)})
-    if(r.ok)photos=(await r.json()).productImages.sort((a,b)=>Number(b.isPrimary)-Number(a.isPrimary)).map(i=>i.fileUrl).filter(x=>x?.startsWith("https://"))
+    if(r.ok){
+     const data=await r.json()
+     details=data.variants||[]
+     images=(data.productImages||[]).filter(i=>i.fileUrl?.startsWith("https://")).sort((a,b)=>Number(b.isPrimary)-Number(a.isPrimary))
+     photos=[...new Map(images.map(i=>[i.fileUrl.split("?")[0],i.fileUrl])).values()]
+    }
    }catch{}
    if(!photos.length&&p.previewUrl?.startsWith("https://"))photos=[p.previewUrl]
-   return {id:p.id,title:p.title,image:photos[0],photos,variants:p.variants.filter(v=>v.connectionStatus==="connected").map(v=>({id:v.id,title:v.title||p.title}))}
+   return {id:p.id,title:p.title,image:photos[0],photos,variants:p.variants.filter(v=>v.connectionStatus==="connected").map(v=>{
+    const d=details.find(x=>x.id===v.id)
+    const photo=images.find(i=>i.variantId===v.id||i.variantIds?.includes(v.id)||i.productVariantIds?.includes(v.id))?.fileUrl||d?.previewUrl||v.previewUrl
+    return {id:v.id,title:v.title||p.title,photo:photo?.startsWith("https://")?photo:null}
+   })}
   }))
-  res.setHeader("Cache-Control","public, max-age=30, s-maxage=90")
+  res.setHeader("Cache-Control","public, max-age=0, s-maxage=20")
   res.json({products:products.filter(p=>p.image)})
  }catch{res.status(502).json({error:"Store temporarily unavailable"})}
 }

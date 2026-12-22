@@ -1,3 +1,4 @@
+import {editShop,publicShop} from './lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {head,issueSignedToken,presignUrl} from '@vercel/blob'
 import {generateClientTokenFromReadWriteToken} from '@vercel/blob/client'
@@ -7,10 +8,12 @@ import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from './lib/gelato.
 
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
+ if(req.method==="GET")return publicShop(req,res)
  if(req.method!=="POST")return res.status(405).end()
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
+ if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
  if(action==="open")return res.json({ok:true})
  if(action==="status"){
   try{

@@ -66,3 +66,11 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .sceneFrame{background:linear-gradient(125deg,#dfd8cc,#f8f6ef 48%,#cec8bc)}
 .sceneFrame .fn-paper{outline:1.55cqw solid #362e24;box-shadow:1cqw 2cqw 3cqw #291d10a1}
 .productScene{grid-template:100% / 100%}
+
+.site .shop-front .fn-heading h1{font-size:clamp(29px,3vw,48px)}
+.site .fn-info h2{font:500 14px/1.45 Inter,Arial,sans-serif;letter-spacing:.105em;text-transform:uppercase;overflow-wrap:anywhere}
+.site .fn-info{margin:18px 0 5px}
+.site .productScene img.customSheet{position:static;width:auto;max-width:80%;max-height:80%;height:auto;object-fit:contain}
+.site .productViews button{overflow-wrap:anywhere;max-width:100%}
+.site .fn-grid article{min-width:0}
+.site .fn-grid small{overflow-wrap:anywhere}

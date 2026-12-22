@@ -10,7 +10,7 @@ const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
 
 const [atlas,setAtlas] = useState(true);
-const [page, setPage] = useState("home");
+const [page, setPage] = useState(location.hash==="#shop"?"shop":"home");
 const [selectedProject, setSelectedProject] = useState(null);
 const [selectedLocation, setSelectedLocation] = useState(null);
 const [worksOpen, setWorksOpen] = useState(false);
@@ -70,6 +70,7 @@ const filteredProjects = worksFilter==="ALL" ? projects :
   projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
 const openHome = () => {
+if(location.hash==="#shop")history.replaceState(null,"",location.pathname);
 setAtlas(true);
 setWorksFilter("FEATURED");
 setPage("home");

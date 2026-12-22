@@ -1,0 +1,24 @@
+.storeEdit{background:#f7f6f1;color:#26382d;font:14px/1.5 Arial,sans-serif;min-height:100svh;padding:0 5vw 6vw}
+.storeEdit *{box-sizing:border-box}
+.storeEdit header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;background:#f7f6f1f5;padding:16px 0;z-index:5;border-bottom:1px solid #d6d8cf}
+.storeEdit header span{font-size:12px}
+.storeEdit :is(button,input,select,.fileButton){border:1px solid #d0d5ca;background:white;color:inherit;padding:11px 14px;font:inherit;border-radius:12px;max-width:100%;accent-color:#26382d}
+.storeEdit :is(button,select,.fileButton){cursor:pointer}
+.storeEdit :disabled{opacity:.5;cursor:default}
+.storeEdit a{color:inherit;text-underline-offset:3px}
+.storeEdit .publishShop,.storeEdit .sourceList button[aria-pressed=true]{background:#26382d;color:white}
+.storeEdit .editorGrid{margin:0;padding:32px 0;display:grid;grid-template-columns:1.15fr 1fr;gap:6vw;border:0;min-width:0}
+.editorPreview,.editorControls{min-width:0;display:grid;gap:14px;align-content:start}
+.editorPreview{position:sticky;top:96px;align-self:start}
+.editorPreview .site{min-height:0;background:transparent;overflow:visible}
+.editorPreview .fn-grid{display:block;max-width:min(100%,60vh);margin:auto}
+.editorPreview .site .productScene{aspect-ratio:1.16}
+.storeEdit :is(input:not([type=checkbox]),select){width:100%;display:block;margin-top:5px}
+.storeEdit h1{font:40px Georgia,serif;margin:0}
+.storeEdit h2,.storeEdit summary{font:600 13px Arial;text-transform:uppercase;letter-spacing:.1em;margin:14px 0 0;border-top:1px solid #d6d8cf;padding-top:20px;cursor:pointer}
+.storeEdit p{margin:0;color:#58665c;font-size:13px}
+.storeEdit details label{display:block;padding:5px}
+.sourceList{display:flex;gap:7px;flex-wrap:wrap}
+.sourceList :is(button,.fileButton){font-size:12px;display:grid;place-items:center;gap:6px;overflow-wrap:anywhere}
+.sourceList img{width:72px;height:68px;object-fit:contain;background:#eeeee9;border-radius:5px}
+@media(max-width:800px){.storeEdit .editorGrid{grid-template-columns:100%;gap:30px;padding:14px 0}.editorPreview{position:static}.storeEdit header{gap:7px;padding:9px 0;font-size:12px}.storeEdit header button{padding:10px}.editorPreview .fn-grid{max-width:100%}}

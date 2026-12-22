@@ -1,3 +1,4 @@
+import {ids,names,products,defaults,labelOf,imageFor,variantPhoto,fetchShop} from "./catalog.js"
 import Gallery from "./Gallery";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
@@ -29,12 +30,9 @@ function loadStripe(){
   return stripeReady;
 }
 
-function Options({index,config,model,setModel,hidden,variants=[]}){
-  const [size,setSize]=useState(designs[index][3]);
+function Options({index,config,model,size,title}){
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
-  const title=designs[index][0];
-  const models=variants.map(v=>v.title.replace(/^Apple - /i,"")).filter(m=>/^iPhone /i.test(m))
   const amount=index===4&&config?.mode!=="test"?null:config?.prices?.[size];
   function dispose(){
     generation.current++;
@@ -67,19 +65,9 @@ function Options({index,config,model,setModel,hidden,variants=[]}){
       setStatus("");
     }catch{if(id===generation.current)setStatus("Checkout unavailable. Close and try again.")}
   }
-  if(hidden||(!variants.length&&index!==3))return null
   return <>
-    <div className="print-options">
-      {index<3?<select aria-label={"Size for "+title} value={size} onChange={e=>setSize(e.target.value)}>
-        {variants.some(v=>/21\s*x\s*29[.,]7|\bA4\b/i.test(v.title))&&<option value="A4">A4 · 21 × 29.7 cm</option>}
-        {variants.some(v=>/\bA3\b/i.test(v.title))&&<option value="A3">A3 · 29.7 × 42 cm</option>}
-        {variants.some(v=>/\bA2\b/i.test(v.title))&&<option value="A2">A2 · 42 × 59.4 cm</option>}
-      </select>:index===3?<small>Natural cotton</small>:<select aria-label="iPhone model" value={model} onChange={e=>setModel(e.target.value)}>
-        {models.map(m=><option key={m}>{m}</option>)}
-      </select>}
       {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
-    </div>
     {amount&&<small>Spain only · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
@@ -90,77 +78,51 @@ function Options({index,config,model,setModel,hidden,variants=[]}){
   </>
 }
 
-const accessoryTitles=["Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
-function Prints({items}){
-  const [views,setViews]=useState({})
-  const [model,setModel]=useState("iPhone 16 Pro Max")
-  const change=i=>label=>setViews(old=>({...old,[i]:label}))
-  const [config,configure]=useState(null);
-  useEffect(()=>{
-    if(location.protocol!=="file:")fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>configure(null));
-  },[]);
-  return <>
-    <div className="fn-heading"><h1>Shop</h1></div>
-    <section className="fn-grid" aria-label="Photographic prints">
-      {prints.map(([name,place],i)=>{
-        return <article key={name}>
-          <Gallery onView={change(i)} index={i} Sheet={Sheet}/>
-          <div className="fn-info"><h2>{name}</h2></div>
-          <small>{place} · Museum-quality matte paper</small>
-          <Options variants={items?.find(p=>p.title.startsWith("Field Notes 0"+(i+1)+" - "+name+" - A4"))?.variants} hidden={views[i]==="Photograph"} index={i} config={config}/>
-        </article>
-      })}
-    </section>
-    <section className="fn-grid" aria-label="Accessories" style={{marginTop:"5vw"}}>
-      {designs.slice(3).map(([title,place,,type],i)=><article key={type}>
-        <Gallery onView={change(i+3)} index={i+3} Sheet={Sheet} photos={items?.find(p=>p.title===accessoryTitles[i])?.photos}/>
-        <div className="fn-info"><h2>{title}</h2></div>
-        <small>{i?"Phone case":"Tote bag"} · {place}</small>
-        <Options variants={items?.find(p=>p.title===accessoryTitles[i])?.variants} model={model} setModel={setModel} hidden={views[i+3]==="Photograph"} index={3+i} config={config}/>
-      </article>)}
-    </section>
-
-  </>
+export function ProductCard({p,card,config,choice,choose,position,select,editor=false}){
+ const options=p.variants.filter(v=>!card.disabled.includes(v.id))
+ const variant=options.find(v=>v.id===choice)||options[0]
+ const view=card.views[position]||card.views[0]
+ const model=labelOf(variant)
+ const number=model.match(/\bA[2-5]\b/i)?.[0]?.toUpperCase()||(/21\s*x\s*29[.,]7/i.test(model)?"A4":null)
+ const size=p.index===3?"Tote":p.index===4?"Case":number
+ const custom=view.models[variant?.id]
+ const auto=view.src==="gelato:0"&&variantPhoto(p,variant)
+ const resolve=v=>imageFor(p,v.models[variant?.id]||v.src)
+ const photoOnly=view.kind==="Photograph"
+ return <article>
+  <Gallery index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={v=>custom?resolve(v):auto||resolve(v)}/>
+  <div className="fn-info"><h2>{card.title}</h2></div>
+  {card.description&&<small>{card.description}</small>}
+  {(!photoOnly||p.phone)&&<div className="print-options">
+    {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
+     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}
+    </select>}
+    {!photoOnly&&(!editor&&p.index>=0&&variant&&size?<Options key={variant.id} index={p.index} size={size} model={model} title={card.title} config={config}/>:<span className="soon">Coming soon</span>)}
+  </div>}
+  {p.phone&&variant&&!custom&&!auto&&view.kind==="Mockup"&&<small>Reference image · Camera cutout may vary for {model}</small>}
+ </article>
 }
-
-function Product({product}){
-  const [choice,choose]=useState(0);
-  const variant=product.variants[choice];
-  const title=product.title
-  const description=/tote/i.test(product.title)?"Tote bag · Natural cotton":
-    /iphone/i.test(product.title)?product.variants.length>1?"Phone case":"Phone case · "+variant.title.replace(/^Apple - /i,""):
-    variant.title!==product.title?variant.title:""
-  return <article>
-    <Gallery photos={product.photos} product={title}/>
-    <div className="fn-info"><h2>{title}</h2></div>
-    {description&&<small>{description}</small>}
-    <div className="print-options">
-      {product.variants.length>1&&<select aria-label={"Options for "+title} value={choice} onChange={e=>choose(Number(e.target.value))}>
-        {product.variants.map((v,i)=><option value={i} key={v.id}>{v.title.replace(/^Apple - /i,"")}</option>)}
-      </select>}
-      {variant.link && !variant.link.startsWith("mailto:")?<a href={variant.link}>View in store</a>:<span className="soon">Coming soon</span>}
-    </div>
-  </article>;
+function Item({p,card,config}){
+ const [choice,choose]=useState(""),[pos,set]=useState(0)
+ return <ProductCard p={p} card={card} config={config} choice={choice} choose={id=>{choose(id);set(0)}} position={pos} select={set}/>
 }
-
 export default function Shop({onBack}){
-  const [items,setItems]=useState(()=>location.protocol==="file:"?[]:null);
-  useEffect(()=>{
-    const controller=new AbortController();
-    if(location.protocol==="file:")return;
-    fetch("/api/gelato/products",{signal:controller.signal})
-      .then(async r=>{
-        if(!r.ok)throw new Error();
-        const {products}=await r.json();
-        if(!Array.isArray(products))throw new Error();
-        setItems(products);
-      }).catch(()=>{if(!controller.signal.aborted)setItems([])});
-    return ()=>controller.abort();
-  },[]);
-  const extras=items?.filter(p=>!accessoryTitles.includes(p.title)&&!prints.some(([name],i)=>p.title==="Field Notes 0"+(i+1)+" - "+name+" - A4"))??[];
-  return <main className="simple-page shop-front">
-    <Prints items={items}/>
-    {extras.length>0 && <section className="fn-grid" style={{marginTop:"5vw"}}>{extras.map(p=><Product key={p.id} product={p}/>)}</section>}
-    <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
-  </main>;
+ const [data,set]=useState(null),[config,configure]=useState(null)
+ useEffect(()=>{
+  if(location.protocol==="file:"){
+   set({items:products(names.map((title,i)=>({title,id:ids[i],photos:[],variants:[]}))),cards:{}})
+   return
+  }
+  fetchShop().then(set).catch(()=>set(false))
+  fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>{})
+ },[])
+ return <main className="simple-page shop-front">
+  <div className="fn-heading"><h1>Shop</h1></div>
+  {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
+  <section className="fn-grid">{data&&data.items.map(p=>{
+    const card=data.cards[p.id]||defaults(p)
+    return !card.hidden&&<Item key={p.id} p={p} card={card} config={config}/>
+  })}</section>
+  <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
+ </main>
 }

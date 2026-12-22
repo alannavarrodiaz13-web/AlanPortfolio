@@ -1,3 +1,4 @@
+import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
 import {designs} from "./designs"
 const sizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
@@ -109,7 +110,8 @@ export default function Studio({request}){
   try{const out=render.current();const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(blob,".png")}
   catch{info("No se pudo exportar. Prueba con 300 ppp o en ordenador.")}finally{B(false)}
  }
- return <main className="fnStudio"><style>{`
+ const [editing,edit]=useState(false)
+ return <><div hidden={editing}><main className="fnStudio"><style>{`
  .fnStudio{min-height:100svh;background:#f8f7f2;color:#25382e;padding:5vw;display:grid;grid-template-columns:1fr minmax(290px,32%);gap:4vw;font:14px Arial}
  .fnStudio section:first-child{position:sticky;top:2vh;align-self:start;max-height:96vh}.fnStudio section{display:grid;align-content:center;gap:12px;min-width:0}
  .fnStudio canvas{max-width:92%;max-height:72vh;box-shadow:0 12px 36px #30261029}
@@ -121,6 +123,7 @@ export default function Studio({request}){
  `}</style>
  <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
  <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
+ <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
  <label>Plantilla<select value={id} onChange={e=>choose(+e.target.value)}>{id===-1&&<option value="-1">Personalizado</option>}{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}</select></label>
@@ -136,5 +139,5 @@ export default function Studio({request}){
  <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  <hr/><button disabled={busy||!ready||!title.trim()||(paper&&format!=="A4")} onClick={publish}>Publicar en Gelato y Shop</button>
  <small>{paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Tienda Field Notes · Solo catálogo, sin cobros ni pedidos."}</small>
- <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main>
+ <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor request={request} close={()=>edit(false)}/>}</>
 }
