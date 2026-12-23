@@ -27,7 +27,7 @@ export default async function handler(req,res){
    return await frameOrders(req.body,res)
   }catch{return res.status(502).json({error:"No se pudo confirmar la operación. Revisa Stripe y Gelato antes de continuar."})}
  }
- if(["originalToken","originalSave","originalStatus"].includes(action)){
+ if(["originalToken","originalSave","originalStatus","originalMigrate"].includes(action)){
   try{return res.json(await manageOriginal(req.body))}catch{return res.status(400).json({error:"Revisa el JPG y el almacén privado."})}
  }
  if(action==="supplierList"){

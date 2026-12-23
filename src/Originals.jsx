@@ -1,5 +1,14 @@
 import {useState,useEffect} from "react"
 import {projects} from "./data"
+async function sendOriginal(data,file){
+ if(data.uploadUrl){
+  const r=await fetch(data.uploadUrl,{method:"PUT",body:file,headers:{"Content-Type":"image/jpeg","If-None-Match":"*"},referrerPolicy:"no-referrer",redirect:"error"})
+  if(!r.ok)throw Error("No se pudo subir el JPG a R2.")
+  return
+ }
+ const {put}=await import("@vercel/blob/client")
+ await put(data.pathname,file,{access:"private",token:data.token,contentType:"image/jpeg",multipart:file.size>4500000})
+}
 async function fingerprint(source){
  const img=await createImageBitmap(source,{resizeWidth:32,resizeHeight:32,resizeQuality:"high"})
  const canvas=document.createElement("canvas")
@@ -62,8 +71,7 @@ export default function Originals({request}){
     img.close()
     if(!ok)throw Error()
     const data=await request({action:"originalToken",id:key})
-    const {put}=await import("@vercel/blob/client")
-    await put(data.pathname,f,{access:"private",token:data.token,contentType:"image/jpeg",multipart:f.size>4500000})
+    await sendOriginal(data,f)
     await request({action:"originalSave",id:key,version:data.version,active:true})
     if(!(await check(key)).active)throw Error()
     done++
@@ -71,6 +79,24 @@ export default function Originals({request}){
   }
   status("Activadas "+done+" · ya guardadas "+skip+" · pendientes "+failed.length+" "+failed.join(", "))
   lock(false)
+ }
+ async function migrate(){
+  if(!confirm("¿Copiar a R2 privado los JPG de Vercel y verificar cada copia? Se conservarán las versiones existentes y el estado de venta."))return
+  lock(true)
+  let copied=0,existing=0
+  const failed=[]
+  try{
+   for(const p of projects){
+    status("Verificando · "+p.title)
+    try{
+     const {state}=await request({action:"originalMigrate",id:p.id})
+     if(state==="copied")copied++
+     if(state==="existing")existing++
+    }catch{failed.push(p.id)}
+   }
+   await check(id).catch(()=>{})
+   status("Copiados y verificados: "+copied+" · ya en R2: "+existing+" · pendientes: "+(failed.join(", ")||"ninguno"))
+  }finally{lock(false)}
  }
  const [batchFiles,prepare]=useState([])
  async function publish(active,upload){
@@ -85,8 +111,7 @@ export default function Originals({request}){
     if(!ok)throw Error("Parece una copia reducida. Elige un JPG de al menos 2400 px de lado largo.")
     status("Subiendo al almacén privado…")
     const data=await request({action:"originalToken",id})
-    const {put}=await import("@vercel/blob/client")
-    await put(data.pathname,file,{access:"private",token:data.token,contentType:"image/jpeg",multipart:file.size>4500000})
+    await sendOriginal(data,file)
     version=data.version
    }
    const r=await request({action:"originalSave",id,version,active})
@@ -96,13 +121,14 @@ export default function Originals({request}){
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Galería · originales y descargas</summary>
  <p>9,95 € · Uso personal. El cliente recibe el JPG que subas, incluidos sus metadatos. Revisa ubicación y derechos antes de vender.</p>
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
+ {states[id]?.r2&&<button type="button" onClick={migrate}>Copiar originales de Vercel a R2</button>}
  <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
  <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>
- <small>{file?file.name:"Sin candidato seleccionado"} · {states[id]?.active?"En venta":states[id]?.available?"En pausa":"Sin venta activa"}</small>
+ <small>{file?file.name:"Sin candidato seleccionado"} · {states[id]?.legacyUnavailable?"Vercel no disponible":states[id]?.active?"En venta":states[id]?.available?"En pausa":"Sin venta activa"}</small>
  <label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
  <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por 9,95 €?"))publish(true,true)}}>Subir y activar descarga</button>
- {states[id]?.available&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
+ {states[id]?.available&&!states[id]?.legacyUnavailable&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
  <details><summary>Importar originales verificados por número</summary>
  <p>Usa el número de la foto como nombre, por ejemplo 1.jpg para Elephants. Se contrasta el contenido y se omiten los originales ya guardados.</p>
  <label>JPG numerados<input type="file" multiple accept="image/jpeg" onChange={e=>prepare([...e.target.files])}/></label>

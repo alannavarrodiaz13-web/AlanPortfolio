@@ -1,3 +1,4 @@
+import * as r2 from "./r2.js"
 import {randomUUID} from "node:crypto"
 import {get,head,put,issueSignedToken,presignUrl} from "@vercel/blob"
 import {generateClientTokenFromReadWriteToken} from "@vercel/blob/client"
@@ -8,22 +9,60 @@ const original=(id,version)=>"gallery/masters/"+id+"/"+version+".jpg"
 const uuid=/^[a-f0-9-]{36}$/
 const project=id=>projects.find(p=>p.id===Number(id))
 export async function master(id){
+ if(r2.enabled()){
+  const entry=await r2.record(index(id))
+  if(entry)return {...entry,storage:"r2"}
+ }
+ return legacy(id)
+}
+async function legacy(id){
  const file=await get(index(id),{access:"private",useCache:false})
  return file?await new Response(file.stream).json():null
 }
 export async function manageOriginal({id,action,version,active}){
  if(!project(id)||!Number.isInteger(id))throw Error()
+ if(action==="originalMigrate"){
+  if(!r2.enabled())throw Error()
+  if(await r2.record(index(id)))return {state:"existing"}
+  const entry=await legacy(id)
+  if(!entry)return {state:"empty"}
+  if(!uuid.test(entry.version)||typeof entry.active!=="boolean")throw Error()
+  const path=original(id,entry.version)
+  const file=await get(path,{access:"private",useCache:false})
+  if(!file)throw Error()
+  await r2.copyVerified(path,Buffer.from(await new Response(file.stream).arrayBuffer()))
+  await r2.saveRecord(index(id),entry,true)
+  return {state:"copied"}
+ }
  if(action==="originalToken"){
   const version=randomUUID(),pathname=original(id,version)
+  if(r2.enabled())return {version,uploadUrl:r2.signed("PUT",pathname,900,{"content-type":"image/jpeg","if-none-match":"*"})}
   const token=await generateClientTokenFromReadWriteToken({pathname,validUntil:Date.now()+900000,allowedContentTypes:["image/jpeg"],maximumSizeInBytes:100000000,addRandomSuffix:false,allowOverwrite:false})
   return {version,pathname,token}
  }
- const current=await master(id)
- if(action==="originalStatus")return {available:!!current,active:!!current?.active}
+ if(action==="originalStatus"&&r2.enabled()&&!await r2.record(index(id))){
+  try{const entry=await legacy(id);return {r2:true,available:!!entry,active:!!entry?.active}}
+  catch{return {r2:true,available:true,legacyUnavailable:true}}
+ }
+ const current=action==="originalSave"&&version?null:await master(id)
+ if(action==="originalStatus")return {available:!!current,active:!!current?.active,r2:r2.enabled(),stored:current?.storage==="r2"}
  if(action!=="originalSave"||typeof active!=="boolean")throw Error()
  if(version!==undefined&&(!uuid.test(version)||typeof version!=="string"))throw Error()
  const v=version||current?.version
  if(!v)throw Error()
+ if(r2.enabled()){
+  const path=original(id,v)
+  if(!version&&current?.storage!=="r2"){
+   const previous=await get(path,{access:"private",useCache:false})
+   if(!previous)throw Error()
+   await r2.copyVerified(path,Buffer.from(await new Response(previous.stream).arrayBuffer()))
+  }
+  const file=await r2.object("HEAD",path)
+  const size=Number(file?.headers.get("content-length"))
+  if(!file||!(size>=10000&&size<=100000000)||file.headers.get("content-type")!=="image/jpeg")throw Error()
+  await r2.saveRecord(index(id),{version:v,active})
+  return {active,available:true,r2:true,stored:true}
+ }
  const file=await head(original(id,v))
  if(file.size<10000||file.contentType!=="image/jpeg")throw Error()
  await put(index(id),JSON.stringify({version:v,active}),{contentType:"application/json",access:"private",allowOverwrite:true,addRandomSuffix:false,cacheControlMaxAge:60})
@@ -33,6 +72,7 @@ export async function delivery(session){
  const m=session.metadata||{}
  if(session.payment_status!=="paid"||session.mode!=="payment"||session.amount_total!==995||session.currency!=="eur"||m.kind!=="personal-jpeg"||!project(m.photo)||!uuid.test(m.version)||session.created<Date.now()/1000-7*86400)throw Error()
  const pathname=original(Number(m.photo),m.version)
+ if(r2.enabled()&&await r2.object("HEAD",pathname))return {url:r2.signed("GET",pathname)}
  const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+300000})
  const {presignedUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
  return {url:presignedUrl}
