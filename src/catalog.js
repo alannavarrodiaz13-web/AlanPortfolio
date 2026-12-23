@@ -28,13 +28,28 @@ export function variantPhoto(p,v){
  const same=x=>x?.split("?")[0]===v.photo.split("?")[0]
  return p.variants.some(other=>other.id!==v.id&&same(other.photo))?null:v.photo
 }
-export async function fetchShop(){
- const [store,settings]=await Promise.all(["/api/gelato/products","/api/studio"].map(async url=>{
-  const r=await fetch(url,{cache:"no-store"})
-  if(!r.ok)throw Error("No se pudo cargar la tienda.")
+// Only previously public products can appear without their visibility settings.
+const previewIds=new Set([...ids.slice(0,4),"418c3ec7-b309-4126-910c-c6fe1081f8e9","7bd0a03c-7853-4d3d-b90c-01e9c4c24ae0","1fce759e-cd87-4f8d-9d49-f9a1952bcb3b"])
+export async function fetchShop({preview=false,editor=false}={}){
+ async function read(url){
+  const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)})
+  if(!r.ok)throw Error("Servicio no disponible")
   return r.json()
+ }
+ const [store,settings]=await Promise.all([
+  read("/api/gelato/products").catch(()=>null),read("/api/studio").catch(()=>null)
+ ])
+ if(!Array.isArray(store?.products))throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
+ const items=products(store.products)
+ if(settings?.cards&&typeof settings.revision==="string")return {items,...settings}
+ if(!preview)throw Error("Las fichas guardadas no están disponibles.")
+ const visible=editor?items:items.filter(p=>previewIds.has(p.id))
+ const cards=Object.fromEntries(visible.map(p=>{
+  const card=defaults(p)
+  if(p.index<0)card.title=p.title.replace(/^Field Notes \d+ - /,"").split(/ - | · /)[0]
+  return [p.id,{...card,preview:true,sale:false}]
  }))
- return {items:products(store.products),...settings}
+ return {items:visible,cards,preview:true}
 }
 
 export function suggested(base,shipping){

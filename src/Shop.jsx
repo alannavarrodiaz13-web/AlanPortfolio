@@ -124,7 +124,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={v=>custom?resolve(v):auto||resolve(v)}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
-  {card.preview?<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Print · "+card.title+(framed?" · "+frame+" frame":""))}>Request a print by email</a>:(!photoOnly||p.phone)&&<div className="print-options">
+  {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:(!photoOnly||p.phone)&&<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
      {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}
     </select>}
@@ -147,21 +147,13 @@ export default function Shop({onBack}){
    set({items:products(names.map((title,i)=>({title,id:ids[i],photos:[],variants:[]}))),cards:{}})
    return
   }
-  fetchShop().then(set).catch(async()=>{
-   try{
-    const response=await fetch("/api/gelato/products")
-    if(!response.ok)throw Error()
-    const items=products((await response.json()).products).filter(p=>p.index>=0&&p.index<3)
-    if(!items.length)throw Error()
-    set({items,preview:true,cards:Object.fromEntries(items.map(p=>[p.id,{...defaults(p),preview:true}]))})
-   }catch{set(false)}
-  })
+  fetchShop({preview:true}).then(set).catch(()=>set(false))
   fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>{})
  },[])
  return <main className="simple-page shop-front">
   <div className="fn-heading"><h1>Shop</h1></div>
   {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
-  {data?.preview&&<p role="status">Print previews · Checkout is temporarily unavailable.</p>}
+  {data?.preview&&<p role="status">Product previews · Checkout is temporarily unavailable.</p>}
   <section className="fn-grid">{data&&data.items.map(p=>{
     const card=data.cards[p.id]||defaults(p)
     return !card.hidden&&<Item key={p.id} p={p} card={card} config={config}/>

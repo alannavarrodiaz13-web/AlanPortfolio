@@ -107,13 +107,15 @@ export default function StoreEditor({request,close,webCopy}){
  const [data,set]=useState(null),[draft,update]=useState({}),[id,pick]=useState("")
  const [pos,select]=useState(0),[choice,choose]=useState(""),[busy,lock]=useState(false),[msg,notify]=useState("")
  const dirty=Object.keys(draft).length>0
+ const [attempt,retry]=useState(0)
  const [mode,setMode]=useState("off")
  useEffect(()=>{
   let active=true
   fetch("/api/checkout").then(r=>r.json()).then(c=>setMode(c.mode)).catch(()=>{})
-  fetchShop().then(result=>{
+  fetchShop({preview:true,editor:true}).then(result=>{
    if(!active)return
-   set(result)
+   set(result);notify("");select(0);choose("")
+   if(result.preview)return
    try{
     const saved=JSON.parse(localStorage.getItem(draftKey))
     if(saved?.draft&&Object.keys(saved.draft).length){
@@ -122,11 +124,11 @@ export default function StoreEditor({request,close,webCopy}){
      }else localStorage.removeItem(draftKey)
     }
    }catch{notify("No se pudo recuperar el borrador local.")}
-  }).catch(e=>notify(e.message))
+  }).catch(e=>{if(active)notify(e.message)})
   return ()=>{active=false}
- },[])
+ },[attempt])
  useEffect(()=>{
-  if(!data)return
+  if(!data||data.preview)return
   try{
    if(dirty)localStorage.setItem(draftKey,JSON.stringify({revision:data.revision,draft}))
    else localStorage.removeItem(draftKey)
@@ -139,6 +141,7 @@ export default function StoreEditor({request,close,webCopy}){
   return ()=>window.removeEventListener("beforeunload",warn)
  },[dirty])
  function leave(){if(!dirty||confirm("¿Volver a Studio dejando el borrador sin publicar?"))close()}
+ const reconnect=<button onClick={()=>{notify("Conectando…");retry(n=>n+1)}}>Reintentar conexión</button>
  const p=data?.items.find(i=>i.id===id)||data?.items[0]
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
@@ -228,7 +231,7 @@ export default function StoreEditor({request,close,webCopy}){
  }
  return <main className="storeEdit">
   <header><button disabled={busy} onClick={leave}>← Studio</button><a href="/#shop" target="_blank" rel="noreferrer">Ver Shop ↗</a>
-   <button className="publishShop" disabled={busy||!dirty} onClick={publish}>Publicar cambios{dirty?" ("+Object.keys(draft).length+")":""}</button>
+   {data.preview?reconnect:<button className="publishShop" disabled={busy||!dirty} onClick={publish}>Publicar cambios{dirty?" ("+Object.keys(draft).length+")":""}</button>}
    <span role="status">{msg||(dirty?"Borrador sin publicar":"")}</span></header>
   <fieldset disabled={busy} className="editorGrid">
    <div className="editorPreview">
@@ -236,9 +239,13 @@ export default function StoreEditor({request,close,webCopy}){
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
     <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy)select(i)}} choice={choice} choose={choose} editor/></div></div>
-    <p>{card.hidden?"Oculto en Shop":"Vista previa"} · Pulsa una vista para editarla. La primera será la portada.</p>
+    <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
-   <div className="editorControls">
+   {data.preview?<div className="editorControls"><h1>Productos de Gelato</h1>
+    <p role="status">Solo lectura · Las fichas de Studio no están disponibles. Puedes consultar los productos y sus imágenes. Tus borradores locales se conservan.</p>
+    <p>Cuando se restablezca el almacenamiento, pulsa «Reintentar conexión» para editar y publicar.</p>
+    <h2>Variantes</h2>{p.variants.map(v=><p key={v.id}>{labelOf(v)}</p>)}
+   </div>:<div className="editorControls">
     <h1>Editar tienda</h1>
     <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id}>Gelato ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
@@ -284,7 +291,7 @@ export default function StoreEditor({request,close,webCopy}){
     </details>
     <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
     <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button>
-   </div>
+   </div>}
   </fieldset>
  </main>
 }
