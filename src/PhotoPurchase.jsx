@@ -49,7 +49,7 @@ export default function PhotoPurchase({photo}){
  <button className="photoToggle" aria-expanded={open} onClick={()=>show(!open)}>Buy photograph <span>{open?"−":"+"}</span></button>
  {open&&<div className="photoMenu">
  <section><h2>Digital photograph</h2>
- <p>High-resolution JPEG · Personal use · Instant download</p>
+ <p>High-resolution JPEG · Personal use{digital?.active?" · Instant download":""}</p>
  {digital===null?"Loading…":digital.active?<div className="print-options"><Options digitalId={photo.id} config={digital} title={photo.title} model="Digital photograph" amount={995}/></div>:<small>Download unavailable</small>}</section>
  {print===null?<small>Loading prints…</small>:v&&<section><h2>Fine art print</h2>
  <div className="print-options">
