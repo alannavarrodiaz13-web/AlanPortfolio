@@ -19,7 +19,8 @@ async function legacy(id){
  const file=await get(index(id),{access:"private",useCache:false})
  return file?await new Response(file.stream).json():null
 }
-export async function manageOriginal({id,action,version,active}){
+export async function manageOriginal({id,action,version,active,size}){
+ if(action==="originalUsage")return r2.enabled()?await r2.reserve():null
  if(!project(id)||!Number.isInteger(id))throw Error()
  if(action==="originalMigrate"){
   if(!r2.enabled())throw Error()
@@ -36,7 +37,10 @@ export async function manageOriginal({id,action,version,active}){
  }
  if(action==="originalToken"){
   const version=randomUUID(),pathname=original(id,version)
-  if(r2.enabled())return {version,uploadUrl:r2.signed("PUT",pathname,900,{"content-type":"image/jpeg","if-none-match":"*"})}
+  if(r2.enabled()){
+   await r2.reserve(pathname,size)
+   return {version,uploadUrl:r2.signed("PUT",pathname,900,{"content-length":String(size),"content-type":"image/jpeg","if-none-match":"*"})}
+  }
   const token=await generateClientTokenFromReadWriteToken({pathname,validUntil:Date.now()+900000,allowedContentTypes:["image/jpeg"],maximumSizeInBytes:100000000,addRandomSuffix:false,allowOverwrite:false})
   return {version,pathname,token}
  }

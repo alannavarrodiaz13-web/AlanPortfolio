@@ -28,6 +28,8 @@ function Preview({file}){
 }
 export default function Originals({request}){
  const [id,pick]=useState(1),[matches,save]=useState({}),[states,update]=useState({}),[busy,lock]=useState(false),[msg,status]=useState("")
+ const [usage,meter]=useState(null)
+ useEffect(()=>{if(!busy)request({action:"originalUsage"}).then(meter).catch(()=>meter(null))},[busy])
  const photo=projects.find(p=>p.id===id),file=matches[id]?.file
  const check=async id=>{const r=await request({action:"originalStatus",id});update(s=>({...s,[id]:r}));return r}
  useEffect(()=>{check(id).catch(()=>status("No se pudo consultar el original."))},[id])
@@ -70,7 +72,7 @@ export default function Originals({request}){
     const ok=Math.max(img.width,img.height)>=2400
     img.close()
     if(!ok)throw Error()
-    const data=await request({action:"originalToken",id:key})
+    const data=await request({action:"originalToken",id:key,size:f.size})
     await sendOriginal(data,f)
     await request({action:"originalSave",id:key,version:data.version,active:true})
     if(!(await check(key)).active)throw Error()
@@ -110,7 +112,7 @@ export default function Originals({request}){
     img.close()
     if(!ok)throw Error("Parece una copia reducida. Elige un JPG de al menos 2400 px de lado largo.")
     status("Subiendo al almacén privado…")
-    const data=await request({action:"originalToken",id})
+    const data=await request({action:"originalToken",id,size:file.size})
     await sendOriginal(data,file)
     version=data.version
    }
@@ -120,6 +122,10 @@ export default function Originals({request}){
  }
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Galería · originales y descargas</summary>
  <p>9,95 € · Uso personal. El cliente recibe el JPG que subas, incluidos sus metadatos. Revisa ubicación y derechos antes de vender.</p>
+ {usage&&<div><label>R2 privado · {(usage.used/1e9).toFixed(3)} GB de 9 GB
+ <progress style={{width:"100%"}} value={Math.min(usage.limit,usage.used+usage.reserved)} max={usage.limit}/></label>
+ <small>{Math.floor(usage.remaining/1e6)} MB disponibles · {Math.ceil(usage.reserved/1e6)} MB reservados para subidas</small>
+ {usage.remaining<10000&&<p role="alert">Subidas bloqueadas por el límite de almacenamiento.</p>}</div>}
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  {states[id]?.r2&&<button type="button" onClick={migrate}>Copiar originales de Vercel a R2</button>}
  <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
