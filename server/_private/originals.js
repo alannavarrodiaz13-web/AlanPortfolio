@@ -1,5 +1,6 @@
 import * as r2 from "./r2.js"
-import {randomUUID} from "node:crypto"
+import {createHash,randomUUID} from "node:crypto"
+import {namedOriginals} from "./named-originals.js"
 import {get,head,put,issueSignedToken,presignUrl} from "@vercel/blob"
 import {generateClientTokenFromReadWriteToken} from "@vercel/blob/client"
 import {projects} from "../../src/data.js"
@@ -22,6 +23,26 @@ async function legacy(id){
 export async function manageOriginal({id,action,version,active,size}){
  if(action==="originalUsage")return r2.enabled()?await r2.reserve():null
  if(!project(id)||!Number.isInteger(id))throw Error()
+ if(action==="originalLinkNamed"){
+  if(!r2.enabled())throw Error()
+  const entry=namedOriginals[id]
+  if(!entry)throw Error()
+  const existing=await r2.record(index(id))
+  if(existing){
+   if(!uuid.test(existing.version)||!await r2.object("HEAD",original(id,existing.version)))throw Error()
+   return {state:"existing",active:!!existing.active}
+  }
+  const file=await r2.object("GET",entry.path)
+  if(!file||file.headers.get("content-type")!=="image/jpeg"||Number(file.headers.get("content-length"))!==entry.size)throw Error()
+  const bytes=Buffer.from(await file.arrayBuffer())
+  if(bytes.length!==entry.size||createHash("sha256").update(bytes).digest("hex")!==entry.sha256)throw Error()
+  const version=randomUUID()
+  let active=false
+  try{active=(await legacy(id))?.active===true}catch{/* Blocked legacy storage must not activate sales. */}
+  await r2.copyVerified(original(id,version),bytes)
+  await r2.saveRecord(index(id),{version,active},true)
+  return {state:"copied",active}
+ }
  if(action==="originalMigrate"){
   if(!r2.enabled())throw Error()
   if(await r2.record(index(id)))return {state:"existing"}

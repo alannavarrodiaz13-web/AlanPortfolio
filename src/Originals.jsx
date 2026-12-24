@@ -100,6 +100,25 @@ export default function Originals({request}){
    status("Copiados y verificados: "+copied+" · ya en R2: "+existing+" · pendientes: "+(failed.join(", ")||"ninguno"))
   }finally{lock(false)}
  }
+ async function linkNamed(){
+  if(!confirm("¿Vincular las 49 fotografías de Porfolio Originals en R2? Se verificará la huella de cada JPG y se guardará una copia privada versionada. Las ventas ya activas se conservan cuando Vercel permite consultarlas; las demás quedarán en pausa."))return
+  lock(true)
+  let copied=0,existing=0,paused=0
+  const failed=[]
+  try{
+   for(const p of projects){
+    status("Verificando originales de R2: "+p.id+" / "+projects.length+" — "+p.title)
+    try{
+     const r=await request({action:"originalLinkNamed",id:p.id})
+     if(r.state==="copied"){copied++;if(!r.active)paused++}
+     else if(r.state==="existing")existing++
+     else failed.push(p.id)
+    }catch{failed.push(p.id)}
+   }
+   await check(id).catch(()=>{})
+   status("Vinculados y verificados: "+copied+" — ya guardados: "+existing+" — nuevas copias en pausa: "+paused+" — pendientes: "+(failed.join(", ")||"ninguno"))
+  }finally{lock(false)}
+ }
  const [batchFiles,prepare]=useState([])
  async function publish(active,upload){
   lock(true)
@@ -128,6 +147,7 @@ export default function Originals({request}){
  {usage.remaining<10000&&<p role="alert">Subidas bloqueadas por el límite de almacenamiento.</p>}</div>}
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  {states[id]?.r2&&<button type="button" onClick={migrate}>Copiar originales de Vercel a R2</button>}
+ {states[id]?.r2&&<button type="button" onClick={linkNamed}>Vincular Porfolio Originals desde R2</button>}
  <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
  <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>

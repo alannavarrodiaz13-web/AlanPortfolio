@@ -1,4 +1,5 @@
 import {createHash,createHmac} from "node:crypto"
+import {namedPaths} from "./named-originals.js"
 
 const hash=data=>createHash("sha256").update(data).digest("hex")
 const mac=(key,value)=>createHmac("sha256",key).update(value).digest()
@@ -8,9 +9,11 @@ export function enabled(){
 }
 // S3 SigV4 query authentication. Restrict signing to internal gallery paths.
 export function signed(method,path,seconds=300,headers={},cursor=""){
- if(!enabled()||!(path===""&&method==="GET")&&path!=="gallery/quota.json"&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
+ const named=namedPaths.has(path)&&["GET","HEAD"].includes(method)
+ if(!enabled()||!named&&!(path===""&&method==="GET")&&path!=="gallery/quota.json"&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
  const {R2_ACCOUNT_ID:id,R2_ACCESS_KEY_ID:key,R2_SECRET_ACCESS_KEY:secret,R2_BUCKET:bucket}=process.env
- const host=id+".r2.cloudflarestorage.com",uri="/"+bucket+"/"+path
+ const encode=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase())
+ const host=id+".r2.cloudflarestorage.com",uri="/"+bucket+"/"+path.split("/").map(encode).join("/")
  const time=new Date().toISOString().replace(/[:-]|\.\d{3}/g,""),day=time.slice(0,8)
  const scope=day+"/auto/s3/aws4_request",algorithm="AWS4-HMAC-SHA256"
  const fields={...headers,host},names=Object.keys(fields).sort(),list=names.join(";")
