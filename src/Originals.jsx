@@ -101,7 +101,7 @@ export default function Originals({request}){
   }finally{lock(false)}
  }
  async function linkNamed(){
-  if(!confirm("¿Vincular las 49 fotografías de Porfolio Originals en R2? Se verificará la huella de cada JPG y se guardará una copia privada versionada. Las ventas ya activas se conservan cuando Vercel permite consultarlas; las demás quedarán en pausa."))return
+  if(!confirm("¿Vincular las 49 fotografías de Porfolio Originals en R2? Se verificará la huella de cada JPG y se guardará una referencia privada sin duplicar la fotografía. No cambies ni borres los JPG vinculados de R2. Las ventas ya activas se conservan cuando Vercel permite consultarlas; las demás quedarán en pausa."))return
   lock(true)
   let copied=0,existing=0,paused=0
   const failed=[]
@@ -113,10 +113,10 @@ export default function Originals({request}){
      if(r.state==="copied"){copied++;if(!r.active)paused++}
      else if(r.state==="existing")existing++
      else failed.push(p.id)
-    }catch{failed.push(p.id)}
+    }catch(e){failed.push(p.id+": "+String(e.message||"Error").slice(0,100))}
    }
    await check(id).catch(()=>{})
-   status("Vinculados y verificados: "+copied+" — ya guardados: "+existing+" — nuevas copias en pausa: "+paused+" — pendientes: "+(failed.join(", ")||"ninguno"))
+   status("Vinculados y verificados: "+copied+" - ya guardados: "+existing+" - nuevas vinculaciones en pausa: "+paused+" - pendientes: "+(failed.join("; ")||"ninguno"))
   }finally{lock(false)}
  }
  const [batchFiles,prepare]=useState([])

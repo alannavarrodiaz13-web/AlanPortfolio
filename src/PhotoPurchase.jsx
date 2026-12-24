@@ -14,10 +14,15 @@ export function Download({session}){
  async function download(){
   status("Checking payment…")
   try{
-   const {url}=await api({session})
-   const response=await fetch(url,{referrerPolicy:"no-referrer"})
+   const {url,headers,sha256}=await api({session})
+   const response=await fetch(url,{headers,referrerPolicy:"no-referrer",redirect:"error"})
    if(!response.ok)throw Error()
-   const file=URL.createObjectURL(await response.blob())
+   const blob=await response.blob()
+   if(sha256){
+    const digest=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer())
+    if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")!==sha256)throw Error()
+   }
+   const file=URL.createObjectURL(blob)
    const a=document.createElement("a");a.href=file;a.download="Alan-Navarro.jpg";a.click()
    setTimeout(()=>URL.revokeObjectURL(file),60000)
    status("Download started.")

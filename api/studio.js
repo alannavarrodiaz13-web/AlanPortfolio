@@ -28,7 +28,14 @@ export default async function handler(req,res){
   }catch{return res.status(502).json({error:"No se pudo confirmar la operación. Revisa Stripe y Gelato antes de continuar."})}
  }
  if(["originalUsage","originalToken","originalSave","originalStatus","originalMigrate","originalLinkNamed"].includes(action)){
-  try{return res.json(await manageOriginal(req.body))}catch(e){if(e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB. Subida bloqueada."});return res.status(400).json({error:"Revisa el JPG y el almacén privado."})}
+  try{return res.json(await manageOriginal(req.body))}catch(e){
+   if(e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB. Subida bloqueada."})
+   if(action==="originalLinkNamed"){
+    const errors={R2_FILE:"JPG no encontrado o tamaño incorrecto",R2_HASH:"Huella del JPG distinta",R2_ETAG:"Identificador de versión no válido",R2_VERSION:"Registro de versión incompatible",R2_CHANGED:"Original modificado"}
+    return res.status(400).json({error:errors[e.message]||(/^R2 [45]\d\d$/.test(e.message)?e.message:"No se pudo verificar el original")})
+   }
+   return res.status(400).json({error:"Revisa el JPG y el almacén privado."})
+  }
  }
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}

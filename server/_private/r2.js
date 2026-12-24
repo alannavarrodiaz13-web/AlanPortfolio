@@ -10,7 +10,7 @@ export function enabled(){
 // S3 SigV4 query authentication. Restrict signing to internal gallery paths.
 export function signed(method,path,seconds=300,headers={},cursor=""){
  const named=namedPaths.has(path)&&["GET","HEAD"].includes(method)
- if(!enabled()||!named&&!(path===""&&method==="GET")&&path!=="gallery/quota.json"&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
+ if(!enabled()||!named&&!(path===""&&method==="GET")&&path!=="gallery/quota.json"&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json|named\/\d+\/[a-f0-9-]{36}\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
  const {R2_ACCOUNT_ID:id,R2_ACCESS_KEY_ID:key,R2_SECRET_ACCESS_KEY:secret,R2_BUCKET:bucket}=process.env
  const encode=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase())
  const host=id+".r2.cloudflarestorage.com",uri="/"+bucket+"/"+path.split("/").map(encode).join("/")
@@ -36,6 +36,11 @@ export async function record(path){
 }
 export async function saveRecord(path,data,create=false){
  await object("PUT",path,JSON.stringify(data),{"content-type":"application/json",...(create?{"if-none-match":"*"}:{})})
+}
+export function strongTag(value){
+ const match=/^(?:"([a-f0-9]{32}(?:-\d+)?)"|([a-f0-9]{32}(?:-\d+)?))$/i.exec(value||"")
+ if(!match)throw Error("R2_ETAG")
+ return '"'+(match[1]||match[2])+'"'
 }
 export async function copyVerified(path,bytes){
  if(bytes.length<10000||bytes.length>100000000||bytes[0]!==255||bytes[1]!==216)throw Error()
@@ -90,7 +95,8 @@ export async function reserve(path,size){
   if(pending[path]===size)return
   if(pending[path]||size>remaining||Object.keys(pending).length>=5000)throw Error("R2_LIMIT")
   pending[path]=size
-  const headers={"content-type":"application/json",...(old?{"if-match":etag}:{"if-none-match":"*"})}
+  const tag=old?strongTag(etag):null
+  const headers={"content-type":"application/json",...(old?{"if-match":n%2?tag.slice(1,-1):tag}:{"if-none-match":"*"})}
   const result=await fetch(signed("PUT",ledger,300,headers),{method:"PUT",headers,body:JSON.stringify({pending}),redirect:"error",signal:AbortSignal.timeout(10000)})
   if(result.ok)return
   if(![409,412].includes(result.status))throw Error()
