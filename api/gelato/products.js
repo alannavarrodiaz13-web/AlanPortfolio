@@ -1,5 +1,5 @@
-import {listStoreProducts,getGelatoApiKey} from "../lib/gelato.js"
-import {store} from "../lib/field.js"
+import {listStoreProducts,getGelatoApiKey} from "../../server/lib/gelato.js"
+import {store} from "../../server/lib/field.js"
 export default async function handler(req,res){
  if(req.method!=="GET")return res.status(405).end()
  try{

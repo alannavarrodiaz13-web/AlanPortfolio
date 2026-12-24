@@ -1,4 +1,4 @@
-import {master,delivery,project} from "./_private/originals.js"
+import {master,delivery,project} from "../server/_private/originals.js"
 
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")

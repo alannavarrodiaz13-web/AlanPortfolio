@@ -1,7 +1,7 @@
-import {validateFrame} from "./_private/frames.js"
-import {catalog} from "./lib/showcase.js"
-import {getGelatoApiKey,listStoreProducts} from "./lib/gelato.js"
-import {store} from "./lib/field.js"
+import {validateFrame} from "../server/_private/frames.js"
+import {catalog} from "../server/lib/showcase.js"
+import {getGelatoApiKey,listStoreProducts} from "../server/lib/gelato.js"
+import {store} from "../server/lib/field.js"
 
 async function gelato(url,body){
  const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})

@@ -1,4 +1,4 @@
-import { getGelatoCatalogs } from "../lib/gelato.js";
+import { getGelatoCatalogs } from "../../server/lib/gelato.js";
 
 export default async function handler(request, response) {
   if (request.method !== "GET") {

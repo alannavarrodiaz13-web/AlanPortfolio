@@ -1,6 +1,6 @@
-import owner from "../lib/owner.js"
+import owner from "../../server/lib/owner.js"
 import {createHash} from "node:crypto"
-import {getGelatoTemplate} from "../lib/gelato.js"
+import {getGelatoTemplate} from "../../server/lib/gelato.js"
 
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
