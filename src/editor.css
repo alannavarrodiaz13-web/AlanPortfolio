@@ -27,3 +27,28 @@
 .priceBox .priceRow label{display:grid;grid-template-columns:1fr 105px;gap:12px;align-items:center}
 .priceBox .priceRow small{display:block;color:#54615e}
 .storeEdit header [role=status]{max-width:42ch}
+.pricingStudio{display:grid;gap:14px;min-width:0;background:#fff;border:1px solid #d6d8cf;border-radius:20px;padding:20px}
+.pricingStudio h2{border:0;margin:0;padding:0;cursor:default;font-size:15px;letter-spacing:.04em;text-transform:none}
+.pricingSelects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pricingSelects>p{grid-column:1/-1}
+.pricingStudio label{font-size:12px;color:#425147}
+.pricingMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pricingMetrics>div{border:1px solid #e1e4dc;background:#f7f8f4;border-radius:12px;padding:12px;display:grid;gap:4px;align-content:start}
+.pricingMetrics strong,.suggestedPrice strong{display:block;font:600 clamp(18px,2vw,25px)/1.2 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.pricingMetrics small,.suggestedPrice small{font-size:11px}
+.pricingMetrics .profitMetric{background:#e8f2e7;border-color:#aec6af;color:#254c31}
+.pricingStudio .negativeProfit{color:#933b31;background:#fff2ef}
+.pricingStudio .priceAdjust,.pricingStudio .suggestedPrice{display:grid;gap:8px;border-top:1px solid #e1e4dc;padding-top:12px}
+.pricingStudio .priceAdjust>button:first-of-type,.pricingStudio .suggestedPrice>button{background:#26382d;color:#fff}
+.pricingStudio .suggestedPrice{grid-template-columns:1fr 1fr;align-items:end}
+.suggestedPrice button{grid-column:1/-1}
+.pricingStudio details{min-width:0}
+.pricingStudio summary{margin:0;padding:13px 0;font-size:12px;text-transform:none;letter-spacing:0}
+.pricingTable{overflow-x:auto;max-width:100%;border:1px solid #e1e4dc;border-radius:9px}
+.pricingTable table{border-collapse:collapse;width:100%;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pricingTable th,.pricingTable td{padding:9px 7px;text-align:right;border-bottom:1px solid #e9ebe5}
+.pricingTable th:first-child{text-align:left;white-space:normal}
+.pricingTable th button{border:0;padding:0;text-align:left;background:none;border-radius:0;text-decoration:underline;text-underline-offset:2px;font-size:inherit}
+.pricingTable thead{background:#f6f7f3}.pricingTable .selectedCountry{background:#eaf1e8}
+.pricingStudio [role=status]:empty{display:none}
+@media(max-width:450px){.pricingStudio{padding:14px}.pricingSelects{grid-template-columns:100%}.pricingTable th,.pricingTable td{padding:8px 5px}}

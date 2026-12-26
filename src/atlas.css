@@ -160,6 +160,8 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .site .project-details>div:first-child,.site .project-details,.site .simple-page,.site .collection{overflow:visible;min-width:0}
 .site .project-details h1,.site .simple-page h1,.site .collection h1{box-sizing:border-box;overflow:visible;padding:.22em .28em .26em .4em;line-height:1.15;overflow-wrap:break-word}
 .site .project-details h1{font-size:clamp(42px,6.1vw,96px)}
+.site .project-page .project-details{contain:paint;min-width:0}
+.site .project-page .project-details h1{padding-block:.45em;line-height:1.2;overflow-wrap:anywhere}
 @media(max-width:850px){
   .nature .caption.intro{margin-bottom:4svh}
   .nature .script-word{font-size:clamp(64px,18vw,108px)}

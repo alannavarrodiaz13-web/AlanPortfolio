@@ -11,8 +11,8 @@ export async function fetchGallery(){
  return d
 }
 export function useGallery(){
- const [data,setData]=useState(empty),[error,setError]=useState("")
- async function refresh(){try{const d=await fetchGallery();setData(d);setError("");return d}catch(e){setError(e.message);throw e}}
+ const [data,setData]=useState(empty),[error,setError]=useState(""),[loaded,setLoaded]=useState(false)
+ async function refresh(){try{const d=await fetchGallery();setData(d);setLoaded(true);setError("");return d}catch(e){setError(e.message);throw e}}
  useEffect(()=>{const reload=()=>refresh().catch(()=>{});reload();window.addEventListener("focus",reload);return ()=>window.removeEventListener("focus",reload)},[])
- return {data,projects:mergePhotos(baseProjects,data.photos),destinations:galleryDestinations(data),refresh,error}
+ return {data,projects:mergePhotos(baseProjects,data.photos),destinations:galleryDestinations(data),refresh,error,loaded}
 }

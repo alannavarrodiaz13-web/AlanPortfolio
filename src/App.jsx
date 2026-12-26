@@ -9,6 +9,7 @@ import "./atlas.css";
 import {useGallery} from "./galleryData.js";
 import SmoothPhoto from "./SmoothPhoto.jsx";
 import PhotoLicense from "./PhotoLicense.jsx";
+import {parseRoute,routeHash,collectionBack} from "./routes.js";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
@@ -18,19 +19,43 @@ function App() {
 }
 function Portfolio(){
 
-const {projects,destinations,data}=useGallery();
-const origin=useRef(null), gesture=useRef(null), restore=useRef(null);
-const [atlas,setAtlas] = useState(true);
-const [page, setPage] = useState(location.hash==="#shop"?"shop":"home");
-const [selectedProject, setSelectedProject] = useState(()=>baseProjects.find(p=>location.hash==="#photo="+p.id)||null);
-const [selectedLocation, setSelectedLocation] = useState(null);
+const {projects,destinations,data,error,loaded}=useGallery();
+const [route,setRoute]=useState(()=>parseRoute(location.hash));
+const {page,category:worksFilter,landing:atlas}=route;
+const selectedProject=projects.find(p=>p.id===route.photoId)||null;
+const origin=useRef(null),gesture=useRef(null),returnCard=useRef(null);
+const key=routeHash(route);
+const currentKey=useRef(key);
+const scrollKey=h=>"portfolio.scroll:"+h;
+const readScroll=h=>{try{return Math.max(0,Number(sessionStorage.getItem(scrollKey(h)))||0)}catch{return 0}};
+const remember=()=>{try{sessionStorage.setItem(scrollKey(currentKey.current),String(window.scrollY))}catch{}};
+const pending=useRef({key,y:readScroll(key)});
 const [worksOpen, setWorksOpen] = useState(false);
-const [worksFilter, setWorksFilter] = useState("FEATURED");
-useEffect(()=>{const id=location.hash.match(/^#photo=(\d+)$/)?.[1]; if(id)setSelectedProject(p=>projects.find(x=>x.id===Number(id))||p||null)},[projects]);
+function navigate(next,{replace=false,y=0,card=null}={}){
+ remember();const hash=routeHash(next);
+ if(hash!==location.hash)history[replace?"replaceState":"pushState"](next.photoId&&next.from?{portfolioGallery:next.from}:null,"",location.pathname+location.search+hash);
+ currentKey.current=hash;pending.current={key:hash,y,card};setRoute(next);setWorksOpen(false);
+}
+useEffect(()=>{
+ const old=history.scrollRestoration;history.scrollRestoration="manual";
+ const changed=()=>{const next=parseRoute(location.hash),hash=routeHash(next);if(hash===currentKey.current)return;remember();currentKey.current=hash;pending.current={key:hash,y:readScroll(hash),card:returnCard.current};returnCard.current=null;setRoute(next);setWorksOpen(false)};
+ const onScroll=()=>{if(!pending.current)remember()};
+ window.addEventListener("popstate",changed);window.addEventListener("hashchange",changed);window.addEventListener("scroll",onScroll,{passive:true});window.addEventListener("pagehide",remember);
+ return ()=>{history.scrollRestoration=old;window.removeEventListener("popstate",changed);window.removeEventListener("hashchange",changed);window.removeEventListener("scroll",onScroll);window.removeEventListener("pagehide",remember)};
+},[]);
 useLayoutEffect(()=>{
- if(selectedProject)window.scrollTo({top:0,behavior:"instant"});
- else if(restore.current){const {id,top}=restore.current;restore.current=null;const el=document.querySelector(`[data-photo-id="${id}"]`);if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-top,behavior:"instant"});}
-},[selectedProject]);
+ const task=pending.current;if(!task||task.key!==key)return;
+ if(!loaded&&!error&&(task.y>0||task.card||route.photoId&&!selectedProject))return;
+ const frame=requestAnimationFrame(()=>{if(pending.current!==task)return;const el=task.card&&document.querySelector(`[data-photo-id="${task.card.id}"]`);window.scrollTo({top:el?window.scrollY+el.getBoundingClientRect().top-task.card.top:task.y,behavior:"instant"});pending.current=null;remember()});
+ return ()=>cancelAnimationFrame(frame);
+},[route,loaded,error,selectedProject?.id]);
+useEffect(()=>{
+ if(!worksOpen)return;
+ const outside=e=>{if(e.target instanceof Element&&!e.target.closest(".works-dropdown,[data-works-toggle]"))setWorksOpen(false)};
+ const escape=e=>{if(e.key==="Escape"){e.stopPropagation();setWorksOpen(false)}};
+ document.addEventListener("pointerdown",outside,true);window.addEventListener("keydown",escape,true);
+ return ()=>{document.removeEventListener("pointerdown",outside,true);window.removeEventListener("keydown",escape,true)};
+},[worksOpen]);
 
 const featuredDescriptions = {
   "Giraffe & Birds":
@@ -68,54 +93,33 @@ const featuredProjects = featuredTitles.map(title=>baseProjects.find(p=>p.title.
 const showMap=worksFilter==="MAP";
 const workCategories = ["FEATURED", "MAP", ...destinations.map(d=>d.name.toUpperCase()),"ALL"];
 const destination = destinations.find(d=>d.name.toUpperCase()===worksFilter);
-const parent = destinations.find(d=>d.folders.some(folder=>folder.toUpperCase()===worksFilter));
+const parent = destinations.find(d=>d.name===collectionBack(destinations,worksFilter));
 const filteredProjects = worksFilter==="ALL" ? projects :
   worksFilter==="FEATURED" ? featuredProjects :
   projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
 const subfolders=destination?.folders.filter(f=>f!==destination.name)||[];
 const shownProjects=destination?filteredProjects.filter(p=>inFolder(p,destination.name)):filteredProjects;
-const closePhoto=()=>{if(location.hash.startsWith("#photo="))history.replaceState(null,"",location.pathname+location.search);restore.current=origin.current&&{...origin.current,id:selectedProject?.id||origin.current.id};origin.current=null;setSelectedProject(null)};
-const openPhoto=(p,e)=>{origin.current={id:p.id,top:e.currentTarget.getBoundingClientRect().top};setSelectedProject(p)};
-const sequence=selectedLocation?projects.filter(p=>p.location===selectedLocation):selectedProject&&shownProjects.some(p=>p.id===selectedProject.id)?shownProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
+const photoFolder=selectedProject&&(destinations.flatMap(d=>d.folders).find(f=>inFolder(selectedProject,f))||selectedProject.location);
+const closePhoto=()=>{
+ const next=route.from?parseRoute(route.from==="home"?"":route.from):photoFolder?parseRoute("#"+new URLSearchParams({works:photoFolder})):parseRoute("");
+ const card=selectedProject?{id:selectedProject.id,top:origin.current?.top??120}:null;
+ origin.current=null;
+ if(route.from&&history.state?.portfolioGallery===route.from){returnCard.current=card;setWorksOpen(false);history.back();return;}
+ navigate(next,{replace:true,y:readScroll(routeHash(next)),card});
+};
+const openPhoto=(p,e)=>{origin.current={id:p.id,top:e.currentTarget.getBoundingClientRect().top};navigate({...route,photoId:p.id,from:key.slice(1)||"home"})};
+const sequence=selectedProject&&route.from&&shownProjects.some(p=>p.id===selectedProject.id)?shownProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
 const photoIndex=sequence.findIndex(p=>p.id===selectedProject?.id);
 const before=sequence[photoIndex-1]?.image,after=sequence[photoIndex+1]?.image;
 useEffect(()=>{if(!selectedProject)return;for(const src of [before,after])if(src){const img=new Image();img.decoding="async";img.src=src;img.decode?.().catch(()=>{})}},[selectedProject?.id,before,after]);
-const movePhoto=step=>{const next=sequence[photoIndex+step];if(next)setSelectedProject(next)};
+const movePhoto=step=>{const next=sequence[photoIndex+step];if(next)navigate({...route,photoId:next.id},{replace:true,y:window.scrollY})};
 useEffect(()=>{if(!selectedProject)return;const key=e=>{if(e.target instanceof HTMLElement&&(e.target.closest("dialog,input,select,textarea,button,a")||e.target.isContentEditable))return;if(e.key==="ArrowLeft")movePhoto(-1);else if(e.key==="ArrowRight")movePhoto(1);else if(e.key==="Escape")closePhoto();else return;e.preventDefault()};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[selectedProject,photoIndex,sequence]);
-const openHome = () => {
-if(location.hash==="#shop"||location.hash.startsWith("#photo="))history.replaceState(null,"",location.pathname);
-setAtlas(true);
-setWorksFilter("FEATURED");
-setPage("home");
-setSelectedProject(null);
-setSelectedLocation(null);
-setWorksOpen(false);
-setWorksFilter("FEATURED");
-window.scrollTo(0, 0);
-};
+const openHome = () => navigate(parseRoute(""));
+const selectWorksCategory = category => navigate(parseRoute("#"+new URLSearchParams({works:category})));
+const openShop = () => navigate(parseRoute("#shop"));
 
-const selectWorksCategory = (category) => {
-setAtlas(category==="MAP");
-
-setWorksFilter(category);
-setWorksOpen(false);
-setSelectedProject(null);
-setSelectedLocation(null);
-setPage("home");
-window.scrollTo(0, 0);
-};
-
-const openShop = () => {
-setPage("shop");
-setSelectedProject(null);
-setSelectedLocation(null);
-
-setWorksOpen(false);
-window.scrollTo(0, 0);
-};
-
-const landing = atlas && page==="home" && !selectedProject;
+const landing = atlas && page==="home" && !route.photoId;
 return ( <div onClickCapture={e=>{
   const control=e.target.closest("button:not(.tear),a,[role=button],.photo-card");
   if(!control)return;
@@ -140,14 +144,9 @@ return ( <div onClickCapture={e=>{
     <nav>
 
       <button
-        aria-expanded={worksOpen}
+        data-works-toggle aria-controls="works-menu" aria-expanded={worksOpen}
         className={worksOpen || (page==="home" && showMap) ? "nav-active" : ""}
-        onClick={() => {
-          setWorksOpen(!worksOpen);
-          setSelectedProject(null);
-          setSelectedLocation(null);
-          setPage("home");
-        }}
+        onClick={() => setWorksOpen(open=>!open)}
       >
         WORKS
       </button>
@@ -160,25 +159,13 @@ return ( <div onClickCapture={e=>{
       </button>
 
       <button
-        onClick={() => {
-          setWorksOpen(false);
-          setPage("about");
-          setSelectedProject(null);
-          setSelectedLocation(null);
-          window.scrollTo(0, 0);
-        }}
+        onClick={()=>navigate(parseRoute("#about"))}
       >
         ABOUT
       </button>
 
       <button
-        onClick={() => {
-          setWorksOpen(false);
-          setPage("contact");
-          setSelectedProject(null);
-          setSelectedLocation(null);
-          window.scrollTo(0, 0);
-        }}
+        onClick={()=>navigate(parseRoute("#contact"))}
       >
         CONTACT
       </button>
@@ -190,9 +177,9 @@ return ( <div onClickCapture={e=>{
 
   {/* WORKS DROPDOWN */}
 
-  {worksOpen && page === "home" && (
+  {worksOpen && (
 
-    <div className="works-dropdown">
+    <div className="works-dropdown" id="works-menu">
 
       {workCategories.map((category) => (
 
@@ -221,8 +208,7 @@ return ( <div onClickCapture={e=>{
   {/* HOME */}
 
   {page === "home" &&
-    !selectedProject &&
-    !selectedLocation && (
+    !route.photoId && (
 
       <main>
 
@@ -321,101 +307,8 @@ return ( <div onClickCapture={e=>{
       </main>
     )}
 
-  {/* LOCATION PAGE */}
-
-  {page === "location" &&
-    selectedLocation &&
-    !selectedProject && (
-
-      <main className="location-page">
-
-        <button
-          className="back" aria-label="Return to gallery"
-          onClick={() => {
-            setSelectedLocation(null);
-            setPage("home");
-            window.scrollTo(0, 0);
-          }}
-        >
-          <Arrow direction="left"/>
-        </button>
-
-
-        <section className="location-intro">
-
-          <p className="eyebrow">
-            PROJECT
-          </p>
-
-          <h1>
-            {selectedLocation}
-            <br />
-            <span className="contrast-title">
-              SERIES.
-            </span>
-          </h1>
-
-          <p className="location-story">
-            A photographic series documenting places, wildlife
-            and moments from the journey.
-          </p>
-
-        </section>
-
-
-        <section className="location-gallery">
-
-          {projects
-            .filter(
-              (project) =>
-                project.location === selectedLocation
-            )
-            .map((project) => (
-
-              <article
-                className="location-photo"
-                key={project.id}
-                data-photo-id={project.id} tabIndex={0} role="button" aria-label={"View "+project.title} onClick={e=>openPhoto(project,e)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPhoto(project,e)}}}
-              >
-
-                <div className="image-wrapper">
-
-                  <SmoothPhoto key={project.image}
-                    loading="lazy" src={project.image}
-                    alt={project.title}
-                  />
-
-                  <div className="image-overlay">
-
-                    <span>
-                      VIEW PROJECT
-                    </span>
-
-                  </div>
-
-                </div>
-
-                <div className="photo-info">
-
-                  <h2>
-                    {project.title}
-                  </h2>
-
-                  <p>
-                    {project.location}
-                  </p>
-
-                </div>
-
-              </article>
-
-            ))}
-
-        </section>
-
-      </main>
-    )}
-
+  {/* Direct links to new photos wait for the live gallery rather than showing the homepage. */}
+  {route.photoId&&!selectedProject&&<main className="simple-page"><button className="back" aria-label="Return to gallery" onClick={closePhoto}><Arrow direction="left"/></button><p role="status">{error?"Unable to load the photograph. Please reload.":loaded?"Photograph unavailable.":"Loading photograph…"}</p></main>}
 
   {/* INDIVIDUAL PHOTO */}
 
@@ -498,8 +391,7 @@ return ( <div onClickCapture={e=>{
   {/* ABOUT */}
 
   {page === "about" &&
-    !selectedProject &&
-    !selectedLocation && (
+    !selectedProject && (
 
       <main className="simple-page">
 
@@ -595,8 +487,7 @@ return ( <div onClickCapture={e=>{
   {/* CONTACT */}
 
   {page === "contact" &&
-    !selectedProject &&
-    !selectedLocation && (
+    !selectedProject && (
 
       <main className="simple-page contact-page">
 
