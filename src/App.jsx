@@ -26,7 +26,7 @@ const [selectedProject, setSelectedProject] = useState(()=>baseProjects.find(p=>
 const [selectedLocation, setSelectedLocation] = useState(null);
 const [worksOpen, setWorksOpen] = useState(false);
 const [worksFilter, setWorksFilter] = useState("FEATURED");
-useEffect(()=>{const id=location.hash.match(/^#photo=(\d+)$/)?.[1]; if(id)setSelectedProject(p=>p||projects.find(x=>x.id===Number(id))||null)},[projects]);
+useEffect(()=>{const id=location.hash.match(/^#photo=(\d+)$/)?.[1]; if(id)setSelectedProject(p=>projects.find(x=>x.id===Number(id))||p||null)},[projects]);
 useLayoutEffect(()=>{
  if(selectedProject)window.scrollTo({top:0,behavior:"instant"});
  else if(restore.current){const {id,top}=restore.current;restore.current=null;const el=document.querySelector(`[data-photo-id="${id}"]`);if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-top,behavior:"instant"});}
@@ -73,9 +73,11 @@ const filteredProjects = worksFilter==="ALL" ? projects :
   worksFilter==="FEATURED" ? featuredProjects :
   projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
+const subfolders=destination?.folders.filter(f=>f!==destination.name)||[];
+const shownProjects=destination?filteredProjects.filter(p=>inFolder(p,destination.name)):filteredProjects;
 const closePhoto=()=>{if(location.hash.startsWith("#photo="))history.replaceState(null,"",location.pathname+location.search);restore.current=origin.current&&{...origin.current,id:selectedProject?.id||origin.current.id};origin.current=null;setSelectedProject(null)};
 const openPhoto=(p,e)=>{origin.current={id:p.id,top:e.currentTarget.getBoundingClientRect().top};setSelectedProject(p)};
-const sequence=selectedLocation?projects.filter(p=>p.location===selectedLocation):selectedProject&&filteredProjects.some(p=>p.id===selectedProject.id)?filteredProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
+const sequence=selectedLocation?projects.filter(p=>p.location===selectedLocation):selectedProject&&shownProjects.some(p=>p.id===selectedProject.id)?shownProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
 const photoIndex=sequence.findIndex(p=>p.id===selectedProject?.id);
 const before=sequence[photoIndex-1]?.image,after=sequence[photoIndex+1]?.image;
 useEffect(()=>{if(!selectedProject)return;for(const src of [before,after])if(src){const img=new Image();img.decoding="async";img.src=src;img.decode?.().catch(()=>{})}},[selectedProject?.id,before,after]);
@@ -232,8 +234,8 @@ return ( <div onClickCapture={e=>{
           </section>}
 
 
-        {destination ? <section className="folders" aria-label={destination.name}>
-          {destination.folders.map(folder=>{
+        {destination && subfolders.length>0 && <section className="folders" aria-label={destination.name}>
+          {subfolders.map(folder=>{
             const photos=filteredProjects.filter(p=>inFolder(p,folder));
             const cover=photos.find(p=>p.id===(folder==="Serengeti"?1:34)) ?? photos[0];
             return <button key={folder} onClick={()=>selectWorksCategory(folder.toUpperCase())}>
@@ -243,19 +245,17 @@ return ( <div onClickCapture={e=>{
               <small className="photograph-count">{photos.length ? photos.length+" photograph"+(photos.length===1?"":"s") : "Coming soon"}</small>
             </button>
           })}
-        </section> :
+        </section>}
 
-        !showMap && <section className="featured-section">
+        {!showMap && (!destination || destination.folders.includes(destination.name)) && <section className="featured-section">
 
           <div className="section-heading">
-            {worksFilter === "ALL"
-              ? "ALL"
-              : worksFilter}
+            {destination?"Photographs":worksFilter}
           </div>
 
           <div className="featured-grid">
 
-            {filteredProjects.map((project,index) => (
+            {shownProjects.map((project,index) => (
 
               <article
                 className="photo-card"
@@ -309,7 +309,7 @@ return ( <div onClickCapture={e=>{
 
           </div>
 
-          {filteredProjects.length === 0 && (
+          {shownProjects.length === 0 && !subfolders.length && (
 
             <p className="empty-category">
               Photographs coming soon.

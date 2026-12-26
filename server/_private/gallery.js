@@ -1,7 +1,7 @@
 import * as r2 from "./r2.js"
 import {randomUUID,randomInt,createHash} from "node:crypto"
 import {projects as builtIn} from "../../src/data.js"
-import {galleryDestinations,newCollection,canonicalFolder,mergePhotos} from "../../src/galleryCollections.js"
+import {galleryDestinations,newCollection,newDestination,validCoordinates,canonicalFolder,mergePhotos} from "../../src/galleryCollections.js"
 import {jpegInfo} from "../../src/jpeg.js"
 const path="gallery/catalog.json",uuid=/^[a-f0-9-]{36}$/
 const license=id=>"gallery/licenses/"+id+".json"
@@ -22,13 +22,13 @@ export function publicPhoto(id,metadata,data={},previous=null,image=previewUrl(i
   date:clean(metadata?.date,40),camera:clean(metadata?.camera,120),lens:clean(metadata?.lens,120),...(Object.keys(settings).length?{settings}:{}),
   ...(previous?.path?{path:previous.path}:{}),...(previous?.albums?{albums:previous.albums}:{}),...(previous?.width?{width:previous.width,height:previous.height}:{})}
 }
-const empty=()=>({revision:"",photos:[],prices:{},collections:[],versions:{}})
+const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{}})
 async function load(){
  if(!r2.enabled())return {data:empty(),tag:null}
  const file=await r2.object("GET",path)
  if(!file)return {data:empty(),tag:null}
  const tag=r2.strongTag(file.headers.get("etag")),data={...empty(),...await file.json()}
- if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("Catálogo no disponible")
+ if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!Array.isArray(data.places)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("Catálogo no disponible")
  return {data,tag}
 }
 export async function gallery(){return (await load()).data}
@@ -41,10 +41,15 @@ export async function priceOf(id,data){return (data||await gallery()).prices[id]
 export async function currentReplacement(id){return (await gallery()).versions[id]||null}
 async function update(data,tag){
  const next={...data,revision:randomUUID()}
- await r2.object("PUT",path,JSON.stringify(next),{"content-type":"application/json",...(tag?{"if-match":tag}:{"if-none-match":"*"})})
+ const headers={"content-type":"application/json",...(tag?{"if-match":tag}:{"if-none-match":"*"})}
+ try{await r2.object("PUT",path,JSON.stringify(next),headers)}catch(e){
+  if(!tag||!["R2 409","R2 412"].includes(e.message))throw e
+  const latest=await load();if(latest.tag!==tag||latest.data.revision!==data.revision)throw e
+  await r2.object("PUT",path,JSON.stringify(next),{...headers,"if-match":tag.slice(1,-1)})
+ }
  return next
 }
-const publicCatalog=({photos,prices,revision,collections})=>({photos,prices,revision,collections})
+const publicCatalog=({photos,prices,revision,collections,places})=>({photos,prices,revision,collections,places})
 export async function serveGallery(req,res){
  if(req.query.preview!==undefined){
   const id=Number(req.query.preview),v=req.query.v
@@ -67,6 +72,9 @@ async function validateFiles(id,version,body){
  const source=await r2.object("GET",original(id,version),undefined,{range:"bytes=0-1048575"})
  const dimensions=jpegInfo(new Uint8Array(await source.arrayBuffer()))
  if(Math.max(dimensions.width,dimensions.height)<2400)throw Error("Original demasiado pequeño (mínimo 2400 px).")
+ return validatePreview(body)
+}
+function validatePreview(body){
  if(typeof body.preview!=="string"||body.preview.length>1300000)throw Error("Copia web demasiado grande.")
  const bytes=Buffer.from(body.preview,"base64"),web=jpegInfo(bytes)
  if(bytes.length>1000000||Math.max(web.width,web.height)>1400||web.hasPrivateMetadata)throw Error("Copia web no válida.")
@@ -104,8 +112,24 @@ export async function manageGallery(body){
   await r2.reserve(key,size)
   return {id:target,version,uploadUrl:r2.signed("PUT",key,900,{"content-length":String(size),"content-type":"image/jpeg","if-none-match":"*"})}
  }
+ if(action==="galleryUploadStatus"){
+  const {size}=body;if(!validId(id)||typeof version!=="string"||!uuid.test(version)||!Number.isSafeInteger(size)||size<10000||size>100000000)throw Error("Datos de subida no validos.")
+  const key=original(id,version),file=await r2.object("HEAD",key)
+  if(file){if(file.headers.get("content-type")!=="image/jpeg"||Number(file.headers.get("content-length"))!==size)throw Error("El JPG guardado no coincide con el seleccionado.")
+   return {id,version,stored:true}}
+  await r2.reserve(key,size)
+  return {id,version,stored:false,uploadUrl:r2.signed("PUT",key,900,{"content-length":String(size),"content-type":"image/jpeg","if-none-match":"*"})}
+ }
  const {data,tag}=await load()
  if(revision!==data.revision)throw Error("La galería cambió. Actualiza antes de guardar.")
+ if(action==="galleryDestination"){
+  const place=newDestination(data,body.name,body.lat,body.lon)
+  return publicCatalog(await update({...data,places:[...data.places,place]},tag))
+ }
+ if(action==="galleryMovePin"){
+  if(!data.places.some(p=>p.name===body.name)||!validCoordinates(body.lat,body.lon))throw Error("Destino o coordenadas no validas.")
+  return publicCatalog(await update({...data,places:data.places.map(p=>p.name===body.name?{...p,lat:body.lat,lon:body.lon}:p)},tag))
+ }
  if(action==="galleryCollection"){
   const collection=newCollection(data,body.parent,body.name)
   return publicCatalog(await update({...data,collections:[...data.collections,collection]},tag))
@@ -119,7 +143,13 @@ export async function manageGallery(body){
   if(!previous||!validPrice(price))throw Error("Revisa la fotografía y el precio.")
   const p=publicPhoto(id,body.metadata,data,previous,previous.image)
   let versions=data.versions
-  if(version!==undefined){
+  if(body.reuseVersion!==undefined){
+   if(version!==undefined)throw Error("Selecciona solo un original.")
+   const {master}=await import("./originals.js"),entry=await master(id)
+   if(!entry||entry.storage!=="r2"||entry.version!==body.reuseVersion)throw Error("El original privado cambio. Vuelve a cargarlo.")
+   const {bytes,web}=validatePreview(body),v=previewVersion(id,entry.version+":"+createHash("sha256").update(bytes).digest("hex"))
+   await savePreview(id,v,bytes);p.image=previewUrl(id,v);p.width=web.width;p.height=web.height
+  }else if(version!==undefined){
    if(!await r2.record(license(id)))throw Error("Primero vincula el original privado de esta foto en R2.")
    const {bytes,web}=await validateFiles(id,version,body),v=previewVersion(id,version)
    await savePreview(id,v,bytes)

@@ -17,7 +17,7 @@ export default async function handler(req,res){
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
- if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection"].includes(action)){
+ if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection","galleryDestination","galleryMovePin","galleryUploadStatus"].includes(action)){
   try{return res.json(await manageGallery(req.body))}catch(e){return res.status(e.message==="R2_LIMIT"||["R2 409","R2 412"].includes(e.message)?409:400).json({error:e.message==="R2_LIMIT"?"Límite de 9 GB en R2.":e.message.startsWith("R2 ")?"El almacén no confirmó el cambio. Actualiza y reintenta.":e.message})}
  }
  if(["paidFrames","frameDraft","frameToken"].includes(action)){
@@ -32,6 +32,7 @@ export default async function handler(req,res){
  if(["originalUsage","originalToken","originalSave","originalStatus","originalMigrate","originalLinkNamed","originalVerifyDelivery","originalSetVerifiedSale"].includes(action)){
   try{return res.json(await manageOriginal(req.body))}catch(e){
    if(e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB. Subida bloqueada."})
+   if(e.message==="USE_GALLERY_EDITOR")return res.status(409).json({error:"Para sustituir una foto que ya tiene original, usa Gestionar galeria. Asi actualizas tambien la imagen publica."})
    if(["originalLinkNamed","originalVerifyDelivery","originalSetVerifiedSale"].includes(action)){
     const errors={R2_FILE:"JPG no encontrado o tamaño incorrecto",R2_HASH:"Huella del JPG distinta",R2_ETAG:"Identificador de versión no válido",R2_VERSION:"Registro de versión incompatible",R2_CHANGED:"Original modificado",STRIPE_OFF:"Stripe no está en producción"}
     return res.status(400).json({error:errors[e.message]||(/^R2 [45]\d\d$/.test(e.message)?e.message:"No se pudo verificar el original")})

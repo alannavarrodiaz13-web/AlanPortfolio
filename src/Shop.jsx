@@ -1,4 +1,4 @@
-import {euros,ids,names,products,defaults,labelOf,imageFor,variantPhoto,fetchShop,preferredVariant} from "./catalog.js"
+import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView} from "./catalog.js"
 import Gallery from "./Gallery";
 import {countries,countryPrice} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
@@ -117,12 +117,11 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const ready=(!framed||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
  const price=ready&&countryPrice(card,country,variant?.id,frame)
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
- const custom=view.models[variant?.id]
- const auto=view.src==="gelato:0"&&variantPhoto(p,variant)
- const resolve=v=>imageFor(p,v.models[variant?.id]||v.src)
+ const resolved=resolveProductView(p,view,variant)
+ const resolve=v=>resolveProductView(p,v,variant).src
  const photoOnly=view.kind==="Photograph"
  return <article>
-  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={v=>custom?resolve(v):auto||resolve(v)}/>
+  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:(!photoOnly||p.phone)&&<div className="print-options">
@@ -134,7 +133,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
     {!photoOnly&&availableCountries.length>1&&ready&&<select aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}>{availableCountries.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
     {!photoOnly&&(active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(" · "+countries[country]+" shipping included · "):""}{framed&&!price?"Frame preview · Not available for purchase":"Coming soon"}</span>)}
   </div>}
-  {p.phone&&variant&&!custom&&!auto&&view.kind==="Mockup"&&<small>Reference image · Camera cutout may vary for {model}</small>}
+  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>Exact mockup unavailable; original artwork shown for {model}</small>}
  </article>
 }
 function Item({p,card,config}){

@@ -1,5 +1,7 @@
 import {get,put,list} from '@vercel/blob'
 import {validCountry} from "../../src/countries.js"
+import * as r2 from "../_private/r2.js"
+import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
 const prefix="showcase/versions/"
 async function latest(){
@@ -27,12 +29,14 @@ export async function publicShop(req,res){
   const image=req.query?.image
   if(image!==undefined){
    if(typeof image!=='string'||!/^[a-f0-9-]{36}$/.test(image))return res.status(404).end()
-   const file=await get('showcase/photos/'+image+'.jpg',{access:'private'})
-   if(!file)return res.status(404).end()
+   const path='showcase/photos/'+image+'.jpg'
+   const stored=r2.enabled()?await r2.object('GET',path):null
+   const file=stored?null:await get(path,{access:'private'})
+   if(!stored&&!file)return res.status(404).end()
    res.setHeader('Content-Type','image/jpeg')
    res.setHeader('X-Content-Type-Options','nosniff')
    res.setHeader('Cache-Control','public,max-age=31536000,immutable')
-   return res.end(Buffer.from(await new Response(file.stream).arrayBuffer()))
+   return res.end(Buffer.from(await (stored||new Response(file.stream)).arrayBuffer()))
   }
   return res.json(await catalog())
  }catch(e){const code=e?.constructor?.name||'Error';console.error('Catalog',code);return res.status(503).json({error:'No se pudo leer la tienda.',code})}
@@ -58,11 +62,14 @@ function valid(c){
 export async function editShop(body,res){
  try{
   if(body.action==='shopPhoto'){
-   if(typeof body.data!=='string'||body.data.length>3500000)throw Error()
+   if(typeof body.data!=='string'||body.data.length>1300000)throw Error()
    const bytes=Buffer.from(body.data,'base64')
-   if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error()
+   const info=jpegInfo(bytes)
+   if(bytes.length>1000000||Math.max(info.width,info.height)>1400||info.hasPrivateMetadata)throw Error()
    const key=randomUUID()
-   await put('showcase/photos/'+key+'.jpg',bytes,{access:'private',contentType:'image/jpeg',addRandomSuffix:false})
+   const path='showcase/photos/'+key+'.jpg'
+   if(r2.enabled()){await r2.reserve(path,Math.max(10000,bytes.length));await r2.object('PUT',path,bytes,{'content-type':'image/jpeg','if-none-match':'*'})}
+   else await put(path,bytes,{access:'private',contentType:'image/jpeg',addRandomSuffix:false})
    return res.json({source:'photo:'+key})
   }
   const {cards,revision}=body

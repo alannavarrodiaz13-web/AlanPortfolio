@@ -31,7 +31,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
  return options[0]
 }
 export function imageFor(p,src){
- if(src==="original")return window.portfolioPhotos?.[p.original]??p.original
+ if(src==="original")return globalThis.portfolioPhotos?.[p.original]??p.original
  if(src.startsWith("photo:"))return "/api/studio?image="+src.slice(6)
  return p.photos[Number(src.split(":")[1])]
 }
@@ -39,6 +39,14 @@ export function variantPhoto(p,v){
  if(!v?.photo)return null
  const same=x=>x?.split("?")[0]===v.photo.split("?")[0]
  return p.variants.some(other=>other.id!==v.id&&same(other.photo))?null:v.photo
+}
+export function resolveProductView(p,view,variant){
+ const custom=view.models?.[variant?.id];if(custom)return {src:imageFor(p,custom),exact:true}
+ if(p.phone&&view.kind==="Mockup"){
+  const exact=variantPhoto(p,variant);if(exact)return {src:exact,exact:true}
+  return {src:p.original?imageFor(p,"original"):null,exact:false}
+ }
+ return {src:imageFor(p,view.src),exact:true}
 }
 // Only previously public products can appear without their visibility settings.
 const previewIds=new Set([...ids.slice(0,4),"418c3ec7-b309-4126-910c-c6fe1081f8e9","7bd0a03c-7853-4d3d-b90c-01e9c4c24ae0","1fce759e-cd87-4f8d-9d49-f9a1952bcb3b"])

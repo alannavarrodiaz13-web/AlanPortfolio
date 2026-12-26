@@ -64,7 +64,7 @@ export async function manageOriginal({id,action,version,active,size}){
   if(action==="originalVerifyDelivery"){
    const result=await r2Delivery(id,entry.version)
    if(!result)throw Error("R2_FILE")
-   return result
+   return {...result,version:entry.version}
   }
   if(typeof active!=="boolean")throw Error()
   const {PRINT_SALES,STRIPE_PUBLIC_KEY,STRIPE_SECRET_KEY}=process.env
@@ -114,7 +114,7 @@ export async function manageOriginal({id,action,version,active,size}){
   return {state:"copied"}
  }
  if(action==="originalToken"){
-  if(await currentReplacement(id))throw Error("Usa el editor de galería para reemplazar la fotografía.")
+  if(r2.enabled()&&await r2.record(index(id)))throw Error("USE_GALLERY_EDITOR")
   const version=randomUUID(),pathname=original(id,version)
   if(r2.enabled()){
    await r2.reserve(pathname,size)
@@ -130,7 +130,7 @@ export async function manageOriginal({id,action,version,active,size}){
  const current=action==="originalSave"&&version?null:await master(id)
  if(action==="originalStatus")return {available:!!current,active:!!current?.active,r2:r2.enabled(),stored:current?.storage==="r2",managed:!!current?.managed}
  if(action!=="originalSave"||typeof active!=="boolean")throw Error()
- if(version&&await currentReplacement(id))throw Error("Usa el editor de galería para reemplazar la fotografía.")
+ if(version&&r2.enabled()&&await r2.record(index(id)))throw Error("USE_GALLERY_EDITOR")
  if(version!==undefined&&(!uuid.test(version)||typeof version!=="string"))throw Error()
  const v=version||current?.version
  if(!v)throw Error()

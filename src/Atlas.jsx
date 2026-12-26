@@ -31,9 +31,11 @@ function arc(e,box){
   return [x/n,y/n,z/n];
 }
 
-function Globe({explore}){
+function Globe({explore,places=destinations}){
   const canvas=useRef(null), fingers=useRef(new Map()),pins=useRef([]);
   const [zoom,setZoom]=useState(1);
+  const currentPlaces=useRef(places);
+  useLayoutEffect(()=>{currentPlaces.current=places;motion.current.animate?.()},[places]);
   const motion=useRef({q:initial(),speed:zero()});
   useEffect(()=>{
     const el=canvas.current,m=motion.current;
@@ -84,11 +86,12 @@ function Globe({explore}){
       m.rendered=settling?blended.map(v=>v/length):m.q;
       const rotation=matrix(m.rendered);
       m.draw(rotation);
-      destinations.forEach((d,i)=>{
+      currentPlaces.current.forEach((d,i)=>{
         const a=d.lon*rad,b=d.lat*rad;
         const x=Math.cos(b)*Math.sin(a),z=Math.cos(b)*Math.cos(a),y=Math.sin(b);
         const project=j=>rotation[j]*x+rotation[j+3]*y+rotation[j+6]*z;
         const pin=pins.current[i];
+        if(!pin)return;
         const opacity=Math.min(1,Math.max(0,(project(2)-.025)/.16));
         pin.style.opacity=opacity;
         pin.style.visibility=opacity>0?"visible":"hidden";
@@ -140,7 +143,7 @@ function Globe({explore}){
       <canvas ref={canvas} width="2048" height="2048" aria-label="Drag to rotate, pinch or Shift-scroll to zoom"
         onPointerDown={e=>{motion.current.stopReturn();motion.current.v=motion.current.speed=zero();fingers.current.set(e.pointerId,e);e.currentTarget.setPointerCapture(e.pointerId)}}
         onPointerUp={release} onLostPointerCapture={release} onPointerMove={move}/>
-      {destinations.map((d,i)=><button key={d.name} ref={el=>{pins.current[i]=el}} className="pin"
+      {places.map((d,i)=><button key={d.name} ref={el=>{pins.current[i]=el}} className="pin"
         onClick={()=>explore(d.name.toUpperCase())}>{d.name} <Arrow direction="upRight"/></button>)}
     </div>
     <div className="zoom">
@@ -233,7 +236,7 @@ export default function Atlas({explore,showMap,galleryProjects=projects,galleryD
 
       <button className="enter" onClick={()=>explore("ALL")}>Explore all photos &nbsp; <Arrow direction="upRight"/></button>
     </div>
-    <Globe explore={explore}/>
+    <Globe explore={explore} places={galleryDestinations}/>
   </section>
   <section className="journeys" aria-label="Destinations">
     {galleryDestinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects}/>)}

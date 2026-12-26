@@ -11,8 +11,9 @@ export function enabled(){
 export const printPath=/^(field|frames)\/[a-f0-9-]{36}\.png$/
 export function signed(method,path,seconds=300,headers={},cursor=""){
  const named=namedPaths.has(path)&&["GET","HEAD"].includes(method)
+ const mockup=/^showcase\/photos\/[a-f0-9-]{36}\.jpg$/.test(path)&&["GET","HEAD","PUT"].includes(method)
  const print=printPath.test(path)&&["GET","HEAD","PUT"].includes(method)
- if(!enabled()||!named&&!print&&!(path===""&&method==="GET")&&!["gallery/quota.json","gallery/catalog.json"].includes(path)&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json|previews\/\d+(?:\/[a-f0-9-]{36})?\.jpg|named\/\d+\/[a-f0-9-]{36}\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
+ if(!enabled()||!named&&!print&&!mockup&&!(path===""&&method==="GET")&&!["gallery/quota.json","gallery/catalog.json"].includes(path)&&!/^gallery\/(masters\/\d+\/[a-f0-9-]{36}\.jpg|licenses\/\d+\.json|previews\/\d+(?:\/[a-f0-9-]{36})?\.jpg|named\/\d+\/[a-f0-9-]{36}\.json)$/.test(path))throw Error("Invalid R2 configuration or path")
  const {R2_ACCOUNT_ID:id,R2_ACCESS_KEY_ID:key,R2_SECRET_ACCESS_KEY:secret,R2_BUCKET:bucket}=process.env
  const encode=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase())
  const host=id+".r2.cloudflarestorage.com",uri="/"+bucket+"/"+path.split("/").map(encode).join("/")

@@ -14,7 +14,7 @@ async function photoData(file){
  ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close()
  for(const q of [.82,.72,.6]){
   const data=canvas.toDataURL("image/jpeg",q).split(",")[1]
-  if(data.length<3500000)return data
+  if(data.length<1300000)return data
  }
  throw Error("Prueba con una imagen más pequeña.")
 }
@@ -163,7 +163,7 @@ export default function StoreEditor({request,close,webCopy}){
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]
  const enabled=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
- const variant=enabled.find(v=>v.id===choice)||enabled[0]
+ const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
  function changeView(patch){change({views:views.map((v,i)=>i===pos?{...v,...patch}:v)})}
@@ -247,9 +247,12 @@ export default function StoreEditor({request,close,webCopy}){
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,"Gelato "+(i+1)])]
  function sourcePicker(one){
   const current=one?override:view.src
+  const exact=one&&p.phone&&view.kind==="Mockup"?variantPhoto(p,variant):null
+  const choices=one&&p.phone&&view.kind==="Mockup"?[]:sources
   return <div className="sourceList">
-   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>Automática</button>}
-   {sources.map(([src,label])=><button key={src} aria-pressed={src===current} onClick={()=>assign(src,one)}>
+   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>{exact?"Usar mockup real de Gelato":"Automática"}</button>}
+   {exact&&<img alt="Mockup de Gelato para el modelo seleccionado" src={exact} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
+   {choices.map(([src,label])=><button key={src} aria-pressed={src===current} onClick={()=>assign(src,one)}>
     <img alt="" src={imageFor(p,src)} referrerPolicy="no-referrer"/>{label}</button>)}
    <label className="fileButton">{current?.startsWith("photo:")?"Cambiar foto":"+ Subir foto"}<input hidden type="file" accept="image/*" onChange={e=>{upload(e.target.files[0],one);e.target.value=""}}/></label>
   </div>
@@ -263,7 +266,7 @@ export default function StoreEditor({request,close,webCopy}){
     <label>Producto<select value={p.id} onChange={e=>{pick(e.target.value);select(0);choose("");notify("")}}>
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
-    <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy)select(i)}} choice={choice} choose={choose} editor/></div></div>
+    <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy)select(i)}} choice={variant?.id||choice} choose={choose} editor/></div></div>
     <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
    {data.preview?<div className="editorControls"><h1>Productos de Gelato</h1>
@@ -304,12 +307,14 @@ export default function StoreEditor({request,close,webCopy}){
     </select></label>
     <label>Nombre del botón<input maxLength={60} value={view.label} onChange={e=>changeView({label:e.target.value})}/></label>
     {webCopy&&<button onClick={useCopy}>Usar diseño de Studio · {["Frame","Print"].includes(view.kind)?"Print y Frame":view.label}</button>}
-    <strong>Imagen general de esta vista</strong>{sourcePicker(false)}
+    {(!p.phone||view.kind!=="Mockup")&&<><strong>Imagen general de esta vista</strong>{sourcePicker(false)}</>}
     {variant&&p.phone&&<>
      <h2>Foto por modelo</h2>
      <label>Modelo<select value={variant.id} onChange={e=>choose(e.target.value)}>{enabled.map(v=><option key={v.id} value={v.id}>{labelOf(v)}{view.models[v.id]?" ✓":""}</option>)}</select></label>
-     <p>{override?"Foto propia":view.src==="gelato:0"&&variantPhoto(p,variant)?"Imagen específica de Gelato":"Se usa la foto general"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
+     <p>{override?"Foto propia":variantPhoto(p,variant)?"Imagen específica de Gelato":"Sin mockup especifico"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
      {sourcePicker(true)}
+     <p>Sube una imagen real de este modelo y diseño (Gelato, Printify u otro proveedor). Si Gelato ofrece una imagen propia de la variante, se elige automáticamente. Los demás modelos no se modifican.</p>
+     <a target="_blank" rel="noreferrer" href={"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id}>Abrir este producto en Gelato</a>
     </>}
     <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p).length}</summary>
      <p>Para añadir otro tamaño, créalo en Gelato y vuelve a abrir el editor.</p>

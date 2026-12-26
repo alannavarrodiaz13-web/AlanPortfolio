@@ -217,7 +217,7 @@ function FrameOrders({request}){
    if(!order){
     const data=await request({action:"paidFrames"})
     setOrders(data.orders)
-    setNote(data.orders.length?"Comprueba en Stripe que no haya reembolso. Selecciona el PNG listo para imprimir.":"Sin marcos de Gelato en las últimas 100 compras.")
+    setNote(data.orders.length?"Comprueba en Stripe que no haya reembolso. Selecciona el PNG listo para imprimir.":"No hay pedidos con marco de Gelato pendientes entre los ultimos 100 pagos completos. Si todavia nadie ha comprado, es normal.")
     return
    }
    const data=await request({action:"frameToken",size:file.size})
@@ -229,8 +229,9 @@ function FrameOrders({request}){
   }catch(e){setNote(e.message||"Revisa el pedido en Gelato.")}
   finally{setBusy(false)}
  }
- return <details><summary>Pedidos con marco · Gelato</summary>
- <button disabled={busy} onClick={()=>run()}>Consultar pagos de Stripe</button>
+ return <details><summary>Pedidos pagados con marco</summary>
+ <p>Este apartado sirve para preparar la impresion de pedidos con marco que un cliente ya haya pagado. No muestra productos de la tienda y no realiza cobros.</p>
+ <button disabled={busy} onClick={()=>run()}>Buscar pedidos con marco pagados</button>
  <p role="status">{note}</p>
  {orders.map(o=><label key={o.id}>{o.title} · {o.size} · {o.frame} · {o.country} · {(o.amount/100).toFixed(2)} €<br/>{o.ref}<br/>Crear borrador con PNG
  <input disabled={busy} type="file" accept="image/png" onChange={e=>{run(o,e.target.files[0]);e.target.value=""}}/></label>)}
