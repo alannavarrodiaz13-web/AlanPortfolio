@@ -1,4 +1,4 @@
-import {euros,ids,names,products,defaults,labelOf,imageFor,variantPhoto,fetchShop} from "./catalog.js"
+import {euros,ids,names,products,defaults,labelOf,imageFor,variantPhoto,fetchShop,preferredVariant} from "./catalog.js"
 import Gallery from "./Gallery";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
@@ -102,7 +102,7 @@ export function shopVariants(p){
 
 export function ProductCard({p,card,config,choice,choose,position,select,editor=false}){
  const options=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
- const variant=options.find(v=>v.id===choice)||options[0]
+ const variant=preferredVariant(p,card,options,choice,editor)
  const view=card.views[position]||card.views[0]
  const [picked,setFinish]=useState("")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
@@ -126,7 +126,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   {card.description&&<small>{card.description}</small>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:(!photoOnly||p.phone)&&<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
-     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}
+     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!card.prices?.[v.id]?" · Unavailable":""}</option>)}
     </select>}
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}

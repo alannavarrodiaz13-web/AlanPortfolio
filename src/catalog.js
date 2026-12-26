@@ -18,6 +18,18 @@ export function defaults(p){
  return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]+" · Museum-quality matte paper":i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag · Natural cotton":p.variants.length===1?p.variants[0].title:"",hidden:false,disabled:[],views}
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
+export function preferredVariant(p,card,options,choice,editor=false){
+ const chosen=options.find(v=>v.id===choice)
+ if(chosen)return chosen
+ if(p.phone&&card.sale&&!editor){
+  const priced=options.filter(v=>Number.isSafeInteger(card.prices?.[v.id])&&card.prices[v.id]>=100)
+  const title=p.title.toLowerCase()
+  // Prefer the model featured by the actual Gelato product if it is purchasable.
+  const featured=priced.find(v=>title.endsWith(labelOf(v).toLowerCase()))
+  return featured||priced[0]||options[0]
+ }
+ return options[0]
+}
 export function imageFor(p,src){
  if(src==="original")return window.portfolioPhotos?.[p.original]??p.original
  if(src.startsWith("photo:"))return "/api/studio?image="+src.slice(6)
