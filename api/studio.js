@@ -4,8 +4,7 @@ import {manageOriginal} from "../server/_private/originals.js"
 import {quote,frameRates} from "./checkout.js"
 import {editShop,publicShop} from '../server/lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
-import {head,issueSignedToken,presignUrl} from '@vercel/blob'
-import {generateClientTokenFromReadWriteToken} from '@vercel/blob/client'
+import {printUpload,printFileUrl} from '../server/_private/print-files.js'
 import owner from '../server/lib/owner.js'
 import {templates,store} from '../server/lib/field.js'
 import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from '../server/lib/gelato.js'
@@ -21,17 +20,16 @@ export default async function handler(req,res){
   try{
    if(action==="frameToken"){
     const path="frames/"+randomUUID()+".png"
-    const token=await generateClientTokenFromReadWriteToken({pathname:path,validUntil:Date.now()+900000,allowedContentTypes:["image/png"],maximumSizeInBytes:150000000,addRandomSuffix:false,allowOverwrite:false})
-    return res.json({token,pathname:path})
+    return res.json(await printUpload(path,req.body.size))
    }
    return await frameOrders(req.body,res)
-  }catch{return res.status(502).json({error:"No se pudo confirmar la operación. Revisa Stripe y Gelato antes de continuar."})}
+  }catch(e){if(action==="frameToken"&&e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB en R2. Subida bloqueada."});return res.status(502).json({error:action==="frameToken"?"No se pudo reservar el PNG en el almacén privado.":"No se pudo confirmar la operación. Revisa Stripe y Gelato antes de continuar."})}
  }
- if(["originalUsage","originalToken","originalSave","originalStatus","originalMigrate","originalLinkNamed"].includes(action)){
+ if(["originalUsage","originalToken","originalSave","originalStatus","originalMigrate","originalLinkNamed","originalVerifyDelivery","originalSetVerifiedSale"].includes(action)){
   try{return res.json(await manageOriginal(req.body))}catch(e){
    if(e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB. Subida bloqueada."})
-   if(action==="originalLinkNamed"){
-    const errors={R2_FILE:"JPG no encontrado o tamaño incorrecto",R2_HASH:"Huella del JPG distinta",R2_ETAG:"Identificador de versión no válido",R2_VERSION:"Registro de versión incompatible",R2_CHANGED:"Original modificado"}
+   if(["originalLinkNamed","originalVerifyDelivery","originalSetVerifiedSale"].includes(action)){
+    const errors={R2_FILE:"JPG no encontrado o tamaño incorrecto",R2_HASH:"Huella del JPG distinta",R2_ETAG:"Identificador de versión no válido",R2_VERSION:"Registro de versión incompatible",R2_CHANGED:"Original modificado",STRIPE_OFF:"Stripe no está en producción"}
     return res.status(400).json({error:errors[e.message]||(/^R2 [45]\d\d$/.test(e.message)?e.message:"No se pudo verificar el original")})
    }
    return res.status(400).json({error:"Revisa el JPG y el almacén privado."})
@@ -58,23 +56,18 @@ export default async function handler(req,res){
   if(products.some(p=>p.title===title))return res.status(409).json({error:"Ya existe ese título en Gelato. Revisa la tienda antes de crear otra versión."})
   if(action==="upload"){
    const path="field/"+randomUUID()+".png"
-   const token=await generateClientTokenFromReadWriteToken({pathname:path,validUntil:Date.now()+900000,allowedContentTypes:["image/png"],maximumSizeInBytes:150000000,addRandomSuffix:false,allowOverwrite:false})
-   return res.json({token,pathname:path})
+   return res.json(await printUpload(path,req.body.size))
   }
   if(action!=="publish"||typeof pathname!=="string"||!/^field\/[a-f0-9-]{36}\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
-  const file=await head(pathname)
-  if(file.contentType!=="image/png"||file.size<1000)throw Error()
   if(external){
-   const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+3600000})
-   const {presignedUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
+   const presignedUrl=await printFileUrl(pathname,3600)
    const result=await supplier(req.body,presignedUrl)
    return res.status(result.error?400:200).json(result)
   }
   const templateId=templates[kind],template=await getGelatoTemplate(templateId)
   const variants=template.variants
   if(!variants.length||(kind!=="Case"&&variants.length!==1)||variants.some(v=>v.imagePlaceholders.length!==1))throw Error()
-  const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+86400000})
-  const {presignedUrl:fileUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
+  const fileUrl=await printFileUrl(pathname)
   const response=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products:create-from-template",{
    method:"POST",headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},
    body:JSON.stringify({title,description:title+" / Alan Navarro",templateId,publishProduct:true,variants:variants.map(v=>({templateVariantId:v.id,imagePlaceholders:[{name:v.imagePlaceholders[0].name,fileUrl}]}))})
@@ -82,5 +75,5 @@ export default async function handler(req,res){
   if(!response.ok)throw Error()
   const product=await response.json()
   return res.json({id:product.id})
- }catch{return res.status(502).json({error:"No se ha podido confirmar la publicación. Comprueba el catálogo del proveedor antes de reintentar."})}
+ }catch(e){if(action==="upload"&&e.message==="R2_LIMIT")return res.status(409).json({error:"Límite de 9 GB en R2. Subida bloqueada."});return res.status(502).json({error:action==="upload"?"No se pudo reservar el PNG en el almacén privado (máximo 150 MB).":"No se ha podido confirmar la publicación. Comprueba el catálogo del proveedor antes de reintentar."})}
 }

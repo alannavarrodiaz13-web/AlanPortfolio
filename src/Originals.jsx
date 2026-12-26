@@ -1,14 +1,7 @@
 import {useState,useEffect} from "react"
 import {projects} from "./data"
-async function sendOriginal(data,file){
- if(data.uploadUrl){
-  const r=await fetch(data.uploadUrl,{method:"PUT",body:file,headers:{"Content-Type":"image/jpeg","If-None-Match":"*"},referrerPolicy:"no-referrer",redirect:"error"})
-  if(!r.ok)throw Error("No se pudo subir el JPG a R2.")
-  return
- }
- const {put}=await import("@vercel/blob/client")
- await put(data.pathname,file,{access:"private",token:data.token,contentType:"image/jpeg",multipart:file.size>4500000})
-}
+import {uploadPrivate,verifiedDownload} from "./privateFiles.js"
+const sendOriginal=(data,file)=>uploadPrivate(data,file,"image/jpeg")
 async function fingerprint(source){
  const img=await createImageBitmap(source,{resizeWidth:32,resizeHeight:32,resizeQuality:"high"})
  const canvas=document.createElement("canvas")
@@ -26,7 +19,7 @@ function Preview({file}){
  useEffect(()=>{const u=URL.createObjectURL(file);set(u);return ()=>URL.revokeObjectURL(u)},[file])
  return url?<img style={{width:"100%"}} src={url} alt="Original"/>:null
 }
-export default function Originals({request}){
+export default function Originals({request,onLoadOriginal}){
  const [id,pick]=useState(1),[matches,save]=useState({}),[states,update]=useState({}),[busy,lock]=useState(false),[msg,status]=useState("")
  const [usage,meter]=useState(null)
  useEffect(()=>{if(!busy)request({action:"originalUsage"}).then(meter).catch(()=>meter(null))},[busy])
@@ -119,6 +112,40 @@ export default function Originals({request}){
    status("Vinculados y verificados: "+copied+" - ya guardados: "+existing+" - nuevas vinculaciones en pausa: "+paused+" - pendientes: "+(failed.join("; ")||"ninguno"))
   }finally{lock(false)}
  }
+ async function verify(id){
+  const result=await request({action:"originalVerifyDelivery",id})
+  const blob=await verifiedDownload(result)
+  return blob.size
+ }
+ async function testDownload(load=false){
+  lock(true);status("Verificando la descarga desde R2, sin pago.")
+  try{
+   const blob=await verifiedDownload(await request({action:"originalVerifyDelivery",id}))
+   if(load)onLoadOriginal(new File([blob],photo.title+".jpg",{type:"image/jpeg"}),photo)
+   status("Descarga privada verificada: "+photo.title+" · "+(blob.size/1e6).toFixed(2)+" MB. No se ha cobrado nada.")
+  }catch(e){status("No se pudo verificar la descarga: "+e.message)}finally{lock(false)}
+ }
+ async function setAll(active){
+  if(!confirm(active?"¿Activar las 49 descargas por 9,95 € cada una? Los clientes recibirán los JPG originales, incluidos metadatos. Confirma que tienes permiso para venderlos y que no incluyen información privada.":"¿Pausar todas las descargas digitales? Los pedidos ya pagados conservarán su acceso."))return
+  lock(true)
+  let done=0
+  const failed=[]
+  try{
+   if(active){
+    status("Comprobando la entrega de las dos modalidades de almacenamiento, sin cobro.")
+    for(const id of [1,2])await verify(id)
+   }
+   for(const p of projects){
+    status((active?"Activando ":"Pausando ")+p.title+" · "+(done+failed.length+1)+" / "+projects.length)
+    try{
+     const r=await request({action:"originalSetVerifiedSale",id:p.id,active})
+     if(r.active!==active)throw Error("Estado no confirmado")
+     update(s=>({...s,[p.id]:r}));done++
+    }catch(e){failed.push(p.id+": "+String(e.message).slice(0,100))}
+   }
+   status((active?"Descargas activas: ":"Descargas en pausa: ")+done+" / "+projects.length+" — pendientes: "+(failed.join("; ")||"ninguna"))
+  }catch(e){status("No se cambió el estado de venta: la prueba de descarga falló. "+e.message)}finally{lock(false)}
+ }
  const [batchFiles,prepare]=useState([])
  async function publish(active,upload){
   lock(true)
@@ -148,6 +175,8 @@ export default function Originals({request}){
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  {states[id]?.r2&&<button type="button" onClick={migrate}>Copiar originales de Vercel a R2</button>}
  {states[id]?.r2&&<button type="button" onClick={linkNamed}>Vincular Porfolio Originals desde R2</button>}
+ {states[id]?.stored&&<><button type="button" onClick={()=>testDownload()}>Probar descarga de esta foto sin cobrar</button>{onLoadOriginal&&<button type="button" onClick={()=>testDownload(true)}>Usar original de R2 en el diseño</button>}</>}
+ {states[id]?.r2&&<><button type="button" onClick={()=>setAll(true)}>Comprobar y activar las 49 descargas · 9,95 €</button><button type="button" onClick={()=>setAll(false)}>Pausar todas las descargas</button></>}
  <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
  <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>

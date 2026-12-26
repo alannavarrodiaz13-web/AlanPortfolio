@@ -23,11 +23,26 @@ async function namedSource(id,version){
  if(!verifiedFile(file,entry)||r2.strongTag(file.headers.get("etag"))!==receipt.etag)throw Error("R2_CHANGED")
  return receipt
 }
+async function canonicalFile(id,version){
+ const file=await r2.object("HEAD",original(id,version))
+ if(!file)return null
+ const size=Number(file.headers.get("content-length"))
+ if(file.headers.get("content-type")!=="image/jpeg"||!Number.isSafeInteger(size)||size<10000||size>100000000)throw Error("R2_FILE")
+ return {size}
+}
+async function r2Delivery(id,version){
+ const canonical=await canonicalFile(id,version)
+ if(canonical)return {url:r2.signed("GET",original(id,version)),size:canonical.size}
+ const receipt=await namedSource(id,version)
+ if(!receipt)return null
+ const headers={"if-match":receipt.etag}
+ return {url:r2.signed("GET",receipt.path,300,headers),headers,sha256:receipt.sha256,size:receipt.size}
+}
 export async function master(id){
  if(r2.enabled()){
   const entry=await r2.record(index(id))
   if(entry){
-   if(entry.named&&(!uuid.test(entry.version)||!await namedSource(id,entry.version)))throw Error("R2_VERSION")
+   if(!uuid.test(entry.version)||!(entry.named?await namedSource(id,entry.version):await canonicalFile(id,entry.version)))throw Error("R2_VERSION")
    return {...entry,storage:"r2"}
   }
  }
@@ -40,6 +55,21 @@ async function legacy(id){
 export async function manageOriginal({id,action,version,active,size}){
  if(action==="originalUsage")return r2.enabled()?await r2.reserve():null
  if(!project(id)||!Number.isInteger(id))throw Error()
+ if(action==="originalVerifyDelivery"||action==="originalSetVerifiedSale"){
+  if(!r2.enabled())throw Error("R2_FILE")
+  const entry=await master(id)
+  if(!entry||entry.storage!=="r2")throw Error("R2_FILE")
+  if(action==="originalVerifyDelivery"){
+   const result=await r2Delivery(id,entry.version)
+   if(!result)throw Error("R2_FILE")
+   return result
+  }
+  if(typeof active!=="boolean")throw Error()
+  const {PRINT_SALES,STRIPE_PUBLIC_KEY,STRIPE_SECRET_KEY}=process.env
+  if(active&&(PRINT_SALES!=="live"||!STRIPE_PUBLIC_KEY?.startsWith("pk_live_")||! /^(sk|rk)_live_/.test(STRIPE_SECRET_KEY||"")))throw Error("STRIPE_OFF")
+  if(entry.active!==active)await r2.saveRecord(index(id),{version:entry.version,active,...(entry.named?{named:true}:{})})
+  return {available:true,active,r2:true,stored:true}
+ }
  if(action==="originalLinkNamed"){
   if(!r2.enabled())throw Error()
   const entry=namedOriginals[id]
@@ -128,12 +158,8 @@ export async function delivery(session){
  if(session.payment_status!=="paid"||session.mode!=="payment"||session.amount_total!==995||session.currency!=="eur"||m.kind!=="personal-jpeg"||!project(m.photo)||!uuid.test(m.version)||session.created<Date.now()/1000-7*86400)throw Error()
  const pathname=original(Number(m.photo),m.version)
  if(r2.enabled()){
-  if(await r2.object("HEAD",pathname))return {url:r2.signed("GET",pathname)}
-  const receipt=await namedSource(Number(m.photo),m.version)
-  if(receipt){
-   const headers={"if-match":receipt.etag}
-   return {url:r2.signed("GET",receipt.path,300,headers),headers,sha256:receipt.sha256}
-  }
+  const result=await r2Delivery(Number(m.photo),m.version)
+  if(result)return result
  }
  const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+300000})
  const {presignedUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})

@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto"
-import {put,head,issueSignedToken,presignUrl} from "@vercel/blob"
+import {put} from "@vercel/blob"
+import {printFileUrl} from "./print-files.js"
 import {getGelatoApiKey} from "../lib/gelato.js"
 import {validateFrame} from "./frames.js"
 
@@ -33,10 +34,7 @@ export async function frameOrders({action,id,pathname},res){
  if(!/^cs_live_[a-zA-Z0-9]+$/.test(id)||!/^frames\/[a-f0-9-]{36}\.png$/.test(pathname))throw Error()
  const s=await stripe("/"+id),m=s.metadata
  if(s.id!==id||!eligible(s)||!await validateFrame(m.productId,m.variantId,m.frame,m.frameProduct))throw Error()
- const file=await head(pathname)
- if(file.contentType!=="image/png"||file.size<1000)throw Error()
- const signed=await issueSignedToken({pathname,operations:["get","head"],validUntil:Date.now()+86400000})
- const {presignedUrl}=await presignUrl(signed,{access:"private",operation:"get",pathname})
+ const presignedUrl=await printFileUrl(pathname)
  const body=draft(s,presignedUrl)
  const apiKey=getGelatoApiKey()
  if(!apiKey)throw Error()

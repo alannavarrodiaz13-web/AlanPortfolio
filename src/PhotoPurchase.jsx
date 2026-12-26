@@ -1,6 +1,7 @@
 import {useEffect,useState,useRef} from "react"
 import {fetchShop,labelOf} from "./catalog"
 import {Options} from "./Shop"
+import {verifiedDownload} from "./privateFiles.js"
 
 async function api(data){
  const r=await fetch("/api/photograph",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
@@ -14,14 +15,7 @@ export function Download({session}){
  async function download(){
   status("Checking payment…")
   try{
-   const {url,headers,sha256}=await api({session})
-   const response=await fetch(url,{headers,referrerPolicy:"no-referrer",redirect:"error"})
-   if(!response.ok)throw Error()
-   const blob=await response.blob()
-   if(sha256){
-    const digest=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer())
-    if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")!==sha256)throw Error()
-   }
+   const blob=await verifiedDownload(await api({session}))
    const file=URL.createObjectURL(blob)
    const a=document.createElement("a");a.href=file;a.download="Alan-Navarro.jpg";a.click()
    setTimeout(()=>URL.revokeObjectURL(file),60000)

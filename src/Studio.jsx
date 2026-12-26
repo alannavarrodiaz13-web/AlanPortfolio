@@ -1,4 +1,5 @@
 import Originals from "./Originals"
+import {uploadPrivate} from "./privateFiles.js"
 import {fonts} from "./catalog.js"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
@@ -116,10 +117,10 @@ export default function Studio({request}){
    const out=render.current()
    const file=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
    if(!file)throw Error("Falta memoria para exportar.")
-   const {token,pathname}=await request({action:"upload",provider,kind,title:label})
+   const data=await request({action:"upload",provider,kind,title:label,size:file.size})
+   const {pathname}=data
    notify("Enviando el PNG al almacén privado…")
-   const {put}=await import("@vercel/blob/client")
-   await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
+   await uploadPrivate(data,file,"image/png")
    notify("Creando el producto en "+provider+"…")
    const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop});if(external){notify("Creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se publica automáticamente en Shop.");return}track(result.id)
    try{
@@ -163,7 +164,7 @@ export default function Studio({request}){
  `}</style>
  <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
  <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
- <Originals request={request}/>
+ <Originals request={request} onLoadOriginal={(file,p)=>{pick(-1);name(p.title);loc(p.location);reset();loadFile(file)}}/>
  <FrameOrders request={request}/>
  <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
@@ -211,9 +212,9 @@ function FrameOrders({request}){
     setNote(data.orders.length?"Comprueba en Stripe que no haya reembolso. Selecciona el PNG listo para imprimir.":"Sin marcos de Gelato en las últimas 100 compras.")
     return
    }
-   const {token,pathname}=await request({action:"frameToken"})
-   const {put}=await import("@vercel/blob/client")
-   await put(pathname,file,{access:"private",token,contentType:"image/png",multipart:file.size>4500000})
+   const data=await request({action:"frameToken",size:file.size})
+   const {pathname}=data
+   await uploadPrivate(data,file,"image/png")
    await request({action:"frameDraft",id:order.id,pathname})
    setOrders(list=>list.filter(o=>o.id!==order.id))
    setNote("Borrador "+order.ref+" verificado. Revisa el encuadre y apruébalo en Gelato.")

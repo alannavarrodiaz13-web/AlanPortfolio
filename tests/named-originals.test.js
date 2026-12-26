@@ -18,7 +18,7 @@ test('all public photographs have exactly one verified original mapping', () => 
 })
 
 test('links consecutive originals without allocating copies, verifies downloads and preserves existing versions', async t => {
-  const env = { R2_ACCOUNT_ID: 'a'.repeat(32), R2_ACCESS_KEY_ID: 'test-key', R2_SECRET_ACCESS_KEY: 'test-secret', R2_BUCKET: 'test-bucket' }
+  const env = { R2_ACCOUNT_ID: 'a'.repeat(32), R2_ACCESS_KEY_ID: 'test-key', R2_SECRET_ACCESS_KEY: 'test-secret', R2_BUCKET: 'test-bucket', PRINT_SALES:'live', STRIPE_PUBLIC_KEY:'pk_live_test', STRIPE_SECRET_KEY:'rk_live_test' }
   const before = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
   Object.assign(process.env, env)
   const source = new Map(), records = new Map(), originalFetch = globalThis.fetch
@@ -52,18 +52,25 @@ test('links consecutive originals without allocating copies, verifies downloads 
     return records.has(path)?Response.json(records.get(path)):new Response(null,{status:404})
   }
   assert.equal((await manageOriginal({id:1,action:'originalLinkNamed'})).state,'existing')
+  assert.equal((await manageOriginal({id:1,action:'originalVerifyDelivery'})).size,12000)
   for(const id of [2,3]){
     assert.deepEqual(await manageOriginal({id,action:'originalLinkNamed'}),{state:'copied',active:false})
     assert.equal((await manageOriginal({id,action:'originalLinkNamed'})).state,'existing')
     const record=records.get('gallery/licenses/'+id+'.json')
     assert.equal(record.named,true)
-    assert.equal((await manageOriginal({id,action:'originalSave',active:true})).active,true)
+    assert.equal((await manageOriginal({id,action:'originalSetVerifiedSale',active:true})).active,true)
     const session={payment_status:'paid',mode:'payment',amount_total:995,currency:'eur',created:Date.now()/1000,metadata:{kind:'personal-jpeg',photo:String(id),version:record.version}}
     const download=await delivery(session)
     assert.equal(download.headers['if-match'],tag)
     assert.equal(download.sha256,namedOriginals[id].sha256)
+    const preview=await manageOriginal({id,action:'originalVerifyDelivery'})
+    assert.deepEqual(preview.headers,download.headers)
+    assert.equal(preview.sha256,download.sha256)
+    assert.equal(new URL(preview.url).pathname,new URL(download.url).pathname)
     assert.equal(new URL(download.url).searchParams.get('X-Amz-SignedHeaders'),'host;if-match')
     await assert.rejects(delivery({...session,payment_status:'unpaid'}))
+    assert.equal((await manageOriginal({id,action:'originalSetVerifiedSale',active:false})).active,false)
+    assert.equal((await delivery(session)).sha256,download.sha256)
     source.get(namedOriginals[id].path).tag='"'+'b'.repeat(32)+'"'
     await assert.rejects(master(id),/R2_CHANGED/)
     await assert.rejects(delivery(session),/R2_CHANGED/)
