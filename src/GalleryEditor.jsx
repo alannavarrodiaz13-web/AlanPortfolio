@@ -2,7 +2,8 @@ import {useState,useRef,useEffect} from "react"
 import {jpegInfo} from "./jpeg.js"
 import {uploadPrivate,verifiedDownload} from "./privateFiles.js"
 import {galleryPrice} from "./galleryData.js"
-import {canonicalFolder,validCoordinates} from "./galleryCollections.js"
+import {canonicalFolder,validCoordinates,galleryDestinations} from "./galleryCollections.js"
+import GalleryOrganization from "./GalleryOrganization.jsx"
 import {land} from "./earth.js"
 const initial={title:"",location:"Serengeti",story:"",date:"",camera:"",lens:"",settings:{aperture:"",shutter:"",iso:""}}
 const fromPhoto=p=>({...initial,...Object.fromEntries(["title","location","story","date","camera","lens"].map(k=>[k,p?.[k]||initial[k]])),settings:{...initial.settings,...p?.settings}})
@@ -59,6 +60,7 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
   else{setMeta({...initial,location:meta.location});setPrice("9.95");setActive(false)}
  }
  useEffect(()=>{if(!editing)baseline.current=data.revision},[data.revision,editing])
+ useEffect(()=>{if(!editing){const folders=destinations.flatMap(d=>d.folders.map(canonicalFolder));if(folders.length&&!folders.includes(canonicalFolder(meta.location)))field("location",folders[0]);if(!destinations.some(d=>d.name===parent))setParent(destinations[0]?.name||"")}},[data.revision,editing])
  const field=(k,v)=>setMeta(m=>({...m,[k]:v}))
  function applyFile(f,p,version=null){
   setFile(f);setProcessed(p);setReuse(version);approve(false);const {info}=p
@@ -146,10 +148,17 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
   }catch(e){setNote(e.message)}finally{lock(false)}
  }
  const visibleProjects=projects.filter(p=>(p.title+" "+p.location).toLowerCase().includes(query.toLowerCase())||p.id===editId)
+ function afterOrganization(updated){
+  baseline.current=updated.revision
+  const destinations=galleryDestinations(updated),folders=destinations.flatMap(d=>d.folders.map(canonicalFolder))
+  if(!folders.includes(canonicalFolder(meta.location)))field("location",updated.photos.find(p=>p.id===editId)?.location||folders[0])
+  if(!destinations.some(d=>d.name===parent))setParent(destinations[0]?.name||"")
+ }
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Gestionar galeria - publicar, organizar y editar fotos</summary>
  <p>Sube un JPG original: Studio conserva la resolucion completa en R2 privado y genera una copia publica de hasta 1400 px, sin EXIF ni GPS.</p>
  {error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>refresh().catch(()=>{})}>Actualizar galeria</button></p>}
  <button type="button" disabled={busy} onClick={async()=>{lock(true);setNote("Comprobando lectura y guardado sin modificar fotografias.");try{const result=await request({action:"galleryCheck"});await refresh();setNote("Almacenamiento verificado: lectura y guardado correctos. "+result.photos+" cambios de fotos y "+result.places+" destinos nuevos guardados.")}catch(e){setNote("No se pudo verificar el guardado: "+e.message)}finally{lock(false)}}}>Comprobar conexion de la galeria</button>
+ <GalleryOrganization gallery={gallery} request={request} afterSave={afterOrganization} locked={busy||!!file||!gallery.loaded||editing&&baseline.current!==data.revision}/>
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" aria-pressed={!editing} onClick={()=>open("new")}>Nueva fotografia</button><button type="button" aria-pressed={editing} onClick={()=>open("edit")}>Editar existente</button></div>
  <details><summary>Crear o situar un destino en el mapa</summary><div style={{display:"grid",gap:8,paddingTop:10}}>

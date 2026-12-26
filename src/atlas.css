@@ -223,7 +223,10 @@ h1.wordmark .portfolio-word{margin-top:.62em}
 .filmstrip{display:flex;position:relative;gap:clamp(10px,1vw,18px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;cursor:grab;user-select:none}
 .filmstrip::-webkit-scrollbar{display:none}
 .filmstrip.pulling{scroll-snap-type:none;cursor:grabbing}
-.filmstrip img{height:var(--size);width:min(72vw,520px);flex:none;object-fit:cover;border-radius:12px;scroll-snap-align:start}
+.filmstrip .filmstrip-photo{height:var(--size);width:min(72vw,520px);flex:none;border-radius:12px;scroll-snap-align:start;overflow:hidden;cursor:pointer}
+.filmstrip .filmstrip-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.filmstrip.pulling .filmstrip-photo{cursor:grabbing}
+.filmstrip .filmstrip-photo:focus-visible{outline:2px solid #536e71;outline-offset:-3px}
 .filmstrip:after{content:"";flex:none;width:max(0px,calc(100% - min(72vw,520px) - clamp(10px,1vw,18px)))}
 .strip-controls{display:flex;align-items:center;justify-content:center;gap:12px;font-size:11px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
 .strip-controls button{width:46px;height:48px;font-size:18px}

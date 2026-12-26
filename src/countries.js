@@ -6,3 +6,6 @@ export function countryPrice(card,country,id,frame){
  if(country==="GB")return (frame?card.frameUK:card.uk)?.[key]
  return (frame?card.frameInternational:card.international)?.[country]?.[key]
 }
+export function deliveryPrices(card,id,frame){
+ return Object.keys(countries).flatMap(country=>{const amount=countryPrice(card,country,id,frame);return Number.isSafeInteger(amount)&&amount>=100&&amount<=100000?[{country,amount}]:[]})
+}

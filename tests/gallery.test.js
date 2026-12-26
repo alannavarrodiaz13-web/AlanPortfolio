@@ -5,7 +5,7 @@ import {jpegInfo} from "../src/jpeg.js"
 import {publicPhoto,validPrice,manageGallery,serveGallery,gallery,findPhoto} from "../server/_private/gallery.js"
 import {delivery,master,manageOriginal} from "../server/_private/originals.js"
 import {countries,countryPrice,validCountry} from "../src/countries.js"
-import {mergePhotos,galleryDestinations} from "../src/galleryCollections.js"
+import {mergePhotos,galleryDestinations,featuredIds} from "../src/galleryCollections.js"
 import {projects as builtIn} from "../src/data.js"
 import {suggested} from "../src/catalog.js"
 function jpeg(w,h,n=100){
@@ -115,4 +115,19 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.equal(res.data.places[0].name,"Costa Rica")
  assert.equal(res.data.versions,undefined)
  assert.equal((await delivery(session)).size,12000)
+ const featured=await manageGallery({action:"galleryFeatured",ids:[token.id,1],revision:relocated.revision})
+ assert.deepEqual(featuredIds(featured),[token.id,1])
+ await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1,1],revision:featured.revision}),/selección/)
+ await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1999999999],revision:featured.revision}),/selección/)
+ await assert.rejects(manageGallery({action:"galleryRemoveCollection",name:"Costa Rica",kind:"destination",revision:featured.revision}),/conservar/)
+ const removed=await manageGallery({action:"galleryRemoveCollection",name:"Costa Rica",kind:"destination",moveTo:"Garraf",revision:featured.revision})
+ assert.ok(!galleryDestinations(removed).some(d=>d.name==="Costa Rica"));assert.ok(!removed.collections.some(c=>c.parent==="Costa Rica"))
+ assert.equal((await findPhoto(token.id)).location,"Garraf");assert.equal((await master(token.id)).version,replacement.version)
+ assert.equal(removed.prices[token.id],1495);assert.deepEqual(removed.featured,[token.id,1]);assert.equal((await delivery(session)).size,12000)
+ const removedBuiltIn=await manageGallery({action:"galleryRemoveCollection",name:"Garraf",kind:"folder",moveTo:"Barcelona",revision:removed.revision})
+ assert.ok(!galleryDestinations(removedBuiltIn).flatMap(d=>d.folders).includes("Garraf"));assert.equal((await findPhoto(token.id)).location,"Barcelona")
+ assert.equal(mergePhotos(builtIn,removedBuiltIn.photos).length,50)
+ assert.equal((await delivery(session)).size,12000)
+ const cleared=await manageGallery({action:"galleryFeatured",ids:[],revision:removedBuiltIn.revision});assert.deepEqual(featuredIds(cleared),[])
+ await serveGallery({query:{gallery:"1"}},res);assert.deepEqual(res.data.featured,[]);assert.ok(res.data.removedBuiltIn.includes("GARRAF"));assert.equal(res.data.versions,undefined)
 })

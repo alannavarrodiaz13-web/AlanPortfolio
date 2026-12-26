@@ -1,7 +1,7 @@
 import * as r2 from "./r2.js"
 import {randomUUID,randomInt,createHash} from "node:crypto"
 import {projects as builtIn} from "../../src/data.js"
-import {galleryDestinations,newCollection,newDestination,validCoordinates,canonicalFolder,mergePhotos} from "../../src/galleryCollections.js"
+import {galleryDestinations,newCollection,newDestination,validCoordinates,canonicalFolder,mergePhotos,validateFeatured,removeGalleryCollection} from "../../src/galleryCollections.js"
 import {jpegInfo} from "../../src/jpeg.js"
 const path="gallery/catalog.json",uuid=/^[a-f0-9-]{36}$/
 const license=id=>"gallery/licenses/"+id+".json"
@@ -22,13 +22,13 @@ export function publicPhoto(id,metadata,data={},previous=null,image=previewUrl(i
   date:clean(metadata?.date,40),camera:clean(metadata?.camera,120),lens:clean(metadata?.lens,120),...(Object.keys(settings).length?{settings}:{}),
   ...(previous?.path?{path:previous.path}:{}),...(previous?.albums?{albums:previous.albums}:{}),...(previous?.width?{width:previous.width,height:previous.height}:{})}
 }
-const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{}})
+const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{},removedBuiltIn:[],featured:null})
 async function load(forWrite=false){
  if(!r2.enabled())return {data:empty(),tag:null}
  const {data:stored,tag,bytes}=await r2.jsonRecord(path,forWrite)
  if(!stored)return {data:empty(),tag:null,bytes:null}
  const data={...empty(),...stored}
- if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!Array.isArray(data.places)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("R2_CATALOG_FORMAT")
+ if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!Array.isArray(data.places)||!Array.isArray(data.removedBuiltIn)||data.featured!==null&&!Array.isArray(data.featured)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("R2_CATALOG_FORMAT")
  return {data,tag,bytes}
 }
 export async function gallery(){return (await load()).data}
@@ -49,7 +49,7 @@ async function update(data,tag){
  }
  return next
 }
-const publicCatalog=({photos,prices,revision,collections,places})=>({photos,prices,revision,collections,places})
+const publicCatalog=({photos,prices,revision,collections,places,removedBuiltIn,featured})=>({photos,prices,revision,collections,places,removedBuiltIn,featured})
 export async function serveGallery(req,res){
  if(req.query.preview!==undefined){
   const id=Number(req.query.preview),v=req.query.v
@@ -146,6 +146,8 @@ export async function manageGallery(body){
   const collection=newCollection(data,body.parent,body.name)
   return publicCatalog(await update({...data,collections:[...data.collections,collection]},tag))
  }
+ if(action==="galleryRemoveCollection")return publicCatalog(await update(removeGalleryCollection(data,builtIn,body.name,body.kind,body.moveTo),tag))
+ if(action==="galleryFeatured")return publicCatalog(await update({...data,featured:validateFeatured(data,body.ids)},tag))
  const previous=validId(id)?findIn(data,id):null
  if(action==="galleryPrice"){
   if(!validPrice(price)||!previous)throw Error("Revisa el precio.")

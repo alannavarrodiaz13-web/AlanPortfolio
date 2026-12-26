@@ -1,7 +1,8 @@
 import PhotoPurchase,{Download} from "./PhotoPurchase"
 import Arrow from "./Arrow";
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
-import { projects as baseProjects, inFolder } from "./data";
+import { inFolder } from "./data";
+import {featuredIds} from "./galleryCollections.js";
 import Shop from "./Shop";
 import Atlas from "./Atlas";
 import "./App.css";
@@ -77,16 +78,7 @@ const featuredDescriptions = {
     "A family of elephants moving together through the Serengeti, capturing the quiet connection and scale of the group.",
 };
 
-const featuredTitles = [
-"Giraffe & Birds",
-"Ostrich",
-"Leopard",
-"Cheetah",
-"Giraffe",
-"Elephants",
-];
-
-const featuredProjects = featuredTitles.map(title=>baseProjects.find(p=>p.title.toLowerCase()===title.toLowerCase())?.id).map(id=>projects.find(p=>p.id===id)).filter(Boolean);
+const featuredProjects = featuredIds(data).map(id=>projects.find(p=>p.id===id)).filter(Boolean);
 
 
 
@@ -103,7 +95,7 @@ const shownProjects=destination?filteredProjects.filter(p=>inFolder(p,destinatio
 const photoFolder=selectedProject&&(destinations.flatMap(d=>d.folders).find(f=>inFolder(selectedProject,f))||selectedProject.location);
 const closePhoto=()=>{
  const next=route.from?parseRoute(route.from==="home"?"":route.from):photoFolder?parseRoute("#"+new URLSearchParams({works:photoFolder})):parseRoute("");
- const card=selectedProject?{id:selectedProject.id,top:origin.current?.top??120}:null;
+ const card=selectedProject&&next.category!=="MAP"?{id:selectedProject.id,top:origin.current?.top??120}:null;
  origin.current=null;
  if(route.from&&history.state?.portfolioGallery===route.from){returnCard.current=card;setWorksOpen(false);history.back();return;}
  navigate(next,{replace:true,y:readScroll(routeHash(next)),card});
@@ -212,7 +204,7 @@ return ( <div onClickCapture={e=>{
 
       <main>
 
-        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap} galleryProjects={projects} galleryDestinations={destinations}/> :
+        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap} galleryProjects={projects} galleryDestinations={destinations} openPhoto={openPhoto}/> :
           <section className="collection">
             <button className="back" aria-label={parent?.name ?? "Portfolio"} onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/></button>
             <h1>{destination?.name ?? worksFilter.toLowerCase()}</h1>
@@ -283,7 +275,7 @@ return ( <div onClickCapture={e=>{
 
                   {worksFilter === "FEATURED" && (
                     <p>
-                      {data.photos.some(p=>p.id===project.id)?project.story:featuredDescriptions[project.title]}
+                      {data.photos.some(p=>p.id===project.id)?project.story:(featuredDescriptions[project.title]||project.story)}
                     </p>
                   )}
 

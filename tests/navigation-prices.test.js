@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseRoute,routeHash,collectionBack} from "../src/routes.js";
-import {countryPrice} from "../src/countries.js";
+import {countryPrice,deliveryPrices} from "../src/countries.js";
 import {priceBreakdown,targetPrice,pricePatch} from "../src/priceMath.js";
 
 test("URL preserves gallery, photo context, direct photos, shop and home",()=>{
@@ -29,4 +29,11 @@ test("editing a country or frame preserves all other prices and never mutates ca
  assert.equal(countryPrice(next,"FR","v"),2500);assert.equal(countryPrice(next,"DE","v"),2800);assert.equal(countryPrice(next,"ES","v"),2000);assert.equal(countryPrice(card,"FR","v"),2600);
  const framed={...next,...pricePatch(next,"FR","v","Black",null)};assert.equal(countryPrice(framed,"FR","v","Black"),undefined);assert.equal(countryPrice(framed,"FR","v"),2500);assert.equal(framed.frameRefs["v-Black"],"uid");
  assert.throws(()=>pricePatch(card,"ES","v","",NaN));assert.throws(()=>pricePatch(card,"ES","v","",0));
+});
+test("international shop price choices include only configured, valid destinations",()=>{
+ const card={prices:{v:3332},uk:{v:3500},international:{FR:{v:3200},DE:{v:0},US:{v:4000}},frameES:{"v-Black":5100}};
+ assert.deepEqual(deliveryPrices(card,"v").map(x=>x.country),["ES","GB","FR","US"]);
+ assert.equal(Math.min(...deliveryPrices(card,"v").map(x=>x.amount)),3200);
+ assert.deepEqual(deliveryPrices(card,"v","Black"),[{country:"ES",amount:5100}]);
+ assert.deepEqual(deliveryPrices(card,"missing"),[]);
 });

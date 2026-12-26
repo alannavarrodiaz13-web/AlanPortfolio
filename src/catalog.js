@@ -1,4 +1,5 @@
 import {designs} from "./designs.js"
+import {deliveryPrices} from "./countries.js"
 export const names=["Field Notes 01 - Elephants - A4","Field Notes 02 - Giraffe & Birds - A4","Field Notes 03 - Focus on the freedom - A4","Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 export const ids=["aa4faed6-d020-4f09-a968-ed0605e7d6df","201c3719-7a04-41d5-95fc-11751fb6b8be","81703245-7ec0-48d4-b6c5-66c831ef5003","a9c2b4d0-4290-4481-a37d-9fd8db5c3454","c4c59289-0991-432a-b0a5-a9e1db3bbc52"]
 export function products(list){
@@ -22,7 +23,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
  if(chosen)return chosen
  if(p.phone&&card.sale&&!editor){
-  const priced=options.filter(v=>Number.isSafeInteger(card.prices?.[v.id])&&card.prices[v.id]>=100)
+  const priced=options.filter(v=>deliveryPrices(card,v.id).length)
   const title=p.title.toLowerCase()
   // Prefer the model featured by the actual Gelato product if it is purchasable.
   const featured=priced.find(v=>title.endsWith(labelOf(v).toLowerCase()))

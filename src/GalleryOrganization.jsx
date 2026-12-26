@@ -1,0 +1,51 @@
+import {useState} from "react"
+import {canonicalFolder,collectionRemovalPlan,featuredIds} from "./galleryCollections.js"
+
+export default function GalleryOrganization({gallery,request,afterSave,locked}){
+ const {data,projects,destinations,refresh,error}=gallery
+ const [busy,setBusy]=useState(false),[note,setNote]=useState("")
+ const [selection,select]=useState(""),[moveTo,move]=useState("")
+ const [draft,setDraft]=useState(null),[candidate,pick]=useState("")
+ const entries=destinations.flatMap(d=>[{name:d.name,kind:"destination",label:d.name+" (destino y subcolecciones)"},...d.folders.filter(f=>f!==d.name).map(f=>({name:f,kind:"folder",label:d.name+" / "+f}))])
+ const entry=entries.find(e=>e.kind+":"+e.name===selection)
+ let plan=null,problem=""
+ if(entry)try{plan=collectionRemovalPlan(data,projects,entry.name,entry.kind)}catch(e){problem=e.message}
+ const ids=draft??featuredIds(data),choices=projects.filter(p=>!ids.includes(p.id))
+ async function save(change,success){
+  setBusy(true);setNote("Guardando en la galería…")
+  try{
+   await request({...change,revision:data.revision})
+   const updated=await refresh();afterSave(updated);setNote(success);return true
+  }catch(e){setNote(e.message+". Actualiza la galería si otra pestaña ha hecho cambios.");return false}finally{setBusy(false)}
+ }
+ async function remove(){
+  if(!entry||!plan||plan.affected.length&&!moveTo)return
+  const text=plan.affected.length?` Se moverán ${plan.affected.length} fotografías a ${moveTo}.`:" No contiene fotografías que haya que mover."
+  if(!confirm(`¿Eliminar ${entry.name} de la galería${entry.kind==="destination"?" y del mapa":""}?${text} No se borrarán JPGs, productos ni descargas.`))return
+  if(await save({action:"galleryRemoveCollection",name:entry.name,kind:entry.kind,moveTo},"Colección eliminada. Las fotografías originales y sus ventas se conservan.")){select("");move("")}
+ }
+ const swap=(i,delta)=>{const copy=[...ids];[copy[i],copy[i+delta]]=[copy[i+delta],copy[i]];setDraft(copy)}
+ return <fieldset disabled={busy||locked||!!error} style={{display:"grid",gap:10,minWidth:0,border:0,padding:0}}>
+  <details><summary>Organizar y eliminar destinos o colecciones</summary>
+   <div style={{display:"grid",gap:10,paddingTop:10}}>
+    <p>Eliminar una colección quita su nombre de Works y, si es un destino, también su pin del mapa. Las fotos y los JPG privados no se borran.</p>
+    <label>Destino o colección<select value={selection} onChange={e=>{select(e.target.value);move("");setNote("")}}><option value="">Selecciona…</option>{entries.map(e=><option key={e.kind+":"+e.name} value={e.kind+":"+e.name}>{e.label}</option>)}</select></label>
+    {problem&&<p role="alert">{problem}</p>}
+    {plan&&<><p>{plan.affected.length?`${plan.affected.length} fotografías deberán moverse a otra colección.`:"No hay fotografías que mover."}</p>
+     {!!plan.affected.length&&<label>Mover las fotografías a<select value={moveTo} onChange={e=>move(e.target.value)}><option value="">Elige su nueva colección…</option>{plan.remaining.map(d=><optgroup key={d.name} label={d.name}>{d.folders.map(f=><option key={f} value={canonicalFolder(f)}>{f===d.name?"General – "+f:f}</option>)}</optgroup>)}</select></label>}
+     <button type="button" disabled={!!plan.affected.length&&!moveTo} onClick={remove}>Eliminar {entry.name}</button></>}
+   </div>
+  </details>
+  <details><summary>Featured · editar fotografías de portada ({ids.length})</summary>
+   <div style={{display:"grid",gap:10,paddingTop:10}}>
+    <p>Las fotos aparecen en el mismo orden que aquí, tanto en el inicio como en Works → Featured. Puedes añadir cualquier foto de la galería.</p>
+    {ids.map((id,i)=>{const p=projects.find(p=>p.id===id);return p&&<div key={id} style={{display:"grid",gridTemplateColumns:"48px minmax(0,1fr) auto",alignItems:"center",gap:8}}><img src={p.image} alt="" loading="lazy" style={{width:48,height:48,objectFit:"cover",borderRadius:5}}/><span>{p.title}<br/><small>{p.location}</small></span><div style={{display:"flex",gap:4,flexWrap:"wrap"}}><button type="button" aria-label={"Subir "+p.title} disabled={i===0} onClick={()=>swap(i,-1)}>↑</button><button type="button" aria-label={"Bajar "+p.title} disabled={i===ids.length-1} onClick={()=>swap(i,1)}>↓</button><button type="button" aria-label={"Quitar "+p.title} onClick={()=>setDraft(ids.filter(n=>n!==id))}>×</button></div></div>})}
+    <label>Añadir fotografía<select value={candidate} onChange={e=>pick(e.target.value)}><option value="">Selecciona una foto…</option>{choices.map(p=><option key={p.id} value={p.id}>{p.title} · {p.location}</option>)}</select></label>
+    <button type="button" disabled={!choices.some(p=>String(p.id)===candidate)} onClick={()=>{setDraft([...ids,+candidate]);pick("")}}>Añadir a Featured</button>
+    <button type="button" disabled={draft===null} onClick={async()=>{if(await save({action:"galleryFeatured",ids},"Featured publicado correctamente."))setDraft(null)}}>Guardar Featured</button>
+    {draft!==null&&<button type="button" onClick={()=>setDraft(null)}>Descartar cambios de Featured</button>}
+   </div>
+  </details>
+  <p role="status">{note}</p>
+ </fieldset>
+}

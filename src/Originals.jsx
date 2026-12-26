@@ -120,11 +120,13 @@ export default function Originals({request,onLoadOriginal,gallery}){
   return blob.size
  }
  async function testDownload(load=false){
+  if(load&&!confirm("¿Cargar esta fotografía en el diseño actual? Sustituye la imagen y el título del diseño abierto, pero no publica ni cambia la galería."))return
   lock(true);status("Verificando la descarga desde R2, sin pago.")
   try{
    const blob=await verifiedDownload(await request({action:"originalVerifyDelivery",id}))
    if(load)onLoadOriginal(new File([blob],photo.title+".jpg",{type:"image/jpeg"}),photo)
-   status("Descarga privada verificada: "+photo.title+" · "+(blob.size/1e6).toFixed(2)+" MB. No se ha cobrado nada.")
+   else{const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=photo.title.replace(/[<>:"/\\|?*]/g,"_")+"-original.jpg";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+   status((load?"Original cargado en el diseño: ":"JPG verificado; descarga de prueba iniciada: ")+photo.title+" · "+(blob.size/1e6).toFixed(2)+" MB. No se ha cobrado nada ni se ha creado un pedido.")
   }catch(e){status("No se pudo verificar la descarga: "+e.message)}finally{lock(false)}
  }
  async function setAll(active){
@@ -169,29 +171,32 @@ export default function Originals({request,onLoadOriginal,gallery}){
   }catch(e){status(e.message)}finally{lock(false)}
  }
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Descargas digitales y almacenamiento</summary>
- <p>Aqui puedes comprobar el JPG original privado, usarlo para un producto o activar y pausar su venta. Para subir o sustituir fotografias, usa Gestionar galeria.</p>
+ <p>Para subir o sustituir fotos usa Gestionar galería. Aquí puedes verificar lo que recibe un comprador, recuperar el original para diseñar productos y controlar su venta digital.</p>
  {usage&&<div><label>Almacenamiento de originales (Cloudflare R2) · {(usage.used/1e9).toFixed(3)} GB de 9 GB
  <progress style={{width:"100%"}} value={Math.min(usage.limit,usage.used+usage.reserved)} max={usage.limit}/></label>
  <small>{Math.floor(usage.remaining/1e6)} MB disponibles · {Math.ceil(usage.reserved/1e6)} MB de subidas pendientes</small>
  {usage.remaining<10000&&<p role="alert">Subidas bloqueadas por el límite de almacenamiento.</p>}</div>}
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
- 
- {states[id]?.stored&&<><button type="button" onClick={()=>testDownload()}>Probar descarga de esta foto sin cobrar</button>{onLoadOriginal&&<button type="button" onClick={()=>testDownload(true)}>Usar original de R2 en el diseño</button>}</>}
- 
- 
- <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
+ <label>1. Selecciona la fotografía<select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select></label>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>
- <small>{file?file.name:"Sin candidato seleccionado"} · {states[id]?.legacyUnavailable?"Vercel no disponible":states[id]?.active?"En venta":states[id]?.available?"En pausa":"Sin venta activa"}</small>
+ <small>{states[id]?states[id].stored?"Original guardado en R2":states[id].legacyUnavailable?"Vercel no disponible":"Original no confirmado en R2":"Consultando original…"} · {states[id]?.active?"En venta por "+price(id):states[id]?.available?"En pausa":"Sin venta activa"}{file?" · Candidato: "+file.name:""}</small>
+ <strong>2. Prueba o utiliza el original</strong>
+ <button type="button" disabled={!states[id]?.stored} onClick={()=>testDownload()}>Descargar JPG de prueba · gratis</button>
+ <p>Descarga el mismo JPG completo que recibiría un comprador, con su calidad y metadatos. Comprueba su integridad sin pasar por Stripe, sin cobrar y sin crear un pedido. Solo tú puedes hacerlo desde Studio.</p>
+ {onLoadOriginal&&<><button type="button" disabled={!states[id]?.stored} onClick={()=>testDownload(true)}>Cargar original para diseñar un producto</button><p>Recupera el JPG de alta resolución de Cloudflare R2 y lo inserta en el editor de diseños de Studio. Así puedes crear una impresión, bolsa o funda con la máxima calidad sin buscar el archivo en tu ordenador. No se publica nada automáticamente.</p></>}
+ <p role="status">{msg}</p>
  {!states[id]?.stored&&!states[id]?.managed&&<><label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
  <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por "+price(id)+"?"))publish(true,true)}}>Subir y activar descarga</button></>}
  {states[id]?.stored&&<small>Para cambiar la foto y el archivo de descarga juntos, usa el editor de galería.</small>}
  {states[id]?.available&&!states[id]?.legacyUnavailable&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
- <details><summary>Herramientas avanzadas de migracion y venta masiva</summary>
- <p>Solo para recuperar archivos antiguos de Vercel o activar/pausar todas las descargas a la vez. No necesitas usarlas para subir fotos nuevas.</p>
- {states[id]?.r2&&<><button type="button" onClick={migrate}>Copiar originales antiguos de Vercel a R2</button><button type="button" onClick={linkNamed}>Vincular Porfolio Originals desde R2</button><button type="button" onClick={()=>setAll(true)}>Activar todas las descargas</button><button type="button" onClick={()=>setAll(false)}>Pausar todas las descargas</button></>}
- <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
- <p>Usa el número de la foto como nombre, por ejemplo 1.jpg para Elephants. Se contrasta el contenido y se omiten los originales ya guardados.</p>
- <label>JPG numerados<input type="file" multiple accept="image/jpeg" onChange={e=>prepare([...e.target.files])}/></label>
- <button disabled={!batchFiles.length} onClick={()=>batch(batchFiles)}>Activar {batchFiles.length} originales a sus precios guardados</button></details>
- </fieldset><p role="status">{msg}</p></details>
+ <details><summary>Herramientas avanzadas · recuperación y ventas masivas</summary>
+ <p>Estas herramientas son excepcionales. Si los originales ya están en R2 y las ventas funcionan, no necesitas usarlas. Las fotos nuevas se publican desde Gestionar galería.</p>
+ {states[id]?.r2&&<><strong>Recuperar originales antiguos</strong><button type="button" onClick={migrate}>Copiar originales antiguos de Vercel a R2</button><p>Solo si todavía hay originales privados en Vercel: los copia y verifica en R2. No borra Vercel ni duplica los ya recuperados.</p><button type="button" onClick={linkNamed}>Vincular Porfolio Originals desde R2</button><p>Para los 49 JPG antiguos que ya subiste a Porfolio Originals: comprueba que coincidan y guarda su referencia sin copiar de nuevo. No es para fotos nuevas.</p><strong>Ventas de todas las fotos</strong><button type="button" onClick={()=>setAll(true)}>Activar todas las descargas</button><p>Habilita la venta de todas las fotos con originales verificados a sus precios configurados. No realiza una compra ni cobra.</p><button type="button" onClick={()=>setAll(false)}>Pausar todas las descargas</button><p>Impide nuevas compras digitales temporalmente. Los compradores anteriores conservan sus descargas.</p></>}
+ <strong>Buscar originales que falten en tu ordenador</strong>
+ <label>Comparar una carpeta de fotos<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
+ <p>Elige una carpeta (por ejemplo Camera). Compara las imágenes con la galería en tu dispositivo para localizar posibles originales. No los sube ni cambia la venta.</p>
+ <label>JPG numerados para recuperación masiva<input type="file" multiple accept="image/jpeg" onChange={e=>prepare([...e.target.files])}/></label>
+ <p>Solo si te faltan originales antiguos: nombra cada archivo con su identificador, por ejemplo 1.jpg para Elephants. Verifica las coincidencias, omite los ya guardados y activa los que falten.</p>
+ <button disabled={!batchFiles.length} onClick={()=>{if(confirm("¿Subir y activar los JPG numerados que falten? Se habilitará su venta a los precios guardados. Comprueba derechos y metadatos."))batch(batchFiles)}}>Verificar y activar {batchFiles.length} originales</button></details>
+ </fieldset></details>
 }

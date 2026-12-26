@@ -1,6 +1,6 @@
 import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView} from "./catalog.js"
 import Gallery from "./Gallery";
-import {countries,countryPrice} from "./countries.js";
+import {countries,deliveryPrices} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
@@ -31,7 +31,7 @@ function loadStripe(){
   return stripeReady;
 }
 
-export function Options({digitalId,accepted,frame,country,productId,variantId,config,model,amount,title}){
+export function Options({digitalId,accepted,frame,country,productId,variantId,config,model,amount,title,shippingLabel}){
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
   function dispose(){
@@ -84,7 +84,7 @@ export function Options({digitalId,accepted,frame,country,productId,variantId,co
   return <>
       {amount?<button disabled={!!digitalId&&!accepted} onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
-    {amount&&!digitalId&&<small>{countries[country]} · Shipping included</small>}
+    {amount&&!digitalId&&<small>{shippingLabel??countries[country]+" · Shipping included"}</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
       <p>{title} · {model}</p>
@@ -106,32 +106,36 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const variant=preferredVariant(p,card,options,choice,editor)
  const view=card.views[position]||card.views[0]
  const [picked,setFinish]=useState("")
+ const [lastFormat,setLastFormat]=useState("Print")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
  const finish=colours.includes(picked)?picked:colours.includes(card.defaultFrame)?card.defaultFrame:colours[0]
- const framed=view.kind==="Frame"||variant?.id==="manual-a5"
+ const framed=view.kind==="Frame"||variant?.id==="manual-a5"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame")
  const frame=framed?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
- const [target,setTarget]=useState("ES")
- const availableCountries=Object.keys(countries).filter(c=>c==="ES"||countryPrice(card,c,variant?.id,frame))
- const country=availableCountries.includes(target)?target:"ES"
+ const [target,setTarget]=useState("")
+ const countrySelect=useRef(null)
  const ready=(!framed||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
- const price=ready&&countryPrice(card,country,variant?.id,frame)
+ const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
+ const country=deliveries.some(d=>d.country===target)?target:deliveries.length===1?deliveries[0].country:""
+ const price=deliveries.find(d=>d.country===country)?.amount
+ const from=deliveries.length?Math.min(...deliveries.map(d=>d.amount)):null
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
  const resolved=resolveProductView(p,view,variant)
  const resolve=v=>resolveProductView(p,v,variant).src
- const photoOnly=view.kind==="Photograph"
+ const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
+ const selectView=i=>{const next=card.views[i];if(next?.kind==="Frame"||next?.kind==="Print")setLastFormat(next.kind);select(i)}
  return <article>
-  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={select} Sheet={Sheet} resolve={resolve}/>
+  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
-  {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:(!photoOnly||p.phone)&&<div className="print-options">
+  {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
-     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!card.prices?.[v.id]?" · Unavailable":""}</option>)}
+     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
     </select>}
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
-    {!photoOnly&&availableCountries.length>1&&ready&&<select aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}>{availableCountries.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
-    {!photoOnly&&(active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(" · "+countries[country]+" shipping included · "):""}{framed&&!price?"Frame preview · Not available for purchase":"Coming soon"}</span>)}
+    {deliveries.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{deliveries.map(({country:c})=><option key={c} value={c}>{countries[c]}</option>)}</select>}
+    {active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>{config.mode==="test"?"Test from":"Buy from"} €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>Exact mockup unavailable; original artwork shown for {model}</small>}
  </article>

@@ -1,13 +1,14 @@
-import {destinations as builtIn} from "./data.js"
+import {destinations as builtIn,projects as baseProjects} from "./data.js"
 
-export const canonicalFolder=name=>name==="Costa Brava"?"Roses":name
-export const collectionKey=name=>canonicalFolder(name).trim().toUpperCase()
+export const canonicalFolder=name=>typeof name==="string"&&name.toLowerCase()==="costa brava"?"Roses":name
+export const collectionKey=name=>typeof name==="string"?canonicalFolder(name).trim().toUpperCase():""
 const cleanName=value=>typeof value==="string"?value.trim().replace(/\s+/g," "):""
 const validName=name=>name.length>0&&name.length<=60&&/^[\p{L}\p{N}][\p{L}\p{N} &.'\u2019()\u2013-]*$/u.test(name)
 export const validCoordinates=(lat,lon)=>typeof lat==="number"&&typeof lon==="number"&&Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180
 export function galleryDestinations(data={}){
- const places=[...builtIn,...(data.places||[]).map(d=>({...d,folders:[d.name]}))]
- return places.map(d=>({...d,folders:[...d.folders,...(data.collections||[]).filter(c=>c.parent===d.name).map(c=>c.name)]}))
+ const removed=new Set(data.removedBuiltIn||[])
+ const places=[...builtIn.filter(d=>!removed.has(collectionKey(d.name))).map(d=>({...d,folders:d.folders.filter(f=>!removed.has(collectionKey(f)))})),...(data.places||[]).map(d=>({...d,folders:[d.name]}))]
+ return places.map(d=>{const folders=[...d.folders,...(data.collections||[]).filter(c=>c.parent===d.name).map(c=>c.name)];return {...d,folders:folders.length?folders:[d.name]}})
 }
 export function mergePhotos(base,photos=[]){
  const edits=new Map(photos.map(p=>[p.id,p]))
@@ -30,4 +31,42 @@ export function newCollection(data,parent,value){
  ensureName(data,name)
  if((data.collections||[]).length>=100)throw Error("Maximo de 100 nuevas colecciones.")
  return {parent,name}
+}
+
+const defaultTitles=["Giraffe & Birds","Ostrich","Leopard","Cheetah","Giraffe","Elephants"]
+export function featuredIds(data={}){
+ return Array.isArray(data.featured)?data.featured:defaultTitles.map(t=>baseProjects.find(p=>p.title.toLowerCase()===t.toLowerCase())?.id).filter(Boolean)
+}
+export function validateFeatured(data,ids){
+ const available=new Set(mergePhotos(baseProjects,data.photos).map(p=>p.id))
+ if(!Array.isArray(ids)||ids.length>250||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||!available.has(id)))throw Error("Revisa la selección de fotografías destacadas.")
+ return [...ids]
+}
+
+// Deletes only organization, never JPGs, license records, prices or existing downloads.
+export function collectionRemovalPlan(data,base,name,kind){
+ const destinations=galleryDestinations(data)
+ const dest=kind==="destination"?destinations.find(d=>d.name===name):kind==="folder"?destinations.find(d=>d.folders.includes(name)&&d.name!==name):null
+ if(!dest)throw Error("La colección ya no existe.")
+ const keys=new Set((kind==="destination"?[dest.name,...dest.folders]:[name]).map(collectionKey))
+ const removed=new Set(data.removedBuiltIn||[])
+ if(kind==="destination"&&builtIn.some(d=>d.name===name))removed.add(collectionKey(name))
+ if(kind==="folder"&&builtIn.some(d=>d.name===dest.name&&d.folders.includes(name)))removed.add(collectionKey(name))
+ const next={...data,removedBuiltIn:[...removed],places:(data.places||[]).filter(d=>kind!=="destination"||d.name!==name),collections:(data.collections||[]).filter(c=>kind==="destination"?c.parent!==name:c.name!==name)}
+ const remaining=galleryDestinations(next)
+ if(!remaining.length)throw Error("Crea otro destino antes de eliminar el último.")
+ const photos=mergePhotos(base,data.photos),affected=photos.filter(p=>keys.has(collectionKey(p.location)))
+ return {next,keys,affected,remaining,photos}
+}
+export function removeGalleryCollection(data,base,name,kind,moveTo){
+ const {next,keys,affected,remaining,photos}=collectionRemovalPlan(data,base,name,kind)
+ const folders=remaining.flatMap(d=>d.folders).map(canonicalFolder)
+ const target=canonicalFolder(moveTo)
+ if(affected.length&&!folders.includes(target))throw Error("Selecciona una colección de destino para conservar las fotografías.")
+ const edited=new Map((data.photos||[]).map(p=>[p.id,p]))
+ for(const p of photos){
+  const relocate=keys.has(collectionKey(p.location)),albums=p.albums?.filter(a=>!keys.has(collectionKey(a)))
+  if(relocate||albums?.length!==p.albums?.length)edited.set(p.id,{...p,...(relocate?{location:target}:{}),...(albums?{albums}:{})})
+ }
+ return {...next,photos:[...edited.values()]}
 }

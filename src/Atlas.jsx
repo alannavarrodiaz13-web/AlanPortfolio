@@ -220,7 +220,7 @@ function PortfolioTitle(){
   </>;
 }
 
-export default function Atlas({explore,showMap,galleryProjects=projects,galleryDestinations=destinations}){
+export default function Atlas({explore,showMap,galleryProjects=projects,galleryDestinations=destinations,openPhoto}){
   if(!showMap)return <section className="atlas nature">
     <Freedom/>
     <div className="caption intro">
@@ -239,17 +239,21 @@ export default function Atlas({explore,showMap,galleryProjects=projects,galleryD
     <Globe explore={explore} places={galleryDestinations}/>
   </section>
   <section className="journeys" aria-label="Destinations">
-    {galleryDestinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects}/>)}
+    {galleryDestinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects} openPhoto={openPhoto}/>)}
   </section></>
 }
 
 
-function Ticket({destination,explore,galleryProjects}){
+function Ticket({destination,explore,galleryProjects,openPhoto}){
   const {name,folders}=destination;
   const photos=galleryProjects.filter(p=>folders.some(f=>inFolder(p,f)));
   const strip=useRef(null);
   const plane=useRef(null);
   const mouse=useRef(null);
+  const suppressClick=useRef(false);
+  const storageKey="portfolio.ticket:"+name;
+  const read=()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||"{}")||{}}catch{return {}}};
+  const store=patch=>{try{sessionStorage.setItem(storageKey,JSON.stringify({...read(),...patch}))}catch{}};
   const [index,setIndex]=useState(0);
   function step(direction){
     const row=strip.current;
@@ -261,34 +265,33 @@ function Ticket({destination,explore,galleryProjects}){
     const icon=plane.current;
     icon.getAnimations().forEach(a=>a.cancel());
     setProgress(next);
+    store({open:!!next});
     navigator.vibrate?.(next?[12,45,9]:9);
     if(!next || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
     const track=icon.parentElement.getBoundingClientRect();
     const width=track.width-46;
     const x=document.documentElement.clientWidth-track.left+32;
     const radius=Math.min(105,width*.26,window.innerHeight*.16);
-    const y=-radius*1.65;
     const start=progress*.70*width;
     const end=width-radius*1.1;
     const frames=[];
-    // Keep full size through the loop, then climb past the right edge.
+    // Level entry and departure, with a complete loop in between.
     for(let i=0;i<=120;i++){
       const t=i/120;
       const a=Math.min(1,Math.max(0,(t-.26)/.46))*2*Math.PI;
       const u=Math.max(0,(t-.72)/.28);
-      const v=1-u;
       const entry=end+(start-end)*Math.max(0,1-t/.26);
-      const px=entry+radius*Math.sin(a)+2*v*u*radius*.84+u*u*(x-end);
-      const py=radius*(Math.cos(a)-1)+u*u*y;
-      const angle=u===0?-a/rad:-360+Math.atan2(u*y,(1-2*u)*radius*.84+u*(x-end))/rad;
-      frames.push({transform:"translate3d("+px+"px,"+py+"px,0) rotate("+angle+"deg) scale("+(1-u*u*.55)+")",opacity:1});
+      const px=entry+radius*Math.sin(a)+u*(x-end);
+      const py=radius*(Math.cos(a)-1);
+      frames.push({transform:"translate3d("+px+"px,"+py+"px,0) rotate("+(-a/rad)+"deg)",opacity:1});
     }
     icon.animate(frames,{duration:1640,easing:"linear"});
   }
-  const [progress,setProgress]=useState(0);
+  const [progress,setProgress]=useState(()=>read().open?1:0);
   const drag=useRef(null);
   const [moving,setMoving]=useState(false);
   const open=progress===1;
+  useLayoutEffect(()=>{if(open&&strip.current)strip.current.scrollLeft=read().left||0},[open,photos.length]);
   function start(e){
     if(!e.isPrimary || e.button!==0)return;
     const track=e.currentTarget;
@@ -326,19 +329,22 @@ function Ticket({destination,explore,galleryProjects}){
       <div className="filmstrip" ref={strip} tabIndex={0} role="region" aria-label={name+" photographs"}
         onScroll={e=>{
           const row=e.currentTarget;
+          if(open)store({left:row.scrollLeft});
           if(row.children.length<2)return;
           setIndex(Math.round(row.scrollLeft/(row.children[1].offsetLeft-row.children[0].offsetLeft)));
         }}
         onPointerDown={e=>{
+          suppressClick.current=false;
           if(e.pointerType!=="mouse" || e.button!==0)return;
           const row=e.currentTarget;
-          mouse.current={x:e.clientX,left:row.scrollLeft};
-          row.setPointerCapture(e.pointerId);
-          row.classList.add("pulling");
+          mouse.current={x:e.clientX,left:row.scrollLeft,id:e.pointerId,dragged:false};
         }}
-        onPointerMove={e=>{if(mouse.current)e.currentTarget.scrollLeft=mouse.current.left+mouse.current.x-e.clientX}}
+        onPointerMove={e=>{const drag=mouse.current;if(!drag||drag.id!==e.pointerId)return;const row=e.currentTarget,dx=e.clientX-drag.x;if(!drag.dragged&&Math.abs(dx)<7)return;if(!drag.dragged){drag.dragged=true;suppressClick.current=true;row.setPointerCapture(e.pointerId);row.classList.add("pulling")}row.scrollLeft=drag.left-dx}}
+        onPointerUp={e=>{mouse.current=null;e.currentTarget.classList.remove("pulling")}}
+        onPointerCancel={e=>{mouse.current=null;e.currentTarget.classList.remove("pulling")}}
+        onPointerLeave={e=>{if(!mouse.current?.dragged)mouse.current=null}}
         onLostPointerCapture={e=>{mouse.current=null;e.currentTarget.classList.remove("pulling")}}>
-        {photos.map(p=><SmoothPhoto key={p.image} draggable={false} loading="lazy" src={p.image} alt={p.title}/>)}
+        {photos.map(p=><button type="button" className="filmstrip-photo" key={p.id} aria-label={"View "+p.title} onClick={e=>{if(suppressClick.current&&e.detail!==0){suppressClick.current=false;return}openPhoto?.(p,e)}}><SmoothPhoto draggable={false} loading="lazy" src={p.image} alt={p.title}/></button>)}
       </div>
       <div className="strip-controls">
         <button aria-label={"Previous "+name+" photograph"} onClick={()=>step(-1)}><Arrow direction="left"/></button>
