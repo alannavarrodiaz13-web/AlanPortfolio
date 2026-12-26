@@ -1,3 +1,4 @@
+import {validCountry,countryPrice} from "../src/countries.js"
 import {validateFrame} from "../server/_private/frames.js"
 import {catalog} from "../server/lib/showcase.js"
 import {getGelatoApiKey,listStoreProducts} from "../server/lib/gelato.js"
@@ -9,7 +10,7 @@ async function gelato(url,body){
  return response.json()
 }
 export async function quote(productId,res,country="ES"){
- if(!["ES","GB"].includes(country))return res.status(400).end()
+ if(!validCountry(country))return res.status(400).end()
  try{
   if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
   const p=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
@@ -42,21 +43,24 @@ async function pricing(uids,country){
   await Promise.all(Array.from({length:5},worker))
   return costs
 }
-export async function frameRates({productId},res){
+export async function frameRates({productId,country="ES"},res){
+ if(!validCountry(country))return res.status(400).end()
  try{
   if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
   const product=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
   const base="https://product.gelatoapis.com/v3/catalogs/framed-posters/products:search"
   const colors={black:"Black",white:"White","dark-wood":"Dark wood","natural-wood":"Natural wood"}
   const choices={}
-  const variants=product.variants.filter(v=>/^flat_a[234].*_250-gsm-100lb-uncoated-offwhite-archival_4-0_(ver|hor)$/i.test(v.productUid))
+  const variants=product.variants.filter(v=>/^flat_a[2345].*_250-gsm-100lb-uncoated-offwhite-archival_4-0_(ver|hor)$/i.test(v.productUid))
+  const orientation=variants[0]?.productUid.slice(-3)
+  if(orientation&&!variants.some(v=>v.productUid.startsWith("flat_a5")))variants.push({id:"manual-a5",productUid:"flat_a5_250-gsm-100lb-uncoated-offwhite-archival_4-0_"+orientation})
   await Promise.all(variants.map(async v=>{
    const size=v.productUid.slice(5,7).toLowerCase(),orientation=v.productUid.slice(-3)
    const format=size==="a4"?"A4-8x12-inch":size
    const response=await gelato(base,{limit:100,attributeFilters:{
      UnifiedPaperFormat:[format],Orientation:[orientation],FrameMaterial:["wood"],ProductStatus:["activated"],
      UnifiedPaperType:["250-gsm-100lb-uncoated-offwhite-archival"]
-   }})
+   }}).catch(e=>{if(v.id==="manual-a5")return {products:[]};throw e})
    for(const p of response.products){
     const a=p.attributes
     if(a.Orientation!==orientation||a.FrameMaterial!=="wood"||a.UnifiedPaperFormat!==format||a.ProductStatus!=="activated"||a.UnifiedPaperType!=="250-gsm-100lb-uncoated-offwhite-archival"||!colors[a.FrameColor])continue
@@ -65,7 +69,7 @@ export async function frameRates({productId},res){
    }
   }))
   const ids=[...new Set(Object.values(choices))]
-  const costs=ids.length?await pricing(ids,"ES"):{}
+  const costs=ids.length?await pricing(ids,country):{}
   const rates=Object.fromEntries(Object.entries(choices).filter(([,uid])=>costs[uid]).map(([k,uid])=>[k,{uid,...costs[uid]}]))
   return res.json({rates,count:ids.length})
  }catch{return res.status(502).json({error:"No se ha podido consultar el catálogo de marcos."})}
@@ -82,11 +86,11 @@ export default async function checkout(req,res){
  try{
   const {cards,revision}=await catalog()
   const card=cards[productId]
-  if(!["ES","GB"].includes(country))return res.status(400).end()
+  if(!validCountry(country))return res.status(400).end()
   const provider=card?.providers?.[variantId]||"Gelato"
   if(frame!==undefined&&!["Black","White","Natural wood","Dark wood"].includes(frame))return res.status(400).end()
   if(variantId==="manual-a5"&&!frame)return res.status(409).end()
-  const expected=frame?(country==="GB"?card?.frameUK:card?.frameES)?.[variantId+"-"+frame]:(country==="GB"?card?.uk:card?.prices)?.[variantId]
+  const expected=card&&countryPrice(card,country,variantId,frame)
   if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==expected)return res.status(409).end()
   const product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
   const variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]

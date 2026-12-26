@@ -3,13 +3,13 @@ import {createHash,randomUUID} from "node:crypto"
 import {namedOriginals} from "./named-originals.js"
 import {get,head,put,issueSignedToken,presignUrl} from "@vercel/blob"
 import {generateClientTokenFromReadWriteToken} from "@vercel/blob/client"
-import {projects} from "../../src/data.js"
+import {findPhoto,validPrice} from "./gallery.js"
 
 const index=id=>"gallery/licenses/"+id+".json"
 const original=(id,version)=>"gallery/masters/"+id+"/"+version+".jpg"
 const namedVersion=(id,version)=>"gallery/named/"+id+"/"+version+".json"
 const uuid=/^[a-f0-9-]{36}$/
-const project=id=>projects.find(p=>p.id===Number(id))
+const project=findPhoto
 const versionFor=sha=>[sha.slice(0,8),sha.slice(8,12),sha.slice(12,16),sha.slice(16,20),sha.slice(20,32)].join("-")
 function verifiedFile(file,entry){
  return !!file&&file.headers.get("content-type")==="image/jpeg"&&Number(file.headers.get("content-length"))===entry.size
@@ -54,7 +54,7 @@ async function legacy(id){
 }
 export async function manageOriginal({id,action,version,active,size}){
  if(action==="originalUsage")return r2.enabled()?await r2.reserve():null
- if(!project(id)||!Number.isInteger(id))throw Error()
+ if(!Number.isInteger(id)||!await project(id))throw Error()
  if(action==="originalVerifyDelivery"||action==="originalSetVerifiedSale"){
   if(!r2.enabled())throw Error("R2_FILE")
   const entry=await master(id)
@@ -155,7 +155,7 @@ export async function manageOriginal({id,action,version,active,size}){
 }
 export async function delivery(session){
  const m=session.metadata||{}
- if(session.payment_status!=="paid"||session.mode!=="payment"||session.amount_total!==995||session.currency!=="eur"||m.kind!=="personal-jpeg"||!project(m.photo)||!uuid.test(m.version)||session.created<Date.now()/1000-7*86400)throw Error()
+ if(session.payment_status!=="paid"||session.mode!=="payment"||!validPrice(Number(m.price??995))||session.amount_total!==Number(m.price??995)||session.currency!=="eur"||m.kind!=="personal-jpeg"||!/^\d{1,10}$/.test(m.photo||"")||!uuid.test(m.version)||session.created<Date.now()/1000-7*86400)throw Error()
  const pathname=original(Number(m.photo),m.version)
  if(r2.enabled()){
   const result=await r2Delivery(Number(m.photo),m.version)

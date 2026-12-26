@@ -216,7 +216,7 @@ function PortfolioTitle(){
   </>;
 }
 
-export default function Atlas({explore,showMap}){
+export default function Atlas({explore,showMap,galleryProjects=projects}){
   if(!showMap)return <section className="atlas nature">
     <Freedom/>
     <div className="caption intro">
@@ -235,14 +235,14 @@ export default function Atlas({explore,showMap}){
     <Globe explore={explore}/>
   </section>
   <section className="journeys" aria-label="Destinations">
-    {destinations.map(d=><Ticket key={d.name} destination={d} explore={explore}/>)}
+    {destinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects}/>)}
   </section></>
 }
 
 
-function Ticket({destination,explore}){
+function Ticket({destination,explore,galleryProjects}){
   const {name,folders}=destination;
-  const photos=projects.filter(p=>folders.some(f=>inFolder(p,f)));
+  const photos=galleryProjects.filter(p=>folders.some(f=>inFolder(p,f)));
   const strip=useRef(null);
   const plane=useRef(null);
   const mouse=useRef(null);

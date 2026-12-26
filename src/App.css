@@ -1280,3 +1280,13 @@ width: 82px;
 }
 
 }
+
+/* Gallery navigation and visual hierarchy */
+.site .collection .photograph-count,.site .folders .photograph-count{color:#879299}
+.swipe-photo{position:relative;touch-action:pan-y pinch-zoom}
+.photo-navigation{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:4px 8px;border-radius:32px;background:#fffffff0;color:#25382e;box-shadow:0 2px 15px #17281d15;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.photo-navigation button{border:0;background:transparent;color:inherit;padding:8px;display:grid;place-items:center;cursor:pointer}
+.photo-navigation button:disabled{opacity:.3;cursor:default}
+.photo-license{font:inherit;text-align:left;color:inherit;background:transparent;border:0;text-decoration:underline;cursor:pointer;padding:0}
+.license-dialog{max-width:min(540px,90vw);border:0;border-radius:18px;padding:28px;color:#25382e;background:#fcfcfa;font:15px/1.6 Arial,sans-serif;box-shadow:0 14px 80px #0003}
+.license-dialog::backdrop{background:#0007}.license-dialog h2{font:27px Georgia;margin-bottom:14px}.license-dialog ul{padding-left:20px;margin:12px 0}.license-dialog button{margin-top:12px;border:1px solid currentColor;border-radius:24px;padding:8px 18px;background:transparent;cursor:pointer}.license-accept{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;margin:12px 0}.license-accept input{margin-top:3px;flex-shrink:0}

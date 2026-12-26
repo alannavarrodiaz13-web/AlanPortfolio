@@ -1,11 +1,13 @@
 import PhotoPurchase,{Download} from "./PhotoPurchase"
 import Arrow from "./Arrow";
-import { useState, useEffect } from "react";
-import { projects, destinations, inFolder } from "./data";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { projects as baseProjects, destinations, inFolder } from "./data";
 import Shop from "./Shop";
 import Atlas from "./Atlas";
 import "./App.css";
 import "./atlas.css";
+import {useGallery} from "./galleryData.js";
+import PhotoLicense from "./PhotoLicense.jsx";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
@@ -15,17 +17,19 @@ function App() {
 }
 function Portfolio(){
 
+const {projects}=useGallery();
+const origin=useRef(null), gesture=useRef(null), restore=useRef(null);
 const [atlas,setAtlas] = useState(true);
 const [page, setPage] = useState(location.hash==="#shop"?"shop":"home");
-const [selectedProject, setSelectedProject] = useState(()=>projects.find(p=>location.hash==="#photo="+p.id)||null);
+const [selectedProject, setSelectedProject] = useState(()=>baseProjects.find(p=>location.hash==="#photo="+p.id)||null);
 const [selectedLocation, setSelectedLocation] = useState(null);
 const [worksOpen, setWorksOpen] = useState(false);
 const [worksFilter, setWorksFilter] = useState("FEATURED");
-useEffect(() => {
-if (selectedProject) {
-window.scrollTo(0, 0);
-}
-}, [selectedProject]);
+useEffect(()=>{const id=location.hash.match(/^#photo=(\d+)$/)?.[1]; if(id)setSelectedProject(p=>p||projects.find(x=>x.id===Number(id))||null)},[projects]);
+useLayoutEffect(()=>{
+ if(selectedProject)window.scrollTo({top:0,behavior:"instant"});
+ else if(restore.current){const {id,top}=restore.current;restore.current=null;const el=document.querySelector(`[data-photo-id="${id}"]`);if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-top,behavior:"instant"});}
+},[selectedProject]);
 
 const featuredDescriptions = {
   "Giraffe & Birds":
@@ -75,8 +79,14 @@ const filteredProjects = worksFilter==="ALL" ? projects :
   worksFilter==="FEATURED" ? featuredProjects :
   projects.filter(p=>destination ? destination.folders.some(folder=>inFolder(p,folder)) : inFolder(p,parent?.folders.find(f=>f.toUpperCase()===worksFilter)));
 
+const closePhoto=()=>{if(location.hash.startsWith("#photo="))history.replaceState(null,"",location.pathname+location.search);restore.current=origin.current&&{...origin.current,id:selectedProject?.id||origin.current.id};origin.current=null;setSelectedProject(null)};
+const openPhoto=(p,e)=>{origin.current={id:p.id,top:e.currentTarget.getBoundingClientRect().top};setSelectedProject(p)};
+const sequence=selectedLocation?projects.filter(p=>p.location===selectedLocation):selectedProject&&filteredProjects.some(p=>p.id===selectedProject.id)?filteredProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
+const photoIndex=sequence.findIndex(p=>p.id===selectedProject?.id);
+const movePhoto=step=>{const next=sequence[photoIndex+step];if(next)setSelectedProject(next)};
+useEffect(()=>{if(!selectedProject)return;const key=e=>{if(e.target instanceof HTMLElement&&(e.target.closest("dialog,input,select,textarea,button,a")||e.target.isContentEditable))return;if(e.key==="ArrowLeft")movePhoto(-1);else if(e.key==="ArrowRight")movePhoto(1);else if(e.key==="Escape")closePhoto();else return;e.preventDefault()};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[selectedProject,photoIndex,sequence]);
 const openHome = () => {
-if(location.hash==="#shop")history.replaceState(null,"",location.pathname);
+if(location.hash==="#shop"||location.hash.startsWith("#photo="))history.replaceState(null,"",location.pathname);
 setAtlas(true);
 setWorksFilter("FEATURED");
 setPage("home");
@@ -218,11 +228,11 @@ return ( <div onClickCapture={e=>{
 
       <main>
 
-        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap}/> :
+        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap} galleryProjects={projects}/> :
           <section className="collection">
             <button className="back" aria-label={parent?.name ?? "Portfolio"} onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/></button>
             <h1>{destination?.name ?? worksFilter.toLowerCase()}</h1>
-            {filteredProjects.length} photograph{filteredProjects.length===1?"":"s"}
+            <span className="photograph-count">{filteredProjects.length} photograph{filteredProjects.length===1?"":"s"}</span>
           </section>}
 
 
@@ -234,7 +244,7 @@ return ( <div onClickCapture={e=>{
               <span className="folder-cover">{cover ? <img src={cover.image} alt=""/> :
                 <svg viewBox="0 0 64 48" width="56" aria-hidden="true"><path d="M4 13V9Q4 5 9 5H25L32 12H55Q60 12 60 17V38Q60 43 55 43H9Q4 43 4 38Z M4 17H60" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>}</span>
               <span className="folder-title">{folder} <Arrow direction="upRight"/></span>
-              <small>{photos.length ? photos.length+" photograph"+(photos.length===1?"":"s") : "Coming soon"}</small>
+              <small className="photograph-count">{photos.length ? photos.length+" photograph"+(photos.length===1?"":"s") : "Coming soon"}</small>
             </button>
           })}
         </section> :
@@ -254,7 +264,9 @@ return ( <div onClickCapture={e=>{
               <article
                 className="photo-card"
                 key={project.id}
-                onClick={() => setSelectedProject(project)}
+                data-photo-id={project.id}
+                tabIndex={0} role="button" aria-label={"View "+project.title}
+                onClick={e => openPhoto(project,e)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPhoto(project,e)}}}
               >
 
                 <div className="image-wrapper">
@@ -367,9 +379,7 @@ return ( <div onClickCapture={e=>{
               <article
                 className="location-photo"
                 key={project.id}
-                onClick={() =>
-                  setSelectedProject(project)
-                }
+                data-photo-id={project.id} tabIndex={0} role="button" aria-label={"View "+project.title} onClick={e=>openPhoto(project,e)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPhoto(project,e)}}}
               >
 
                 <div className="image-wrapper">
@@ -419,12 +429,12 @@ return ( <div onClickCapture={e=>{
 
       <button
         className="back" aria-label="Return to gallery"
-        onClick={() => {setSelectedProject(null); if(atlas) requestAnimationFrame(()=>document.querySelector(".featured-section")?.scrollIntoView())}}
+        onClick={closePhoto}
       >
         <Arrow direction="left"/>
       </button>
 
-<div className="project-image">
+<div className="project-image swipe-photo" onTouchStart={e=>{if(e.touches.length===1)gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};else gesture.current=null}} onTouchEnd={e=>{const start=gesture.current;gesture.current=null;if(!start)return;const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)movePhoto(dx<0?1:-1)}} onTouchCancel={()=>gesture.current=null}>
 
   <img
     src={selectedProject.image}
@@ -432,6 +442,7 @@ return ( <div onClickCapture={e=>{
     onContextMenu={(e) => e.preventDefault()}
   />
 
+{sequence.length>1&&<div className="photo-navigation"><button aria-label="Previous photograph" disabled={photoIndex<=0} onClick={()=>movePhoto(-1)}><Arrow direction="left"/></button><span>{photoIndex+1} / {sequence.length}</span><button aria-label="Next photograph" disabled={photoIndex>=sequence.length-1} onClick={()=>movePhoto(1)}><Arrow direction="right"/></button></div>}
 </div>
 
 <p className="image-note">
@@ -457,34 +468,30 @@ return ( <div onClickCapture={e=>{
         </div>
 
 
-        {selectedProject.settings && <div className="technical">
+        {(selectedProject.settings||selectedProject.date||selectedProject.camera||selectedProject.lens) && <div className="technical">
 
-          <div>
+          {selectedProject.date&&<div>
             <span>DATE</span>
             <p>{selectedProject.date}</p>
-          </div>
+          </div>}
 
-          <div>
+          {selectedProject.camera&&<div>
             <span>CAMERA</span>
             <p>{selectedProject.camera}</p>
-          </div>
+          </div>}
 
-          <div>
+          {selectedProject.lens&&<div>
             <span>LENS</span>
             <p>{selectedProject.lens}</p>
-          </div>
+          </div>}
 
-          <div>
+          {selectedProject.settings&&<div>
             <span>SETTINGS</span>
 
             <p>
-              Aperture&nbsp;&nbsp; {selectedProject.settings?.aperture}
-              <br />
-              Shutter&nbsp;&nbsp; {selectedProject.settings?.shutter}
-              <br />
-              ISO&nbsp;&nbsp; {selectedProject.settings?.iso}
+              {Object.entries(selectedProject.settings).filter(([,v])=>v).map(([k,v])=><span style={{display:"block",color:"inherit"}} key={k}>{k==="iso"?"ISO":k[0].toUpperCase()+k.slice(1)}&nbsp;&nbsp; {v}</span>)}
             </p>
-          </div>
+          </div>}
 
         </div>}
 
@@ -633,6 +640,7 @@ return ( <div onClickCapture={e=>{
 
 
   <footer>
+    <PhotoLicense/>
 
     <span>
       © 2026 ALAN NAVARRO

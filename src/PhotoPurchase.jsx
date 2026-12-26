@@ -1,6 +1,7 @@
 import {useEffect,useState,useRef} from "react"
 import {fetchShop,labelOf} from "./catalog"
 import {Options} from "./Shop"
+import PhotoLicense from "./PhotoLicense.jsx"
 import {verifiedDownload} from "./privateFiles.js"
 
 async function api(data){
@@ -24,13 +25,13 @@ export function Download({session}){
  }
  return <main style={{padding:"15vh 8vw",fontFamily:"inherit",lineHeight:1.55}}>
  <h1>Your photograph</h1><p>Personal use · High-resolution JPEG</p>
- <p>Your download starts automatically after payment. Keep this page private.</p>
+ <p>Your download starts automatically after payment. Keep this page private.</p><p><PhotoLicense/></p>
  <button style={pill} onClick={download} disabled={msg==="Checking payment…"}>Download photograph</button>
  <p role="status">{msg}</p><a style={{color:"inherit"}} href="/">Portfolio</a></main>
 }
 const pill={border:"1px solid currentColor",background:"transparent",color:"inherit",borderRadius:32,padding:"11px 20px",cursor:"pointer",font:"inherit"}
 export default function PhotoPurchase({photo}){
- const [open,show]=useState(false),[digital,set]=useState(null),[print,load]=useState(null),[size,choose]=useState("")
+ const [open,show]=useState(false),[digital,set]=useState(null),[print,load]=useState(null),[size,choose]=useState(""),[accepted,accept]=useState(false)
  useEffect(()=>{
   if(!open)return
   let alive=true
@@ -48,8 +49,8 @@ export default function PhotoPurchase({photo}){
  <button className="photoToggle" aria-expanded={open} onClick={()=>show(!open)}>Buy photograph <span>{open?"−":"+"}</span></button>
  {open&&<div className="photoMenu">
  <section><h2>Digital photograph</h2>
- <p>High-resolution JPEG · Personal use{digital?.active?" · Instant download":""}</p>
- {digital===null?"Loading…":digital.active?<div className="print-options"><Options digitalId={photo.id} config={digital} title={photo.title} model="Digital photograph" amount={995}/></div>:<small>Download unavailable</small>}</section>
+ <p>High-resolution JPEG · Personal use{digital?.active?" · Instant download":""}</p><p><PhotoLicense label="Read the personal-use licence"/></p>
+ {digital===null?"Loading…":digital.active?<><label className="license-accept"><input type="checkbox" checked={accepted} onChange={e=>accept(e.target.checked)}/> I agree to the personal-use licence (no commercial use).</label><div className="print-options"><Options accepted={accepted} digitalId={photo.id} config={digital} title={photo.title} model="Digital photograph" amount={digital.price??995}/></div></>:<small>Download unavailable</small>}</section>
  {print===null?<small>Loading prints…</small>:v&&<section><h2>Fine art print</h2>
  <div className="print-options">
  <select aria-label="Print size" value={v.id} onChange={e=>choose(e.target.value)}>{print.items.map(x=><option key={x.id} value={x.id}>{labelOf(x).replace(/^21x29.7.*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}</select>

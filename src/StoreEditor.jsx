@@ -2,6 +2,7 @@ import {useEffect,useState} from "react"
 import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
 import "./editor.css"
+import {countries,countryPrice} from "./countries.js"
 
 async function photoData(file){
  const img=await createImageBitmap(file)
@@ -20,6 +21,17 @@ async function photoData(file){
 const draftKey="studio.shop.draft.v2"
 function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
  const [british,setBritish]=useState({})
+ const [target,setTarget]=useState("GB"),[margin,setMargin]=useState(5)
+ const [international,setInternational]=useState(null)
+ async function compareInternational(){
+  lock(true);notify("Consultando producto y envío a "+countries[target]+"…")
+  try{const [q,f]=await Promise.all([request({action:"quote",productId:p.id,country:target}),card.views.some(v=>v.kind==="Frame")?request({action:"frameRates",productId:p.id,country:target}).catch(()=>({rates:{}})):Promise.resolve({rates:{}})]);setInternational({country:target,quotes:q.quotes,rates:f.rates})}catch(e){notify(e.message)}finally{lock(false)}
+ }
+ function applyInternational(){
+  if(!international)return;const {country,quotes,rates}=international,prices={},framePrices={},frameRefs={...card.frameRefs},providers={...card.providers}
+  for(const v of visible){const q=quotes[v.id];if(q&&(!providers[v.id]||providers[v.id]==="Gelato"))prices[v.id]=suggested(q.base,q.shipping,margin*100);for(const n of Object.keys(finishes)){const k=v.id+"-"+n,r=rates[k];if(r&&(!providers[v.id]||providers[v.id]==="Gelato")){framePrices[k]=suggested(r.base,r.shipping,margin*100);frameRefs[k]=r.uid;if(v.id==="manual-a5")providers[v.id]="Gelato"}}}
+  change({frameRefs,providers,...(country==="GB"?{uk:{...card.uk,...prices},frameUK:{...card.frameUK,...framePrices}}:{international:{...card.international,[country]:{...card.international?.[country],...prices}},frameInternational:{...card.frameInternational,[country]:{...card.frameInternational?.[country],...framePrices}}})})
+ }
  async function ukCosts(){
   lock(true)
   try{
@@ -51,32 +63,35 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
    const next={...prices}
    for(const v of visible){
     const c=!card.providers?.[v.id]&&quotes[v.id]
-    if(c)next[v.id]=suggested(c.base,c.shipping)
+    if(c)next[v.id]=suggested(c.base,c.shipping,margin*100)
    }
    change({prices:next})
    notify("Cálculo disponible para "+visible.filter(v=>quotes[v.id]).length+" de "+visible.length+" variantes. Revisa antes de publicar.")
   }catch(e){notify(e.message)}finally{lock(false)}
  }
  return <details className="priceBox"><summary>Precios y venta · {visible.filter(v=>prices[v.id]).length} de {visible.length}</summary>
- <p>Un artículo con envío nacional. Objetivo de 6 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
+ <label>Margen estimado<select value={margin} onChange={e=>setMargin(+e.target.value)}>{[5,6,7].map(n=><option key={n}>{n}</option>)}</select></label>
+ <p>Un artículo con envío nacional. Objetivo seleccionable de 5–7 € después del coste, el envío estándar medio, el IVA estimado del 21 % sobre la venta y Stripe (1,5 % + 0,25 €). No incluye devoluciones ni otros gastos.</p>
  {card.views.some(v=>v.kind==="Frame")&&<><button disabled={busy} onClick={checkFrames}>Consultar marcos de Gelato</button>
  {frames&&<div><p>España · Madera y papel de archivo 250 g/m² · {Object.keys(frames.rates).length} tarifas de {frames.count} combinaciones.</p>
  {visible.map(v=>Object.keys(finishes).map(name=>{
    const key=v.id+"-"+name,r=frames.rates[key]
-   return r&&!card.providers?.[v.id]?<p key={key} title={r.uid}>{labelOf(v)} · {name} · {euros(suggested(r.base,r.shipping))}</p>:null
+   return r&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato")?<p key={key} title={r.uid}>{labelOf(v)} · {name} · {euros(suggested(r.base,r.shipping,margin*100))}</p>:null
  }))}
  <button disabled={busy||!Object.keys(frames.rates).length} onClick={()=>{
-  const frameES={...card.frameES},frameRefs={...card.frameRefs}
+  const frameES={...card.frameES},frameRefs={...card.frameRefs},providers={...card.providers}
   for(const v of visible)for(const name of Object.keys(finishes)){
    const k=v.id+"-"+name,r=frames.rates[k]
-   if(!card.providers?.[v.id]&&r&&!frameES[k]){frameES[k]=suggested(r.base,r.shipping);frameRefs[k]=r.uid}
+   if((!card.providers?.[v.id]||card.providers[v.id]==="Gelato")&&r){frameES[k]=suggested(r.base,r.shipping,margin*100);frameRefs[k]=r.uid;if(v.id==="manual-a5")providers[v.id]="Gelato"}
   }
-  change({frameES,frameRefs})
- }}>Aplicar precios de marco que faltan · +6 €</button></div>}</>}
- <button onClick={calculate} disabled={busy}>Calcular con Gelato · margen de 6 €</button>
+  change({frameES,frameRefs,providers})
+ }}>Calcular precios de marco · margen elegido</button></div>}</>}
+ <button onClick={calculate} disabled={busy}>Calcular precios España · margen elegido</button>
  <label>Precio común en euros<input type="number" step=".01" min="1" max="1000" value={all} onChange={e=>setAll(e.target.value)}/></label>
  <button disabled={!(Number(all)>=1&&Number(all)<=1000)} onClick={()=>change({prices:{...prices,...Object.fromEntries(visible.filter(v=>v.id!=="manual-a5").map(v=>[v.id,Math.round(Number(all)*100)]))}})}>Aplicar en España salvo A5 manual</button>
- <button disabled={busy} onClick={ukCosts}>Consultar costes de Gelato para Reino Unido</button>
+ <label>País de envío<select value={target} onChange={e=>{setTarget(e.target.value);setInternational(null)}}>{Object.entries(countries).filter(([c])=>c!=="ES").map(([c,n])=><option key={c} value={c}>{n}</option>)}</select></label>
+ <button disabled={busy} onClick={compareInternational}>Comparar tarifas internacionales</button>
+ {international&&<div><p>{countries[international.country]} · precios estimados con envío incluido; posibles aduanas e impuestos locales no incluidos.</p>{visible.map(v=>{const q=international.quotes[v.id];return <div key={v.id}>{q&&<p>{labelOf(v)}: producto {euros(q.base)} + envío {euros(q.shipping)} → {euros(suggested(q.base,q.shipping,margin*100))}</p>}{Object.keys(finishes).map(n=>{const r=international.rates[v.id+"-"+n];return r?<p key={n}>{labelOf(v)} · {n}: {euros(r.base)} + {euros(r.shipping)} → {euros(suggested(r.base,r.shipping,margin*100))}</p>:null})}</div>})}<button disabled={busy} onClick={applyInternational}>Aplicar tarifas verificadas a borrador</button></div>}
  <p>Tramitación manual. Cambiar de proveedor borra ambos precios de esa variante. Confirma la referencia en su catálogo antes de poner precio. Reino Unido se activa con su precio final en euros, envío incluido. A5 con marco requiere proveedor confirmado.</p>
  {visible.map(v=>{
   const c=!card.providers?.[v.id]&&costs[v.id]
@@ -88,7 +103,8 @@ function PriceEditor({p,card,change,request,busy,lock,notify,mode}){
     else delete providers[v.id]
     delete uk[v.id];delete next[v.id]
     const clean=field=>Object.fromEntries(Object.entries(card[field]||{}).filter(([k])=>!k.startsWith(v.id+"-")))
-    change({providers,uk,prices:next,frameES:clean("frameES"),frameUK:clean("frameUK"),frameRefs:clean("frameRefs")})
+    const clearInternational=(field,frames)=>Object.fromEntries(Object.entries(card[field]||{}).map(([c,prices])=>[c,Object.fromEntries(Object.entries(prices).filter(([k])=>frames?!k.startsWith(v.id+"-"):k!==v.id))]));
+    change({providers,uk,prices:next,frameES:clean("frameES"),frameUK:clean("frameUK"),frameRefs:clean("frameRefs"),international:clearInternational("international",false),frameInternational:clearInternational("frameInternational",true)})
   }}><option value="">{v.id==="manual-a5"?"Pendiente":"Gelato"}</option>{v.id==="manual-a5"&&<option>Gelato</option>}<option>Printify</option>{card.providers?.[v.id]==="Printful"&&<option>Printful</option>}</select></label>
   {card.views.some(view=>view.kind==="Frame")&&<details><summary>Con marco · precio final por color</summary>
   <p>Confirma la disponibilidad del color y el precio con envío en el proveedor. En blanco solo se muestra la vista previa.</p>
@@ -189,6 +205,15 @@ export default function StoreEditor({request,close,webCopy}){
    notify(total+" precios nuevos · "+missing+" sin tarifa. Revisa antes de publicar.")
   }finally{lock(false)}
  }
+ async function reducePrices(){
+  if(!confirm("¿Revisar todas las tarifas actuales de España y rebajar únicamente los precios que mantienen un margen estimado mínimo de 5 €? Solo se prepara un borrador."))return
+  lock(true);const next={...draft};let count=0,min=Infinity,max=0,unverified=0
+  try{for(const item of data.items){const c=next[item.id]||data.cards[item.id]||defaults(item);if(c.hidden||!c.sale)continue;notify("Consultando "+c.title+"…");const prices={...c.prices},frameES={...c.frameES};const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}));const {rates}=Object.keys(frameES).length?await request({action:"frameRates",productId:item.id}).catch(()=>({rates:{}})):{rates:{}};let changed=false
+   const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,500),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
+   for(const v of shopVariants(item)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,quotes[v.id]);for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
+   if(changed){next[item.id]={...c,prices,frameES};update({...next})}
+  }notify(count+" precios rebajados"+(count?" · ahorro "+euros(min)+" a "+euros(max):"")+" · "+unverified+" tarifas no verificadas, conservadas. Revisa antes de publicar.")}finally{lock(false)}
+ }
  async function publish(){
   lock(true);notify("Publicando…")
   try{
@@ -254,6 +279,7 @@ export default function StoreEditor({request,close,webCopy}){
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
     <button onClick={quoteAll}>Calcular precios que faltan · toda la tienda · +6 €</button>
+    <button onClick={reducePrices}>Rebajar precios de España · margen estimado mínimo 5 €</button>
     {card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{

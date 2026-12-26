@@ -1,0 +1,17 @@
+import {useEffect,useState} from "react"
+import {projects as baseProjects} from "./data.js"
+const empty={photos:[],prices:{},revision:""}
+export const galleryPrice=(data,id)=>data.prices?.[id]??995
+export async function fetchGallery(){
+ const r=await fetch("/api/photograph?gallery=1",{cache:"no-store",signal:AbortSignal.timeout(12000)})
+ if(!r.ok)throw Error("No se pudo consultar la galería")
+ const d=await r.json()
+ if(!Array.isArray(d.photos)||typeof d.revision!=="string")throw Error("Galería no disponible")
+ return d
+}
+export function useGallery(){
+ const [data,setData]=useState(empty),[error,setError]=useState("")
+ async function refresh(){try{const d=await fetchGallery();setData(d);setError("");return d}catch(e){setError(e.message);throw e}}
+ useEffect(()=>{refresh().catch(()=>{})},[])
+ return {data,projects:[...baseProjects,...data.photos],refresh,error}
+}

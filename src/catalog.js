@@ -64,8 +64,8 @@ export async function fetchShop({preview=false,editor=false}={}){
  return {items:visible,cards,preview:true}
 }
 
-export function suggested(base,shipping){
- return Math.ceil((base+shipping+600+25)/(1/1.21-.015))
+export function suggested(base,shipping,margin=600){
+ return Math.ceil((base+shipping+margin+25)/(1/1.21-.015))
 }
 export const fonts=["Arial","Georgia","Verdana","Times New Roman","Courier New","Trebuchet MS"]
 export const euros=cents=>(cents/100).toFixed(2)+" €"

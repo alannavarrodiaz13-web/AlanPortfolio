@@ -1,5 +1,6 @@
 import {euros,ids,names,products,defaults,labelOf,imageFor,variantPhoto,fetchShop,preferredVariant} from "./catalog.js"
 import Gallery from "./Gallery";
+import {countries,countryPrice} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
@@ -30,7 +31,7 @@ function loadStripe(){
   return stripeReady;
 }
 
-export function Options({digitalId,frame,country,productId,variantId,config,model,amount,title}){
+export function Options({digitalId,accepted,frame,country,productId,variantId,config,model,amount,title}){
   const [status,setStatus]=useState("");
   const modal=useRef(null),mount=useRef(null),checkout=useRef(null),generation=useRef(0);
   function dispose(){
@@ -45,7 +46,7 @@ export function Options({digitalId,frame,country,productId,variantId,config,mode
     checkout.current?.destroy();checkout.current=null
     setStatus("Opening Stripe…")
     try{
-      const payload=digitalId?{id:digitalId}:{productId,variantId,amount,country,frame}
+      const payload=digitalId?{id:digitalId,amount,accepted}:{productId,variantId,amount,country,frame}
       const res=await fetch(digitalId?"/api/photograph":"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,hosted:true})})
       const {url}=await res.json()
       if(!res.ok||new URL(url).origin!=="https://checkout.stripe.com")throw Error()
@@ -63,7 +64,7 @@ export function Options({digitalId,frame,country,productId,variantId,config,mode
       if(id!==generation.current)return;
       const instance=await Stripe(config.pub).initEmbeddedCheckout({
         fetchClientSecret:async()=>{
-          const res=await fetch(digitalId?"/api/photograph":"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(digitalId?{id:digitalId}:{productId,variantId,amount,country,frame})});
+          const res=await fetch(digitalId?"/api/photograph":"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(digitalId?{id:digitalId,amount,accepted}:{productId,variantId,amount,country,frame})});
           if(!res.ok)throw new Error();
           const data=await res.json();session=data.session;return data.secret;
         },
@@ -81,9 +82,9 @@ export function Options({digitalId,frame,country,productId,variantId,config,mode
     }catch{if(id===generation.current)setStatus("Checkout unavailable. Close and try again.")}
   }
   return <>
-      {amount?<button onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
+      {amount?<button disabled={!!digitalId&&!accepted} onClick={buy}>{config.mode==="test"?"Test":"Buy"} · €{(amount/100).toFixed(2)}</button>:
         <span className="soon">Coming soon</span>}
-    {amount&&!digitalId&&<small>{country==="GB"?"United Kingdom":"Spain"} · Shipping included</small>}
+    {amount&&!digitalId&&<small>{countries[country]} · Shipping included</small>}
     <dialog className="print-checkout" ref={modal} aria-label="Secure checkout" onClose={dispose}>
       <button onClick={()=>modal.current.close()} aria-label="Close checkout">×</button>
       <p>{title} · {model}</p>
@@ -111,10 +112,10 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const frame=framed?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const [target,setTarget]=useState("ES")
- const uk=frame?card.frameUK?.[variant?.id+"-"+frame]:card.uk?.[variant?.id]
- const country=uk?target:"ES"
+ const availableCountries=Object.keys(countries).filter(c=>c==="ES"||countryPrice(card,c,variant?.id,frame))
+ const country=availableCountries.includes(target)?target:"ES"
  const ready=(!framed||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
- const price=ready&&(country==="GB"?uk:frame?card.frameES?.[variant?.id+"-"+frame]:card.prices?.[variant?.id])
+ const price=ready&&countryPrice(card,country,variant?.id,frame)
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
  const custom=view.models[variant?.id]
  const auto=view.src==="gelato:0"&&variantPhoto(p,variant)
@@ -130,8 +131,8 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
     </select>}
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
-    {!photoOnly&&uk&&ready&&<select aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="ES">Spain</option><option value="GB">United Kingdom</option></select>}
-    {!photoOnly&&(active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(country==="GB"?" · UK shipping included · ":" · Spain shipping included · "):""}{framed&&!price?"Frame preview · Not available for purchase":"Coming soon"}</span>)}
+    {!photoOnly&&availableCountries.length>1&&ready&&<select aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}>{availableCountries.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
+    {!photoOnly&&(active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config}/>:<span className="soon">{price?euros(price)+(" · "+countries[country]+" shipping included · "):""}{framed&&!price?"Frame preview · Not available for purchase":"Coming soon"}</span>)}
   </div>}
   {p.phone&&variant&&!custom&&!auto&&view.kind==="Mockup"&&<small>Reference image · Camera cutout may vary for {model}</small>}
  </article>

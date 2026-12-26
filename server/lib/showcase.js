@@ -1,4 +1,5 @@
 import {get,put,list} from '@vercel/blob'
+import {validCountry} from "../../src/countries.js"
 import {randomUUID} from 'node:crypto'
 const prefix="showcase/versions/"
 async function latest(){
@@ -40,8 +41,10 @@ const validId=s=>typeof s==='string'&&id.test(s)&&!Object.hasOwn(Object.prototyp
 const short=s=>typeof s==='string'&&s.length<=200
 const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|photo:[a-f0-9-]{36})$/.test(s)
 const frameColours=["Black","White","Natural wood","Dark wood"]
+const validPrice=n=>Number.isSafeInteger(n)&&n>=100&&n<=100000
+const countryPrices=c=>c===undefined||(c&&typeof c==="object"&&!Array.isArray(c)&&Object.entries(c).every(([country,prices])=>validCountry(country)&&country!=="ES"&&country!=="GB"&&prices&&typeof prices==="object"&&!Array.isArray(prices)&&Object.entries(prices).every(([k,n])=>validId(k)&&validPrice(n))))
 function valid(c){
- return c&&
+ return c&&countryPrices(c.international)&&countryPrices(c.frameInternational)&&
  (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&

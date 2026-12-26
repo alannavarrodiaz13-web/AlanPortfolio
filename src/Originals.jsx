@@ -1,5 +1,6 @@
 import {useState,useEffect} from "react"
-import {projects} from "./data"
+import {projects as builtIn} from "./data"
+import {galleryPrice} from "./galleryData.js"
 import {uploadPrivate,verifiedDownload} from "./privateFiles.js"
 const sendOriginal=(data,file)=>uploadPrivate(data,file,"image/jpeg")
 async function fingerprint(source){
@@ -19,7 +20,8 @@ function Preview({file}){
  useEffect(()=>{const u=URL.createObjectURL(file);set(u);return ()=>URL.revokeObjectURL(u)},[file])
  return url?<img style={{width:"100%"}} src={url} alt="Original"/>:null
 }
-export default function Originals({request,onLoadOriginal}){
+export default function Originals({request,onLoadOriginal,gallery}){
+ const {projects,data}=gallery; const price=(id=1)=>(galleryPrice(data,id)/100).toFixed(2).replace(".",",")+" €";
  const [id,pick]=useState(1),[matches,save]=useState({}),[states,update]=useState({}),[busy,lock]=useState(false),[msg,status]=useState("")
  const [usage,meter]=useState(null)
  useEffect(()=>{if(!busy)request({action:"originalUsage"}).then(meter).catch(()=>meter(null))},[busy])
@@ -81,7 +83,7 @@ export default function Originals({request,onLoadOriginal}){
   let copied=0,existing=0
   const failed=[]
   try{
-   for(const p of projects){
+   for(const p of builtIn){
     status("Verificando · "+p.title)
     try{
      const {state}=await request({action:"originalMigrate",id:p.id})
@@ -99,7 +101,7 @@ export default function Originals({request,onLoadOriginal}){
   let copied=0,existing=0,paused=0
   const failed=[]
   try{
-   for(const p of projects){
+   for(const p of builtIn){
     status("Verificando originales de R2: "+p.id+" / "+projects.length+" — "+p.title)
     try{
      const r=await request({action:"originalLinkNamed",id:p.id})
@@ -126,7 +128,7 @@ export default function Originals({request,onLoadOriginal}){
   }catch(e){status("No se pudo verificar la descarga: "+e.message)}finally{lock(false)}
  }
  async function setAll(active){
-  if(!confirm(active?"¿Activar las 49 descargas por 9,95 € cada una? Los clientes recibirán los JPG originales, incluidos metadatos. Confirma que tienes permiso para venderlos y que no incluyen información privada.":"¿Pausar todas las descargas digitales? Los pedidos ya pagados conservarán su acceso."))return
+  if(!confirm(active?"¿Activar todas las descargas a sus precios configurados? Los clientes recibirán los JPG originales, incluidos metadatos. Confirma que tienes permiso para venderlos y que no incluyen información privada.":"¿Pausar todas las descargas digitales? Los pedidos ya pagados conservarán su acceso."))return
   lock(true)
   let done=0
   const failed=[]
@@ -167,7 +169,7 @@ export default function Originals({request,onLoadOriginal}){
   }catch(e){status(e.message)}finally{lock(false)}
  }
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Galería · originales y descargas</summary>
- <p>9,95 € · Uso personal. El cliente recibe el JPG que subas, incluidos sus metadatos. Revisa ubicación y derechos antes de vender.</p>
+ <p>Uso personal · Cada foto tiene su precio configurado. El cliente recibe el JPG que subas, incluidos sus metadatos. Revisa ubicación y derechos antes de vender.</p>
  {usage&&<div><label>R2 privado · {(usage.used/1e9).toFixed(3)} GB de 9 GB
  <progress style={{width:"100%"}} value={Math.min(usage.limit,usage.used+usage.reserved)} max={usage.limit}/></label>
  <small>{Math.floor(usage.remaining/1e6)} MB disponibles · {Math.ceil(usage.reserved/1e6)} MB reservados para subidas</small>
@@ -176,17 +178,17 @@ export default function Originals({request,onLoadOriginal}){
  {states[id]?.r2&&<button type="button" onClick={migrate}>Copiar originales de Vercel a R2</button>}
  {states[id]?.r2&&<button type="button" onClick={linkNamed}>Vincular Porfolio Originals desde R2</button>}
  {states[id]?.stored&&<><button type="button" onClick={()=>testDownload()}>Probar descarga de esta foto sin cobrar</button>{onLoadOriginal&&<button type="button" onClick={()=>testDownload(true)}>Usar original de R2 en el diseño</button>}</>}
- {states[id]?.r2&&<><button type="button" onClick={()=>setAll(true)}>Comprobar y activar las 49 descargas · 9,95 €</button><button type="button" onClick={()=>setAll(false)}>Pausar todas las descargas</button></>}
+ {states[id]?.r2&&<><button type="button" onClick={()=>setAll(true)}>Comprobar y activar todas las descargas</button><button type="button" onClick={()=>setAll(false)}>Pausar todas las descargas</button></>}
  <label>Comparar carpeta Camera en este dispositivo<input type="file" multiple webkitdirectory="" onChange={e=>{scan([...e.target.files]);e.target.value=""}}/></label>
  <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>
  <small>{file?file.name:"Sin candidato seleccionado"} · {states[id]?.legacyUnavailable?"Vercel no disponible":states[id]?.active?"En venta":states[id]?.available?"En pausa":"Sin venta activa"}</small>
  <label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
- <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por 9,95 €?"))publish(true,true)}}>Subir y activar descarga</button>
+ <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por "+price(id)+"?"))publish(true,true)}}>Subir y activar descarga</button>
  {states[id]?.available&&!states[id]?.legacyUnavailable&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
  <details><summary>Importar originales verificados por número</summary>
  <p>Usa el número de la foto como nombre, por ejemplo 1.jpg para Elephants. Se contrasta el contenido y se omiten los originales ya guardados.</p>
  <label>JPG numerados<input type="file" multiple accept="image/jpeg" onChange={e=>prepare([...e.target.files])}/></label>
- <button disabled={!batchFiles.length} onClick={()=>batch(batchFiles)}>Activar {batchFiles.length} originales a 9,95 €</button></details>
+ <button disabled={!batchFiles.length} onClick={()=>batch(batchFiles)}>Activar {batchFiles.length} originales a sus precios guardados</button></details>
  </fieldset><p role="status">{msg}</p></details>
 }

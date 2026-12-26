@@ -1,4 +1,6 @@
 import Originals from "./Originals"
+import GalleryEditor from "./GalleryEditor.jsx"
+import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts} from "./catalog.js"
 import StoreEditor from "./StoreEditor"
@@ -6,11 +8,14 @@ import {useState,useRef,useEffect} from "react"
 import {designs} from "./designs"
 const sizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
 export default function Studio({request}){
+ const gallery=useGallery();
+ const loadOriginal=(file,p)=>{pick(-1);name(p.title);loc(p.location);reset();loadFile(file)}
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
  const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
  const [webCopy,copy]=useState(null)
+ const [sourceLong,setSourceLong]=useState(0)
  const fileInput=useRef(),projectInput=useRef()
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
@@ -42,11 +47,12 @@ export default function Studio({request}){
  }
  useEffect(()=>()=>{if(src.startsWith("blob:"))URL.revokeObjectURL(src)},[src])
  useEffect(()=>{
-  if(!src){canvas.current.width=1;canvas.current.height=1;return}
+  if(!src){setSourceLong(0);canvas.current.width=1;canvas.current.height=1;return}
   let active=true;const im=new Image();set(false);info("Preparando…")
   im.onerror=()=>{if(active)info("Prueba con un JPEG o PNG.")}
   im.onload=()=>{
    if(!active)return
+   setSourceLong(Math.max(im.width,im.height));
    const bag=format==="Tote",phone=format==="Case"
    let [w,h]=sizes[format];if(paper&&vertical)[w,h]=[h,w]
    const bleed=paper?4:0
@@ -107,6 +113,7 @@ export default function Studio({request}){
  }
  async function publish(){
   if(!title.trim()||!ready||busy)return
+  if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
   const kind=paper?(vertical?"portrait":"landscape"):format
   const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
   if(!confirm(external?"¿Crear "+label+" en "+provider+" usando las variantes y precios del modelo seleccionado? Comprueba el encuadre allí antes de vender.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
@@ -164,7 +171,8 @@ export default function Studio({request}){
  `}</style>
  <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
  <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
- <Originals request={request} onLoadOriginal={(file,p)=>{pick(-1);name(p.title);loc(p.location);reset();loadFile(file)}}/>
+ <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
+ <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <FrameOrders request={request}/>
  <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
@@ -186,7 +194,7 @@ export default function Studio({request}){
  <label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Incluye 4 mm de sangrado por lado.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
- <small>El original se queda en tu equipo. Al publicar con Gelato se envía un PNG privado y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
+ <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
  <hr/><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
@@ -195,7 +203,7 @@ export default function Studio({request}){
  <label>Producto base<select disabled={busy} value={model} onChange={e=>selectModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
  <small>Usa un modelo del mismo formato, con una sola imagen. Se copiarán sus variantes y precios. Revisa el resultado en el proveedor antes de vender. No se añade automáticamente a Shop.</small>
  <button disabled={busy} onClick={()=>connect(provider)}>Actualizar conexión</button></>}
- <button disabled={busy||!ready||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
+ <button disabled={busy||!ready||!original.current||sourceLong<2400||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
  <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
  <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
