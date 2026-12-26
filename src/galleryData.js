@@ -4,8 +4,8 @@ import {galleryDestinations,mergePhotos} from "./galleryCollections.js"
 const empty={photos:[],prices:{},collections:[],places:[],revision:""}
 export const galleryPrice=(data,id)=>data.prices?.[id]??995
 export async function fetchGallery(){
- const r=await fetch("/api/photograph?gallery=1",{cache:"no-store",signal:AbortSignal.timeout(12000)})
- if(!r.ok)throw Error("No se pudo consultar la galería")
+ const r=await fetch("/api/photograph?gallery=1",{cache:"no-store",signal:AbortSignal.timeout(25000)})
+ if(!r.ok)throw Error("No se pudo consultar la galeria (servidor "+r.status+"). Reintenta sin cerrar Studio.")
  const d=await r.json()
  if(!Array.isArray(d.photos)||typeof d.revision!=="string")throw Error("Galería no disponible")
  return d

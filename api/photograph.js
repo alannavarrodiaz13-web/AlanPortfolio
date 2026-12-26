@@ -44,5 +44,5 @@ export default async function handler(req,res){
   const verified=await stripe("/"+checkout.id)
   if(!(hosted?checkout.url:checkout.client_secret)||verified.metadata?.version!==record.version||verified.amount_total!==price||!verified.livemode)throw Error()
   return res.json(hosted?{url:checkout.url}:{secret:checkout.client_secret,session:checkout.id})
- }catch{return res.status(503).json({error:"Unavailable"})}
+ }catch(e){if(req.method==="GET"&&req.query.gallery==="1")console.error("Gallery catalog unavailable",/^R2(?:[ _][A-Z0-9_]+| [45]\d{2})$/.test(e?.message||"")?e.message:e?.name||"Error");return res.status(503).json({error:"Unavailable"})}
 }

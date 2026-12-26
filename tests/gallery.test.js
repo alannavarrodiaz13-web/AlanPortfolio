@@ -1,4 +1,5 @@
 import test from "node:test"
+import {createHash} from "node:crypto"
 import assert from "node:assert/strict"
 import {jpegInfo} from "../src/jpeg.js"
 import {publicPhoto,validPrice,manageGallery,serveGallery,gallery,findPhoto} from "../server/_private/gallery.js"
@@ -29,13 +30,14 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  const env={R2_ACCOUNT_ID:"a".repeat(32),R2_ACCESS_KEY_ID:"test-key",R2_SECRET_ACCESS_KEY:"test-secret",R2_BUCKET:"test-bucket",PRINT_SALES:"live",STRIPE_PUBLIC_KEY:"pk_live_test",STRIPE_SECRET_KEY:"rk_live_test"}
  const before=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]))
  Object.assign(process.env,env)
- const old=globalThis.fetch,files=new Map(),tag='"'+"a".repeat(32)+'"'
+ const old=globalThis.fetch,files=new Map()
+ const tagOf=f=>'"'+createHash("md5").update(f.body).digest("hex")+'"'
  t.after(()=>{globalThis.fetch=old;for(const [k,v] of Object.entries(before))if(v===undefined)delete process.env[k];else process.env[k]=v})
  globalThis.fetch=async (u,o={})=>{
   const url=new URL(u),key=decodeURIComponent(url.pathname.slice("/test-bucket/".length)),method=o.method
   if(!key){const contents=[...files].map(([key,{body}])=>"<Contents><Key>"+key+"</Key><Size>"+body.length+"</Size></Contents>").join("");return new Response("<ListBucketResult><KeyCount>"+files.size+"</KeyCount>"+contents+"<IsTruncated>false</IsTruncated></ListBucketResult>")}
-  if(method==="PUT"){if(o.headers["if-none-match"]==="*"&&files.has(key))return new Response(null,{status:412});files.set(key,{body:Buffer.from(o.body),type:o.headers["content-type"]});return new Response(null)}
-  const f=files.get(key);return f?new Response(method==="HEAD"?null:f.body,{headers:{etag:tag,"content-length":String(f.body.length),"content-type":f.type}}):new Response(null,{status:404})
+  if(method==="PUT"){if(o.headers["if-none-match"]==="*"&&files.has(key))return new Response(null,{status:412});if(o.headers["if-match"]&&(!files.has(key)||o.headers["if-match"]!==tagOf(files.get(key))))return new Response(null,{status:412});files.set(key,{body:Buffer.from(o.body),type:o.headers["content-type"]});return new Response(null)}
+  const f=files.get(key);if(o.headers?.["if-match"]&&(!f||o.headers["if-match"]!==tagOf(f)))return new Response(null,{status:412});return f?new Response(method==="HEAD"?null:f.body,{headers:{...(method==="GET"&&key==="gallery/catalog.json"||key==="gallery/quota.json"?{}:{etag:tagOf(f)}),"content-length":String(f.body.length),"content-type":f.type}}):new Response(null,{status:404})
  }
  const token=await manageGallery({action:"galleryPrepare",size:12000})
  const key=decodeURIComponent(new URL(token.uploadUrl).pathname.slice("/test-bucket/".length))
@@ -100,6 +102,7 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.equal((await findPhoto(token.id)).title,"Recovered")
  const place=await manageGallery({action:"galleryDestination",name:"Costa Rica",lat:9.93,lon:-84.08,revision:restored.revision})
  assert.deepEqual(place.places,[{name:"Costa Rica",lat:9.93,lon:-84.08}])
+ const checked=await manageGallery({action:"galleryCheck"});assert.equal(checked.ok,true);assert.equal(checked.revision,place.revision)
  assert.ok(galleryDestinations(place).find(d=>d.name==="Costa Rica").folders.includes("Costa Rica"))
  await assert.rejects(manageGallery({action:"galleryDestination",name:"Tanzania",lat:1,lon:2,revision:place.revision}),/Ya existe/)
  const sub=await manageGallery({action:"galleryCollection",parent:"Costa Rica",name:"Monteverde",revision:place.revision})

@@ -27,7 +27,7 @@ test('only six API entry points remain', () => {
 })
 
 test('Studio blocks unauthorized write actions', async () => {
-  for (const action of ['open', 'publish', 'upload', 'originalMigrate', 'originalLinkNamed', 'originalToken', 'originalVerifyDelivery', 'originalSetVerifiedSale', 'frameToken', 'shopSave', 'galleryPrepare', 'galleryPublish', 'galleryPrice', 'galleryCollection', 'galleryEdit', 'galleryReplacePrepare', 'galleryDestination', 'galleryMovePin', 'galleryUploadStatus']) {
+  for (const action of ['open', 'publish', 'upload', 'originalMigrate', 'originalLinkNamed', 'originalToken', 'originalVerifyDelivery', 'originalSetVerifiedSale', 'frameToken', 'shopSave', 'galleryPrepare', 'galleryPublish', 'galleryPrice', 'galleryCollection', 'galleryEdit', 'galleryReplacePrepare', 'galleryDestination', 'galleryMovePin', 'galleryUploadStatus', 'galleryCheck']) {
     const res = await request(studio, { method: 'POST', body: { action } })
     assert.equal(res.code, 401)
     assert.equal(res.headers['Cache-Control'], 'private, no-store')

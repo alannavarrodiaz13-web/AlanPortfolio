@@ -84,6 +84,7 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
   if(!meta.title.trim()||!validPrice(price)||(!editing&&(!file||!processed))||(file&&!approved))return
   lock(true);setSavedId(null)
   try{
+   setNote("Comprobando el catalogo antes de guardar.")
    const fresh=await refresh()
    if(editing&&fresh.revision!==baseline.current)throw Error("El catalogo cambio. Vuelve a seleccionar la fotografia para cargar su ultima version.")
    if(file&&!reuseVersion){
@@ -145,9 +146,10 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
   }catch(e){setNote(e.message)}finally{lock(false)}
  }
  const visibleProjects=projects.filter(p=>(p.title+" "+p.location).toLowerCase().includes(query.toLowerCase())||p.id===editId)
- return <details open><summary style={{cursor:"pointer",padding:"12px 0"}}>Gestionar galeria - publicar, organizar y editar fotos</summary>
+ return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Gestionar galeria - publicar, organizar y editar fotos</summary>
  <p>Sube un JPG original: Studio conserva la resolucion completa en R2 privado y genera una copia publica de hasta 1400 px, sin EXIF ni GPS.</p>
  {error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>refresh().catch(()=>{})}>Actualizar galeria</button></p>}
+ <button type="button" disabled={busy} onClick={async()=>{lock(true);setNote("Comprobando lectura y guardado sin modificar fotografias.");try{const result=await request({action:"galleryCheck"});await refresh();setNote("Almacenamiento verificado: lectura y guardado correctos. "+result.photos+" cambios de fotos y "+result.places+" destinos nuevos guardados.")}catch(e){setNote("No se pudo verificar el guardado: "+e.message)}finally{lock(false)}}}>Comprobar conexion de la galeria</button>
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" aria-pressed={!editing} onClick={()=>open("new")}>Nueva fotografia</button><button type="button" aria-pressed={editing} onClick={()=>open("edit")}>Editar existente</button></div>
  <details><summary>Crear o situar un destino en el mapa</summary><div style={{display:"grid",gap:8,paddingTop:10}}>
@@ -173,7 +175,7 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
  {!editing&&<label style={{display:"flex",alignItems:"center"}}><input type="checkbox" style={{width:"auto"}} checked={active} onChange={e=>{setActive(e.target.checked);approve(false)}}/> Activar venta digital al publicar</label>}
  {file&&<label style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" style={{width:"auto"}} checked={approved} onChange={e=>approve(e.target.checked)}/>{reuseVersion?"Confirmo que esta es la nueva imagen publica.":editing?"Confirmo sustituir la foto publica y el JPG de descarga. He revisado derechos y metadatos.":active?"Confirmo publicar y vender el JPG original. He revisado derechos y metadatos.":"Confirmo publicar la copia web con el original privado."}</label>}
  {progress!==null&&<progress value={progress} max="100" aria-label="Progreso de subida" style={{width:"100%"}}/>}
- <button type="button" disabled={!meta.title.trim()||!validPrice(price)||!!error||(!editing&&!processed)||(!!file&&!approved)} onClick={save}>{editing?"Guardar cambios":"Publicar en la galeria"}</button>
+ <button type="button" disabled={!meta.title.trim()||!validPrice(price)||(!editing&&!processed)||(!!file&&!approved)} onClick={save}>{editing?"Guardar cambios":"Publicar en la galeria"}</button>
  {file&&<button type="button" onClick={()=>onLoadOriginal(file,{title:meta.title,location:meta.location})}>Usar este original en el diseno</button>}
  <p role="status">{note}</p>{savedId&&<a href={"/#photo="+savedId} target="_blank" rel="noreferrer">Ver fotografia publicada</a>}</fieldset></details>
 }

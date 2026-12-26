@@ -45,6 +45,31 @@ export function strongTag(value){
  if(!match)throw Error("R2_ETAG")
  return '"'+(match[1]||match[2])+'"'
 }
+// A read of a JSON catalog must not depend on transport ETag headers.
+// For conditional writes use the observed strong ETag, a verified HEAD,
+// or the MD5 of the exact bytes for our own single-PUT JSON objects.
+function mutableTag(value){
+ const match=/^(?:"([a-zA-Z0-9._:+/-]{1,128})"|([a-zA-Z0-9._:+/-]{1,128}))$/.exec(value||"")
+ return match?'"'+(match[1]||match[2])+'"':null
+}
+export async function jsonRecord(path,forWrite=false){
+ const response=await object("GET",path)
+ if(!response)return {data:null,tag:null,bytes:null}
+ const bytes=Buffer.from(await response.arrayBuffer())
+ const data=JSON.parse(bytes.toString("utf8"))
+ if(!forWrite)return {data,tag:null,bytes}
+ let tag=mutableTag(response.headers.get("etag"))
+ if(!tag){
+  const head=await object("HEAD",path)
+  if(!head)throw Error("R2_RECORD_CHANGED")
+  tag=mutableTag(head.headers.get("etag"))
+  if(tag){
+   const check=await object("GET",path,undefined,{"if-match":tag})
+   if(!check||!Buffer.from(await check.arrayBuffer()).equals(bytes))throw Error("R2_RECORD_CHANGED")
+  }else tag='"'+createHash("md5").update(bytes).digest("hex")+'"'
+ }
+ return {data,tag,bytes}
+}
 export async function copyVerified(path,bytes){
  if(bytes.length<10000||bytes.length>100000000||bytes[0]!==255||bytes[1]!==216)throw Error()
  if(!await object("HEAD",path)){
@@ -80,10 +105,9 @@ async function inventory(){
 export async function reserve(path,size){
  if(path&&(!Number.isSafeInteger(size)||size<10000||size>(printPath.test(path)?150000000:100000000)))throw Error()
  for(let n=0;n<4;n++){
-  const old=await object("GET",ledger)
-  const etag=old?.headers.get("etag")
-  const pending=old?(await old.json()).pending:{}
-  if((old&&!etag)||!pending||typeof pending!=="object"||Array.isArray(pending))throw Error()
+  const {data:old,tag}=await jsonRecord(ledger,!!path)
+  const pending=old?old.pending:{}
+  if(!pending||typeof pending!=="object"||Array.isArray(pending))throw Error("R2_QUOTA_RECORD")
   const files=await inventory()
   const used=[...files.values()].reduce((a,b)=>a+b,0)
   let reserved=0
@@ -98,7 +122,6 @@ export async function reserve(path,size){
   if(pending[path]===size)return
   if(pending[path]||size>remaining||Object.keys(pending).length>=5000)throw Error("R2_LIMIT")
   pending[path]=size
-  const tag=old?strongTag(etag):null
   const headers={"content-type":"application/json",...(old?{"if-match":n%2?tag.slice(1,-1):tag}:{"if-none-match":"*"})}
   const result=await fetch(signed("PUT",ledger,300,headers),{method:"PUT",headers,body:JSON.stringify({pending}),redirect:"error",signal:AbortSignal.timeout(10000)})
   if(result.ok)return

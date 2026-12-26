@@ -23,13 +23,13 @@ export function publicPhoto(id,metadata,data={},previous=null,image=previewUrl(i
   ...(previous?.path?{path:previous.path}:{}),...(previous?.albums?{albums:previous.albums}:{}),...(previous?.width?{width:previous.width,height:previous.height}:{})}
 }
 const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{}})
-async function load(){
+async function load(forWrite=false){
  if(!r2.enabled())return {data:empty(),tag:null}
- const file=await r2.object("GET",path)
- if(!file)return {data:empty(),tag:null}
- const tag=r2.strongTag(file.headers.get("etag")),data={...empty(),...await file.json()}
- if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!Array.isArray(data.places)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("Catálogo no disponible")
- return {data,tag}
+ const {data:stored,tag,bytes}=await r2.jsonRecord(path,forWrite)
+ if(!stored)return {data:empty(),tag:null,bytes:null}
+ const data={...empty(),...stored}
+ if(!Array.isArray(data.photos)||!Array.isArray(data.collections)||!Array.isArray(data.places)||!data.versions||typeof data.prices!=="object"||typeof data.revision!=="string")throw Error("R2_CATALOG_FORMAT")
+ return {data,tag,bytes}
 }
 export async function gallery(){return (await load()).data}
 const findIn=(data,id)=>mergePhotos(builtIn,data.photos).find(p=>p.id===id)||null
@@ -44,7 +44,7 @@ async function update(data,tag){
  const headers={"content-type":"application/json",...(tag?{"if-match":tag}:{"if-none-match":"*"})}
  try{await r2.object("PUT",path,JSON.stringify(next),headers)}catch(e){
   if(!tag||!["R2 409","R2 412"].includes(e.message))throw e
-  const latest=await load();if(latest.tag!==tag||latest.data.revision!==data.revision)throw e
+  const latest=await load(true);if(latest.tag!==tag||latest.data.revision!==data.revision)throw e
   await r2.object("PUT",path,JSON.stringify(next),{...headers,"if-match":tag.slice(1,-1)})
  }
  return next
@@ -120,7 +120,19 @@ export async function manageGallery(body){
   await r2.reserve(key,size)
   return {id,version,stored:false,uploadUrl:r2.signed("PUT",key,900,{"content-length":String(size),"content-type":"image/jpeg","if-none-match":"*"})}
  }
- const {data,tag}=await load()
+ const {data,tag,bytes:catalogBytes}=await load(true)
+ if(action==="galleryCheck"){
+  if(catalogBytes){
+   const headers={"content-type":"application/json","if-match":tag}
+   try{await r2.object("PUT",path,catalogBytes,headers)}catch(e){
+    if(!["R2 409","R2 412"].includes(e.message))throw e
+    const latest=await load(true);if(latest.tag!==tag||latest.data.revision!==data.revision)throw e
+    await r2.object("PUT",path,catalogBytes,{...headers,"if-match":tag.slice(1,-1)})
+   }
+   const verified=await load();if(verified.data.revision!==data.revision||!verified.bytes.equals(catalogBytes))throw Error("R2_RECORD_CHANGED")
+  }
+  return {ok:true,revision:data.revision,photos:data.photos.length,places:data.places.length}
+ }
  if(revision!==data.revision)throw Error("La galería cambió. Actualiza antes de guardar.")
  if(action==="galleryDestination"){
   const place=newDestination(data,body.name,body.lat,body.lon)
