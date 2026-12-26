@@ -3,7 +3,7 @@ import {createHash,randomUUID} from "node:crypto"
 import {namedOriginals} from "./named-originals.js"
 import {get,head,put,issueSignedToken,presignUrl} from "@vercel/blob"
 import {generateClientTokenFromReadWriteToken} from "@vercel/blob/client"
-import {findPhoto,validPrice} from "./gallery.js"
+import {findPhoto,validPrice,currentReplacement} from "./gallery.js"
 
 const index=id=>"gallery/licenses/"+id+".json"
 const original=(id,version)=>"gallery/masters/"+id+"/"+version+".jpg"
@@ -42,6 +42,8 @@ export async function master(id){
  if(r2.enabled()){
   const entry=await r2.record(index(id))
   if(entry){
+   const replacement=await currentReplacement(id)
+   if(replacement){if(!uuid.test(replacement)||!await canonicalFile(id,replacement))throw Error("R2_VERSION");return {version:replacement,active:entry.active,storage:"r2",managed:true}}
    if(!uuid.test(entry.version)||!(entry.named?await namedSource(id,entry.version):await canonicalFile(id,entry.version)))throw Error("R2_VERSION")
    return {...entry,storage:"r2"}
   }
@@ -112,6 +114,7 @@ export async function manageOriginal({id,action,version,active,size}){
   return {state:"copied"}
  }
  if(action==="originalToken"){
+  if(await currentReplacement(id))throw Error("Usa el editor de galería para reemplazar la fotografía.")
   const version=randomUUID(),pathname=original(id,version)
   if(r2.enabled()){
    await r2.reserve(pathname,size)
@@ -125,8 +128,9 @@ export async function manageOriginal({id,action,version,active,size}){
   catch{return {r2:true,available:true,legacyUnavailable:true}}
  }
  const current=action==="originalSave"&&version?null:await master(id)
- if(action==="originalStatus")return {available:!!current,active:!!current?.active,r2:r2.enabled(),stored:current?.storage==="r2"}
+ if(action==="originalStatus")return {available:!!current,active:!!current?.active,r2:r2.enabled(),stored:current?.storage==="r2",managed:!!current?.managed}
  if(action!=="originalSave"||typeof active!=="boolean")throw Error()
+ if(version&&await currentReplacement(id))throw Error("Usa el editor de galería para reemplazar la fotografía.")
  if(version!==undefined&&(!uuid.test(version)||typeof version!=="string"))throw Error()
  const v=version||current?.version
  if(!v)throw Error()

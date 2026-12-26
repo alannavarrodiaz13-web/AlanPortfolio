@@ -17,7 +17,7 @@ export default async function handler(req,res){
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
- if(["galleryPrepare","galleryPublish","galleryPrice"].includes(action)){
+ if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection"].includes(action)){
   try{return res.json(await manageGallery(req.body))}catch(e){return res.status(e.message==="R2_LIMIT"||["R2 409","R2 412"].includes(e.message)?409:400).json({error:e.message==="R2_LIMIT"?"Límite de 9 GB en R2.":e.message.startsWith("R2 ")?"El almacén no confirmó el cambio. Actualiza y reintenta.":e.message})}
  }
  if(["paidFrames","frameDraft","frameToken"].includes(action)){

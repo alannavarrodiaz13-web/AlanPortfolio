@@ -1,9 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {jpegInfo} from "../src/jpeg.js"
-import {publicPhoto,validPrice,manageGallery,serveGallery,gallery} from "../server/_private/gallery.js"
-import {delivery} from "../server/_private/originals.js"
+import {publicPhoto,validPrice,manageGallery,serveGallery,gallery,findPhoto} from "../server/_private/gallery.js"
+import {delivery,master,manageOriginal} from "../server/_private/originals.js"
 import {countries,countryPrice,validCountry} from "../src/countries.js"
+import {mergePhotos,galleryDestinations} from "../src/galleryCollections.js"
+import {projects as builtIn} from "../src/data.js"
 import {suggested} from "../src/catalog.js"
 function jpeg(w,h,n=100){
  const b=Buffer.alloc(n)
@@ -52,4 +54,41 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.equal((await delivery(session)).size,12000)
  await assert.rejects(delivery({...session,amount_total:1495}))
  await assert.rejects(manageGallery({action:"galleryPrice",id:token.id,price:1495,revision:""}),/cambió/)
+ const folder=await manageGallery({action:"galleryCollection",parent:"Tanzania",name:"New wildlife",revision:changed.revision})
+ assert.equal(galleryDestinations(folder)[0].folders.at(-1),"New wildlife")
+ await assert.rejects(manageGallery({action:"galleryCollection",parent:"Catalunya",name:"new wildlife",revision:folder.revision}),/Ya existe/)
+ await assert.rejects(manageGallery({action:"galleryCollection",parent:"Tanzania",name:"ALL",revision:folder.revision}),/Ya existe/)
+ const edited=await manageGallery({action:"galleryEdit",id:1,price:995,revision:folder.revision,metadata:{title:"Edited built-in",location:"New wildlife",story:"Updated description",camera:"Sony",settings:{iso:"100"}}})
+ assert.equal((await findPhoto(1)).title,"Edited built-in")
+ assert.equal((await findPhoto(1)).location,"New wildlife")
+ assert.equal((await findPhoto(1)).image,builtIn[0].image)
+ assert.equal(mergePhotos(builtIn,edited.photos).length,50)
+ assert.equal(mergePhotos(builtIn,edited.photos).find(p=>p.id===1).story,"Updated description")
+ const replacement=await manageGallery({action:"galleryReplacePrepare",id:token.id,size:16000})
+ const newKey=decodeURIComponent(new URL(replacement.uploadUrl).pathname.slice("/test-bucket/".length))
+ files.set(newKey,{body:jpeg(6000,4000,16000),type:"image/jpeg"})
+ const newPreview=jpeg(1100,733,20000).toString("base64")
+ const replaced=await manageGallery({action:"galleryEdit",id:token.id,version:replacement.version,price:1495,revision:edited.revision,metadata:{title:"Retouched",location:"New wildlife",story:"New"},preview:newPreview})
+ assert.equal(replaced.versions,undefined)
+ assert.equal((await master(token.id)).version,replacement.version)
+ assert.equal((await master(token.id)).active,true)
+ assert.equal((await delivery(session)).size,12000)
+ assert.equal((await delivery({...session,metadata:{...session.metadata,version:replacement.version}})).size,16000)
+ const newPhoto=(await findPhoto(token.id)),v=new URL(newPhoto.image,"https://example.com").searchParams.get("v")
+ assert.notEqual(v,replacement.version)
+ await serveGallery({query:{preview:String(token.id),v}},res)
+ assert.equal(jpegInfo(res.bytes).width,1100)
+ assert.match(res.headers["Cache-Control"],/immutable/)
+ await serveGallery({query:{gallery:"1"}},res)
+ assert.equal(res.data.versions,undefined)
+ assert.equal(res.data.photos.find(p=>p.id===token.id).version,undefined)
+ const forbidden={...res,code:undefined}
+ await serveGallery({query:{preview:String(token.id),v:replacement.version}},forbidden)
+ assert.equal(forbidden.code,404)
+ await assert.rejects(manageOriginal({action:"originalToken",id:token.id,size:16000}),/editor de galería/)
+ await manageOriginal({action:"originalSetVerifiedSale",id:token.id,active:false})
+ assert.equal((await master(token.id)).version,replacement.version)
+ assert.equal((await master(token.id)).active,false)
+ assert.equal((await delivery(session)).size,12000)
+
 })

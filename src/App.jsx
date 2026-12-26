@@ -1,12 +1,13 @@
 import PhotoPurchase,{Download} from "./PhotoPurchase"
 import Arrow from "./Arrow";
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
-import { projects as baseProjects, destinations, inFolder } from "./data";
+import { projects as baseProjects, inFolder } from "./data";
 import Shop from "./Shop";
 import Atlas from "./Atlas";
 import "./App.css";
 import "./atlas.css";
 import {useGallery} from "./galleryData.js";
+import SmoothPhoto from "./SmoothPhoto.jsx";
 import PhotoLicense from "./PhotoLicense.jsx";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
@@ -17,7 +18,7 @@ function App() {
 }
 function Portfolio(){
 
-const {projects}=useGallery();
+const {projects,destinations,data}=useGallery();
 const origin=useRef(null), gesture=useRef(null), restore=useRef(null);
 const [atlas,setAtlas] = useState(true);
 const [page, setPage] = useState(location.hash==="#shop"?"shop":"home");
@@ -60,14 +61,7 @@ const featuredTitles = [
 "Elephants",
 ];
 
-const featuredProjects = featuredTitles
-.map((title) =>
-projects.find(
-(project) =>
-project.title.toLowerCase() === title.toLowerCase()
-)
-)
-.filter(Boolean);
+const featuredProjects = featuredTitles.map(title=>baseProjects.find(p=>p.title.toLowerCase()===title.toLowerCase())?.id).map(id=>projects.find(p=>p.id===id)).filter(Boolean);
 
 
 
@@ -83,6 +77,8 @@ const closePhoto=()=>{if(location.hash.startsWith("#photo="))history.replaceStat
 const openPhoto=(p,e)=>{origin.current={id:p.id,top:e.currentTarget.getBoundingClientRect().top};setSelectedProject(p)};
 const sequence=selectedLocation?projects.filter(p=>p.location===selectedLocation):selectedProject&&filteredProjects.some(p=>p.id===selectedProject.id)?filteredProjects:selectedProject?projects.filter(p=>p.location===selectedProject.location):[];
 const photoIndex=sequence.findIndex(p=>p.id===selectedProject?.id);
+const before=sequence[photoIndex-1]?.image,after=sequence[photoIndex+1]?.image;
+useEffect(()=>{if(!selectedProject)return;for(const src of [before,after])if(src){const img=new Image();img.decoding="async";img.src=src;img.decode?.().catch(()=>{})}},[selectedProject?.id,before,after]);
 const movePhoto=step=>{const next=sequence[photoIndex+step];if(next)setSelectedProject(next)};
 useEffect(()=>{if(!selectedProject)return;const key=e=>{if(e.target instanceof HTMLElement&&(e.target.closest("dialog,input,select,textarea,button,a")||e.target.isContentEditable))return;if(e.key==="ArrowLeft")movePhoto(-1);else if(e.key==="ArrowRight")movePhoto(1);else if(e.key==="Escape")closePhoto();else return;e.preventDefault()};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[selectedProject,photoIndex,sequence]);
 const openHome = () => {
@@ -228,7 +224,7 @@ return ( <div onClickCapture={e=>{
 
       <main>
 
-        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap} galleryProjects={projects}/> :
+        {atlas ? <Atlas explore={selectWorksCategory} showMap={showMap} galleryProjects={projects} galleryDestinations={destinations}/> :
           <section className="collection">
             <button className="back" aria-label={parent?.name ?? "Portfolio"} onClick={()=>parent ? selectWorksCategory(parent.name.toUpperCase()) : openHome()}><Arrow direction="left"/></button>
             <h1>{destination?.name ?? worksFilter.toLowerCase()}</h1>
@@ -241,7 +237,7 @@ return ( <div onClickCapture={e=>{
             const photos=filteredProjects.filter(p=>inFolder(p,folder));
             const cover=photos.find(p=>p.id===(folder==="Serengeti"?1:34)) ?? photos[0];
             return <button key={folder} onClick={()=>selectWorksCategory(folder.toUpperCase())}>
-              <span className="folder-cover">{cover ? <img src={cover.image} alt=""/> :
+              <span className="folder-cover">{cover ? <SmoothPhoto key={cover.image} src={cover.image} alt="" loading="lazy"/> :
                 <svg viewBox="0 0 64 48" width="56" aria-hidden="true"><path d="M4 13V9Q4 5 9 5H25L32 12H55Q60 12 60 17V38Q60 43 55 43H9Q4 43 4 38Z M4 17H60" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>}</span>
               <span className="folder-title">{folder} <Arrow direction="upRight"/></span>
               <small className="photograph-count">{photos.length ? photos.length+" photograph"+(photos.length===1?"":"s") : "Coming soon"}</small>
@@ -259,7 +255,7 @@ return ( <div onClickCapture={e=>{
 
           <div className="featured-grid">
 
-            {filteredProjects.map((project) => (
+            {filteredProjects.map((project,index) => (
 
               <article
                 className="photo-card"
@@ -271,8 +267,8 @@ return ( <div onClickCapture={e=>{
 
                 <div className="image-wrapper">
 
-                  <img
-                    loading="lazy" src={project.image}
+                  <SmoothPhoto key={project.image}
+                    loading={index<4?"eager":"lazy"} src={project.image}
                     alt={project.title}
                   />
 
@@ -301,7 +297,7 @@ return ( <div onClickCapture={e=>{
 
                   {worksFilter === "FEATURED" && (
                     <p>
-                      {featuredDescriptions[project.title]}
+                      {data.photos.some(p=>p.id===project.id)?project.story:featuredDescriptions[project.title]}
                     </p>
                   )}
 
@@ -384,8 +380,8 @@ return ( <div onClickCapture={e=>{
 
                 <div className="image-wrapper">
 
-                  <img
-                    src={project.image}
+                  <SmoothPhoto key={project.image}
+                    loading="lazy" src={project.image}
                     alt={project.title}
                   />
 
@@ -436,18 +432,16 @@ return ( <div onClickCapture={e=>{
 
 <div className="project-image swipe-photo" onTouchStart={e=>{if(e.touches.length===1)gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};else gesture.current=null}} onTouchEnd={e=>{const start=gesture.current;gesture.current=null;if(!start)return;const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)movePhoto(dx<0?1:-1)}} onTouchCancel={()=>gesture.current=null}>
 
-  <img
-    src={selectedProject.image}
+  <SmoothPhoto key={selectedProject.image}
+    fetchPriority="high" src={selectedProject.image} width={selectedProject.width} height={selectedProject.height}
     alt={selectedProject.title}
     onContextMenu={(e) => e.preventDefault()}
   />
 
-{sequence.length>1&&<div className="photo-navigation"><button aria-label="Previous photograph" disabled={photoIndex<=0} onClick={()=>movePhoto(-1)}><Arrow direction="left"/></button><span>{photoIndex+1} / {sequence.length}</span><button aria-label="Next photograph" disabled={photoIndex>=sequence.length-1} onClick={()=>movePhoto(1)}><Arrow direction="right"/></button></div>}
+{sequence.length>1&&<div className="photo-navigation"><button aria-label="Previous photograph" disabled={photoIndex<=0} onClick={()=>movePhoto(-1)}><Arrow direction="left"/></button><button aria-label="Next photograph" disabled={photoIndex>=sequence.length-1} onClick={()=>movePhoto(1)}><Arrow direction="right"/></button></div>}
 </div>
 
-<p className="image-note">
-  Web resolution
-</p>
+<div className="image-meta"><p className="image-note">Web resolution</p>{sequence.length>1&&<span className="photo-position" aria-live="polite">{photoIndex+1} / {sequence.length}</span>}</div>
       <PhotoPurchase key={selectedProject.id} photo={selectedProject}/>
       <div className="project-details">
 

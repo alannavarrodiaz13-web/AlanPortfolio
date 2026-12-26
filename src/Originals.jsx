@@ -27,7 +27,7 @@ export default function Originals({request,onLoadOriginal,gallery}){
  useEffect(()=>{if(!busy)request({action:"originalUsage"}).then(meter).catch(()=>meter(null))},[busy])
  const photo=projects.find(p=>p.id===id),file=matches[id]?.file
  const check=async id=>{const r=await request({action:"originalStatus",id});update(s=>({...s,[id]:r}));return r}
- useEffect(()=>{check(id).catch(()=>status("No se pudo consultar el original."))},[id])
+ useEffect(()=>{check(id).catch(()=>status("No se pudo consultar el original."))},[id,data.revision])
  async function scan(files){
   lock(true)
   try{
@@ -183,8 +183,9 @@ export default function Originals({request,onLoadOriginal,gallery}){
  <select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>
  <small>{file?file.name:"Sin candidato seleccionado"} · {states[id]?.legacyUnavailable?"Vercel no disponible":states[id]?.active?"En venta":states[id]?.available?"En pausa":"Sin venta activa"}</small>
- <label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
- <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por "+price(id)+"?"))publish(true,true)}}>Subir y activar descarga</button>
+ {!states[id]?.managed&&<><label>Elegir JPG manualmente<input type="file" accept="image/jpeg" onChange={e=>{const f=e.target.files[0];if(f)save({...matches,[id]:{file:f}});e.target.value=""}}/></label>
+ <button disabled={!file} onClick={()=>{if(confirm("¿Vender "+file.name+" como "+photo.title+" por "+price(id)+"?"))publish(true,true)}}>Subir y activar descarga</button></>}
+ {states[id]?.managed&&<small>Para cambiar la foto y el archivo de descarga juntos, usa el editor de galería.</small>}
  {states[id]?.available&&!states[id]?.legacyUnavailable&&<button onClick={()=>publish(!states[id].active,false)}>{states[id].active?"Pausar descarga":"Reactivar descarga"}</button>}
  <details><summary>Importar originales verificados por número</summary>
  <p>Usa el número de la foto como nombre, por ejemplo 1.jpg para Elephants. Se contrasta el contenido y se omiten los originales ya guardados.</p>

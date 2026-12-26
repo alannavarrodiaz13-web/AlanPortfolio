@@ -1284,9 +1284,18 @@ width: 82px;
 /* Gallery navigation and visual hierarchy */
 .site .collection .photograph-count,.site .folders .photograph-count{color:#879299}
 .swipe-photo{position:relative;touch-action:pan-y pinch-zoom}
-.photo-navigation{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:4px 8px;border-radius:32px;background:#fffffff0;color:#25382e;box-shadow:0 2px 15px #17281d15;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.photo-navigation button{border:0;background:transparent;color:inherit;padding:8px;display:grid;place-items:center;cursor:pointer}
-.photo-navigation button:disabled{opacity:.3;cursor:default}
+.photo-navigation{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 6px;pointer-events:none}
+.photo-navigation button{border:0;border-radius:50%;background:#ffffff73;color:#25382e;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;pointer-events:auto;transition:background .18s}
+.photo-navigation button:hover,.photo-navigation button:focus-visible{background:#ffffffe6}
+.photo-navigation button:disabled{visibility:hidden;pointer-events:none}
+.image-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.photo-position{font-size:11px;font-variant-numeric:tabular-nums;color:#879299;white-space:nowrap;letter-spacing:.03em}
+.image-meta .image-note{width:auto;text-align:left}
+img.smooth-photo,.image-wrapper img.smooth-photo,.folder-cover img.smooth-photo{opacity:0;transition:opacity .22s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+img.smooth-photo.is-ready,.image-wrapper img.smooth-photo.is-ready,.folder-cover img.smooth-photo.is-ready{opacity:1}
+.project-image{min-height:120px}
+@media (max-width:600px){.photo-navigation{padding:0 3px}.photo-navigation button{width:34px;height:34px;background:#ffffff65}}
+@media (prefers-reduced-motion:reduce){img.smooth-photo,.image-wrapper img.smooth-photo,.folder-cover img.smooth-photo{transition:none}}
 .photo-license{font:inherit;text-align:left;color:inherit;background:transparent;border:0;text-decoration:underline;cursor:pointer;padding:0}
 .license-dialog{max-width:min(540px,90vw);border:0;border-radius:18px;padding:28px;color:#25382e;background:#fcfcfa;font:15px/1.6 Arial,sans-serif;box-shadow:0 14px 80px #0003}
 .license-dialog::backdrop{background:#0007}.license-dialog h2{font:27px Georgia;margin-bottom:14px}.license-dialog ul{padding-left:20px;margin:12px 0}.license-dialog button{margin-top:12px;border:1px solid currentColor;border-radius:24px;padding:8px 18px;background:transparent;cursor:pointer}.license-accept{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;margin:12px 0}.license-accept input{margin-top:3px;flex-shrink:0}

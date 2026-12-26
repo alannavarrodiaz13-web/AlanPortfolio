@@ -94,10 +94,10 @@ test('R2 signing permits only verified named originals with correctly encoded pa
   const calls = []
   globalThis.fetch = async (url, options) => {
     calls.push(options.method)
-    if (new URL(url).pathname.includes('/licenses/')) return new Response(null, {status: 404})
+    if (new URL(url).pathname.includes('/licenses/') || new URL(url).pathname.endsWith('/gallery/catalog.json')) return new Response(null, {status: 404})
     return new Response('incorrect content', {headers: {'content-type': 'image/jpeg', 'content-length': String(namedOriginals[3].size)}})
   }
   t.after(() => { globalThis.fetch = originalFetch })
   await assert.rejects(manageOriginal({action:'originalLinkNamed',id:3}))
-  assert.deepEqual(calls, ['GET', 'GET'])
+  assert.deepEqual(calls, ['GET', 'GET', 'GET'])
 })

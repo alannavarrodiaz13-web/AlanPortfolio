@@ -1,5 +1,6 @@
 import Arrow from "./Arrow";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import SmoothPhoto from "./SmoothPhoto.jsx";
 import Freedom from "./Freedom";
 import {destinations,projects,inFolder} from "./data";
 import {createGlobe} from "./earth";
@@ -216,7 +217,7 @@ function PortfolioTitle(){
   </>;
 }
 
-export default function Atlas({explore,showMap,galleryProjects=projects}){
+export default function Atlas({explore,showMap,galleryProjects=projects,galleryDestinations=destinations}){
   if(!showMap)return <section className="atlas nature">
     <Freedom/>
     <div className="caption intro">
@@ -235,7 +236,7 @@ export default function Atlas({explore,showMap,galleryProjects=projects}){
     <Globe explore={explore}/>
   </section>
   <section className="journeys" aria-label="Destinations">
-    {destinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects}/>)}
+    {galleryDestinations.map(d=><Ticket key={d.name} destination={d} explore={explore} galleryProjects={galleryProjects}/>)}
   </section></>
 }
 
@@ -249,6 +250,7 @@ function Ticket({destination,explore,galleryProjects}){
   const [index,setIndex]=useState(0);
   function step(direction){
     const row=strip.current;
+    if(row.children.length<2)return;
     const stride=row.children[1].offsetLeft-row.children[0].offsetLeft;
     row.scrollBy({left:stride*direction,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
   }
@@ -321,6 +323,7 @@ function Ticket({destination,explore,galleryProjects}){
       <div className="filmstrip" ref={strip} tabIndex={0} role="region" aria-label={name+" photographs"}
         onScroll={e=>{
           const row=e.currentTarget;
+          if(row.children.length<2)return;
           setIndex(Math.round(row.scrollLeft/(row.children[1].offsetLeft-row.children[0].offsetLeft)));
         }}
         onPointerDown={e=>{
@@ -332,11 +335,11 @@ function Ticket({destination,explore,galleryProjects}){
         }}
         onPointerMove={e=>{if(mouse.current)e.currentTarget.scrollLeft=mouse.current.left+mouse.current.x-e.clientX}}
         onLostPointerCapture={e=>{mouse.current=null;e.currentTarget.classList.remove("pulling")}}>
-        {photos.map(p=><img key={p.id} draggable={false} loading="lazy" src={p.image} alt={p.title}/>)}
+        {photos.map(p=><SmoothPhoto key={p.image} draggable={false} loading="lazy" src={p.image} alt={p.title}/>)}
       </div>
       <div className="strip-controls">
         <button aria-label={"Previous "+name+" photograph"} onClick={()=>step(-1)}><Arrow direction="left"/></button>
-        <span>{index+1} / {photos.length}</span>
+        <span>{photos.length?Math.min(index+1,photos.length):0} / {photos.length}</span>
         <button aria-label={"Next "+name+" photograph"} onClick={()=>step(1)}><Arrow/></button>
       </div>
     </div>
