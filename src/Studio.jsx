@@ -4,6 +4,7 @@ import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {automatePrices} from "./autoPricing.js"
+import {loadSupplierSelection,publishRequirements} from "./supplierSelection.js"
 import "./studio.css"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
@@ -123,26 +124,45 @@ export default function Studio({request}){
  },[pending,request,editing,retryPending])
  const [provider,selectProvider]=useState("Gelato"),[shop,selectShop]=useState(""),[model,selectModel]=useState("")
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
+ const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null)
  const external=provider!=="Gelato"
- async function connect(provider,shop=""){
-  selectProvider(provider);selectShop(shop);selectModel("");setModels([]);notify("")
-  if(!shop)setShops([])
-  if(provider==="Gelato")return
-  B(true)
+ const requirements=publishRequirements({provider,shop,model,modelCheck,ready,hasOriginal:!!original.current,sourceLong,title,format,paper,pending})
+ async function verifyModel(nextProvider,nextShop,nextModel){
+  setModelCheck(null)
+  if(nextProvider!=="Printify"||!nextShop||!nextModel)return
+  setSupplierNote("Comprobando las variantes y el área de impresión del modelo…")
   try{
-   const r=await request({action:"supplierList",provider,shop})
-   if(r.error){notify(r.error);return}
-   if(r.shops)setShops(r.shops)
-   if(r.models)setModels(r.models)
-   notify(r.shops?"Elige la tienda.":r.models.length?"Elige un producto base.":"Crea primero un producto base en "+provider+".")
-  }catch(e){notify(e.message)}finally{B(false)}
+   const r=await request({action:"supplierList",provider:nextProvider,shop:nextShop,model:nextModel})
+   if(r.error||!r.model?.ok)throw Error(r.error||"Printify no confirmó la plantilla.")
+   setModelCheck({shop:nextShop,model:nextModel,ok:true})
+   setSupplierNote("Conexión correcta · "+r.model.variants+" variantes activas. Modelo compatible con un solo diseño.")
+  }catch(e){setModelCheck({shop:nextShop,model:nextModel,ok:false,message:e.message});setSupplierNote("No se puede utilizar este modelo: "+e.message)}
+ }
+ async function connect(nextProvider,nextShop="",previousModel=""){
+  selectProvider(nextProvider);setModelCheck(null);notify("")
+  if(nextProvider==="Gelato"){selectShop("");selectModel("");setShops([]);setModels([]);setSupplierNote("");return}
+  setSupplierBusy(true);setSupplierNote("Conectando con "+nextProvider+"…")
+  try{
+   const r=await loadSupplierSelection(request,nextProvider,nextShop,previousModel)
+   setShops(r.shops);selectShop(r.shop);setModels(r.models);selectModel(r.model)
+   setSupplierNote(r.error||(!r.shop&&nextProvider==="Printify"?(r.shops.length?"Conectado. Elige la tienda.":"No hay tiendas de Printify disponibles."):r.models.length?"Conectado · "+r.models.length+" productos base. Elige el que quieras copiar.":"La tienda no tiene productos base. Crea y guarda uno en Printify, y vuelve a actualizar sus productos."))
+   if(r.model)await verifyModel(nextProvider,r.shop,r.model)
+  }catch(e){setSupplierNote("No se pudo actualizar: "+e.message)}
+  finally{setSupplierBusy(false)}
+ }
+ async function chooseModel(nextModel){
+  selectModel(nextModel);setModelCheck(null);setSupplierNote("")
+  if(!nextModel)return
+  setSupplierBusy(true)
+  try{await verifyModel(provider,shop,nextModel)}finally{setSupplierBusy(false)}
  }
  async function publish(){
-  if(!title.trim()||!ready||busy||pricing||(!external&&pending))return
+  if(busy||pricing||supplierBusy)return
+  if(requirements.length){notify(requirements.join(" "));return}
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
   const kind=paper?(vertical?"portrait":"landscape"):format
   const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
-  if(!confirm(external?"¿Crear "+label+" en "+provider+" usando las variantes y precios del modelo seleccionado? Comprueba el encuadre allí antes de vender.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
+  if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando las variantes y precios del modelo seleccionado? No se publicará en el canal de venta. Revisa el encuadre en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
    notify("Preparando el archivo de impresión…")
@@ -155,7 +175,7 @@ export default function Studio({request}){
    notify("Enviando el PNG al almacén privado…")
    await uploadPrivate(data,file,"image/png")
    notify("Creando el producto en "+provider+"…")
-   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop});if(external){notify("Creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se publica automáticamente en Shop.");return}track(result.id)
+   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop});if(external){notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se ha publicado ni cobrado nada.");return}track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -220,13 +240,19 @@ export default function Studio({request}){
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
- </div><div className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
- {external&&<>
- {provider==="Printify"&&<label>Tienda de Printify (p. ej. KYSSD)<select disabled={busy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
- <label>Producto base<select disabled={busy} value={model} onChange={e=>selectModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
- <small>Elige la tienda (puede ser KYSSD) y un producto base del mismo formato, con una sola imagen. Printify crea una copia dentro de esa tienda, con sus variantes y precios. Revisa el resultado en Printify: no se conecta automáticamente con este Shop ni publica en tu canal de venta. Los precios automáticos solo están disponibles para Gelato.</small>
- <button disabled={busy} onClick={()=>connect(provider)}>Actualizar conexión</button></>}
- <button disabled={busy||pricing||(!external&&!!pending)||!ready||!original.current||sourceLong<2400||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
+ </div><div className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
+ {external&&<div className="supplierSetup">
+ {provider==="Printify"&&<label>Tienda de Printify<select disabled={busy||supplierBusy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select></label>}
+ <label>Producto base<select disabled={busy||supplierBusy||provider==="Printify"&&!shop||!models.length} value={model} onChange={e=>chooseModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={String(m.id)}>{m.name}</option>)}</select></label>
+ <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. No se añadirá a Shop ni se publicará en el canal conectado a esa tienda.</small>
+ <button type="button" disabled={busy||supplierBusy} onClick={()=>connect(provider,shop,model)}>{supplierBusy?"Consultando Printify…":"Actualizar tiendas y productos"}</button>
+ <p role="status" className="supplierStatus">{supplierNote}</p>
+ <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Abrir Printify para crear o revisar un producto base ↗</a></div>}
+ <div className="studioPublishChecklist"><h3>Antes de publicar</h3>
+ {requirements.length?<ul>{requirements.map(message=><li key={message}>{message}</li>)}</ul>:<p className="supplierReady">Todo listo para crear el producto.</p>}
+ {!original.current&&<button type="button" disabled={busy||supplierBusy} onClick={()=>fileInput.current.click()}>Cargar JPG original</button>}
+ </div>
+ <button disabled={busy||pricing||supplierBusy||requirements.length>0} onClick={publish}>{busy?"Preparando producto…":external?"Crear borrador en "+provider:"Publicar en Gelato y Shop"}</button>
  <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Cuando Gelato active el producto, se calculan y publican automáticamente los precios verificados con 6 € de beneficio estimado. Mantén Studio abierto; si sales, continúa al volver."}</small>
  <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
