@@ -6,7 +6,6 @@ import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
 import Cart,{BagIcon} from './Cart.jsx';
-import DeliveryEstimate from './DeliveryEstimate.jsx'
 import {readCart,writeCart,addLine,lineKey,maxLines,maxQuantity} from './cart.js';
 
 import {designs} from "./designs";
@@ -146,7 +145,6 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
     {destinations.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{destinations.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
     {unavailable?<small role="status">This option is unavailable in {countries[country]}. Choose another size or delivery country.</small>:active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
-    {!editor&&price&&card.sale&&<DeliveryEstimate productId={p.id} variantId={variant.id} country={country} frame={frame}/>}
   </div>}
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
  </article>

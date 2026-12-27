@@ -1,4 +1,4 @@
-import {validCountry,countryPrice} from "../src/countries.js"
+import {countries,validCountry,countryPrice} from "../src/countries.js"
 import {validateFrame} from "../server/_private/frames.js"
 import {catalog} from "../server/lib/showcase.js"
 import {getGelatoApiKey,listStoreProducts} from "../server/lib/gelato.js"
@@ -9,8 +9,8 @@ import {validCart,cartAmount,validLine} from '../src/cart.js'
 import {cartTracking,publicOrderRef} from "../server/_private/tracking.js"
 import {isLinkedPrint,linkedSupplierVariant,linkedProvider,linkedPrintifyRef,linkedProductIds} from '../src/linkedPrints.js'
 
-async function gelato(url,body){
- const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})
+async function gelato(url,body,signal=AbortSignal.timeout(8500)){
+ const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal,...(body?{method:"POST",body:JSON.stringify(body)}:{})})
  if(!response.ok)throw Error("Gelato "+response.status)
  return response.json()
 }
@@ -31,8 +31,8 @@ export async function quote(productId,res,country="ES",variantId){
 export function deliveryRange(min,max){
  return Number.isInteger(min)&&Number.isInteger(max)&&min>=1&&max>=min&&max<=120?{min,max}:null
 }
-export function gelatoDelivery(freight,uid){
- const methods=freight.prices?.find(x=>x.productUid===uid)?.quantities?.find(q=>q.quantity===1)?.methods||[]
+export function gelatoDelivery(freight,uid,quantity=1){
+ const methods=freight?.prices?.find(x=>x.productUid===uid)?.quantities?.find(q=>q.quantity===quantity)?.methods||[]
  const standard=methods.filter(m=>m.type==="normal"&&Number.isFinite(m.avgPrice)&&m.avgPrice>=0).sort((a,b)=>a.avgPrice-b.avgPrice)
  const method=standard[0]
  const range=deliveryRange(method?.minDays,method?.maxDays)
@@ -160,7 +160,55 @@ export async function resolveLine(line,country,cards,getProduct,listProducts,che
  const frameProduct=card.frameRefs?.[variantId+'-'+frame]
  if(frame&&provider==='Gelato'&&!await checkFrame(productId,variantId,frame,frameProduct))return null
  const title=(card.title+' · '+(link?.title||variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
- return {amount,quantity,title,metadata:{productId,variantId,country,provider,...(link&&provider==='Gelato'?{gelatoProduct:link.productId,gelatoVariant:link.variantId}:{}),...(printifySource?{printifyProduct:printifySource.product,printifyShop:printifySource.shop,...(link?{printifyVariant:link.variantId}:{})}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
+ const deliverySource=provider==='Gelato'?{provider,uid:frame?frameProduct:variant.productUid,productId:link?.productId||productId,variantId:link?.variantId||variantId}:provider==='Printify'&&printifySource?{provider,blueprint:product.blueprint_id,printProvider:product.print_provider_id,variant:String(variant.id)}:null
+ return {amount,quantity,title,deliverySource,metadata:{productId,variantId,country,provider,...(link&&provider==='Gelato'?{gelatoProduct:link.productId,gelatoVariant:link.variantId}:{}),...(printifySource?{printifyProduct:printifySource.product,printifyShop:printifySource.shop,...(link?{printifyVariant:link.variantId}:{})}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
+}
+// Quotes for checkout are based exclusively on the already validated supplier
+// references. They never affect the charged price or transmit an address.
+export async function checkoutDeliveryEstimates(lines,country,{readGelato=gelato,readPrintify=async(blueprint,provider,signal)=>{
+ const r=await fetch("https://api.printify.com/v2/catalog/blueprints/"+blueprint+"/print_providers/"+provider+"/shipping/standard.json",{headers:{Authorization:"Bearer "+process.env.PRINTIFY_API_TOKEN},signal})
+ return r.ok?r.json():null
+}}={}){
+ const signal=AbortSignal.timeout(4500),memo=new Map()
+ const once=(key,fn)=>{if(!memo.has(key))memo.set(key,Promise.resolve().then(fn).catch(()=>null));return memo.get(key)}
+ return Promise.all(lines.map(async line=>{
+  try{
+   const src=line.deliverySource
+   if(src?.provider==='Printify'&&Number.isSafeInteger(src.blueprint)&&Number.isSafeInteger(src.printProvider)&&src.variant){
+    const rates=await once('printify:'+src.blueprint+':'+src.printProvider,()=>readPrintify(src.blueprint,src.printProvider,signal))
+    return printifyDelivery(rates,src.variant,country)
+   }
+   if(src?.provider!=='Gelato')return null
+   let uid=src.uid
+   if(!uid&&src.productId&&src.variantId){
+    const product=await once('gelato-product:'+src.productId,()=>readGelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+src.productId,undefined,signal))
+    uid=product?.variants?.find(v=>v.id===src.variantId&&(!v.connectionStatus||v.connectionStatus==='connected'))?.productUid
+   }
+   if(typeof uid!=='string'||!uid||signal.aborted)return null
+   const quantity=line.quantity
+   const freight=await once('gelato-rate:'+uid+':'+quantity,()=>readGelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:'EUR',isPrivate:true,products:[{productUid:uid,quantities:[quantity]}]},signal))
+   return gelatoDelivery(freight,uid,quantity)
+  }catch{return null}
+ }))
+}
+export function checkoutDeliveryMessage(lines,estimates,country){
+ const clean=value=>String(value||'').replace(/[\[\]<>*_\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,40)
+ const labels=lines.map((_,i)=>{
+  const estimate=estimates[i],range=deliveryRange(estimate?.min,estimate?.max)
+  if(!range)return 'delivery estimate unavailable'
+  const days=range.min===range.max?String(range.min):range.min+'-'+range.max
+  if(estimate.basis==='production-and-delivery')return days+' calendar days (production + delivery)'
+  if(estimate.basis==='shipping')return 'typically 2-7 business days of production + '+days+' days shipping'
+  return 'delivery estimate unavailable'
+ })
+ const details=labels.every(l=>l===labels[0])?labels[0]:lines.map((line,i)=>(clean(line.title)||'Item '+(i+1))+': '+labels[i]).join('\n')
+ return 'Estimated delivery to '+countries[country]+' (standard shipping included):\n'+details+'\nEstimates start when items are sent for production; dates vary by address and are not guaranteed.'+(lines.length>1?' Items may arrive separately.':'')
+}
+export async function addCheckoutDelivery(body,lines,country,deps){
+ const estimates=await checkoutDeliveryEstimates(lines,country,deps)
+ // Stripe renders this beside the delivery address in its own checkout,
+ // before payment. Shipping is already included in the item prices.
+ body.set('custom_text[shipping_address][message]',checkoutDeliveryMessage(lines,estimates,country))
 }
 const stripeHeaders=key=>({Authorization:'Bearer '+key,'Stripe-Version':'2024-06-20'})
 export default async function checkout(req,res){
@@ -202,6 +250,7 @@ export default async function checkout(req,res){
     body.set('metadata[cart'+i+']',compact);body.set('metadata[cartTitle'+i+']',l.title)
     for(const [k,v] of Object.entries(m))body.set(root+'[price_data][product_data][metadata]['+k+']',v)
    }
+   await addCheckoutDelivery(body,resolved,country)
    const response=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:stripeHeaders(key),body,signal:AbortSignal.timeout(10000)})
    const s=await response.json();if(response.ok&&s.url&&typeof s.id==='string')return res.json({url:s.url,session:s.id})
   }catch{}
@@ -230,6 +279,7 @@ export default async function checkout(req,res){
   for(const [k,v] of Object.entries({...metadata,revision})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
+  await addCheckoutDelivery(body,[resolved],country)
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{
    method:"POST",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2024-06-20"},body,signal:AbortSignal.timeout(10000)
   })
