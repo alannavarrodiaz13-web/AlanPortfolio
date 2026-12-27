@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {applyCountryQuotes,automatePrices} from '../src/autoPricing.js'
+import {applyCountryQuotes,automatePrices,consultGelatoProduct} from '../src/autoPricing.js'
 import {priceBreakdown} from '../src/priceMath.js'
 import {countries,countryPrice} from '../src/countries.js'
 import {shopVariants} from '../src/catalog.js'
@@ -31,4 +31,27 @@ test('new product gets verified prices for every country and no existing price i
  assert.equal(result.cards.p.prices.a4,1234)
  assert.equal(seen.length,Object.keys(countries).length-1)
  for(const c of seen)assert.ok(priceBreakdown(countryPrice(result.cards.p,c,'a4'),900,300).profit>=600)
+})
+test('one product queries every country and visible Gelato variant, computes chosen margin, and preserves paused sale and failed country',async()=>{
+ const phone={id:'phone',phone:true,title:'Case',variants:[{id:'16',title:'iPhone 16'},{id:'15',title:'iPhone 15'},{id:'11',title:'iPhone 11'},{id:'external',title:'iPhone 14'}]}
+ const c={title:'Case',views:[view('Mockup')],sale:false,disabled:['11'],providers:{external:'Printify'},prices:{16:3100,external:3400},international:{CA:{16:4500}}}
+ const seen=[],progress=[],snapshots=[]
+ const result=await consultGelatoProduct({p:phone,card:c,apply:true,margin:700,onProgress:p=>progress.push(p),onRates:r=>snapshots.push(r),request:async q=>{
+  seen.push(q);if(q.country==='CA')throw Error('Unavailable')
+  return {quotes:{16:{base:1357,shipping:q.country==='US'?200:541},15:{base:1357,shipping:601},11:{base:900,shipping:200},external:{base:100,shipping:100}}}
+ }})
+ assert.deepEqual(seen.map(q=>q.country),Object.keys(countries));assert.ok(seen.every(q=>q.action==='quote'&&q.productId==='phone'))
+ assert.equal(progress.length,12);assert.equal(snapshots.length,12);assert.equal(result.applied,22);assert.equal(result.failed,1);assert.equal(result.unverified,2)
+ assert.equal(result.card.sale,false);assert.equal(result.card.prices.external,3400);assert.equal(result.card.prices['11'],undefined);assert.equal(countryPrice(result.card,'CA','16'),4500)
+ assert.ok(priceBreakdown(countryPrice(result.card,'ES','16'),1357,541).profit>=700)
+ assert.ok(countryPrice(result.card,'US','16')<countryPrice(result.card,'ES','16'))
+ assert.equal(result.rates.US.prints['16'].shipping,200);assert.deepEqual(result.rates.CA.prints,{})
+ const inspect=await consultGelatoProduct({p:phone,card:c,request:async()=>({quotes:{16:{base:1200,shipping:300}}})})
+ assert.equal(inspect.applied,0);assert.deepEqual(inspect.card,c);assert.equal(inspect.rates.ES.prints['16'].base,1200)
+})
+test('one framed product fetches both print and frame quotes without activating sales or replacing incompatible frame references',async()=>{
+ const c={...card,providers:{},hiddenFrames:['White','Natural wood','Dark wood']};delete c.sale
+ const item={...p,variants:[p.variants[0]]};const seen=[]
+ const result=await consultGelatoProduct({p:item,card:c,apply:true,request:async q=>{seen.push(q);return q.action==='quote'?{quotes:{a4:{base:900,shipping:300}}}:{rates:{'a4-Black':{base:2000,shipping:600,uid:'wrong-uid'}}}}})
+ assert.equal(seen.length,24);assert.equal(result.applied,12);assert.equal(result.card.sale,undefined);assert.equal(result.card.frameES['a4-Black'],4500);assert.equal(result.card.frameRefs['a4-Black'],'existing-uid');assert.ok(result.unverified>0)
 })

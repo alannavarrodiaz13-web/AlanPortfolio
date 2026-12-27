@@ -7,11 +7,11 @@ const frameColours=["Black","White","Natural wood","Dark wood"]
 const validRate=q=>q&&Number.isSafeInteger(q.base)&&q.base>0&&Number.isSafeInteger(q.shipping)&&q.shipping>=0
 const quoteKey=id=>"studio.rates:"+id
 export function readAutoQuotes(id){try{return JSON.parse(sessionStorage.getItem(quoteKey(id))||"{}").rates||{}}catch{return {}}}
-function saveQuotes(id,country,quotes,rates){try{const old=readAutoQuotes(id);sessionStorage.setItem(quoteKey(id),JSON.stringify({time:new Date().toISOString(),rates:{...old,[country]:{prints:quotes??old[country]?.prints??{},frames:rates??old[country]?.frames??{}}}}))}catch{}}
+export function saveQuotes(id,country,quotes,rates){try{const old=readAutoQuotes(id);sessionStorage.setItem(quoteKey(id),JSON.stringify({time:new Date().toISOString(),rates:{...old,[country]:{prints:quotes??old[country]?.prints??{},frames:rates??old[country]?.frames??{}}}}))}catch{}}
 
 // Recalculate only verified Gelato rates. Keep existing prices when a quote is
 // unavailable or the frame reference differs. Never modify external suppliers.
-export function applyCountryQuotes(card,variants,country,quotes={},rates={},overwrite=false){
+export function applyCountryQuotes(card,variants,country,quotes={},rates={},overwrite=false,{margin=automaticMargin,fees=estimates}={}){
  let next={...card},applied=0,unverified=0,kept=0
  const hasFrame=card.views.some(v=>v.kind==="Frame")
  for(const v of variants){
@@ -23,7 +23,7 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
    if(old&&!overwrite){kept++;continue}
    const key=frame?v.id+"-"+frame:v.id,q=frame?rates[key]:quotes[key]
    if(!validRate(q)||frame&&(!q.uid||typeof q.uid!=="string"||next.frameRefs?.[key]&&next.frameRefs[key]!==q.uid)){unverified++;continue}
-   const amount=targetPrice(q.base,q.shipping,automaticMargin)
+   const amount=targetPrice(q.base,q.shipping,margin,fees)
    if(!amount){unverified++;continue}
    next={...next,...pricePatch(next,country,v.id,frame,amount)}
    if(frame){next.frameRefs={...next.frameRefs,[key]:q.uid};if(v.id==="manual-a5")next.providers={...next.providers,[v.id]:"Gelato"}}
@@ -32,6 +32,27 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
  }
  if(applied&&next.sale===undefined)next.sale=true
  return {card:next,applied,unverified,kept}
+}
+// Refresh all countries for ONE Gelato product, including all enabled finishes.
+// Read-only consult mode and calculate mode share the same verified rates.
+// Existing prices and sale state survive failures, missing rates and disabled variants.
+export async function consultGelatoProduct({p,card,variants=shopVariants(p,card),request,apply=false,margin=automaticMargin,fees=estimates,onProgress=()=>{},onRates=()=>{}}){
+ const visible=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==='Gelato'))
+ const needPrint=visible.some(v=>v.id!=='manual-a5'),needFrame=visible.length>0&&card.views.some(v=>v.kind==='Frame')&&frameColours.some(f=>!card.hiddenFrames?.includes(f))
+ let next={...card},applied=0,unverified=0,failed=0,step=0;const rates={...readAutoQuotes(p.id)}
+ const destinations=Object.keys(countries)
+ for(const country of destinations){
+  onProgress({step:++step,total:destinations.length,country})
+  const consult=async(action,field)=>{try{return (await request({action,productId:p.id,country}))[field]||{}}catch{failed++;return {}}}
+  const [prints,frames]=await Promise.all([needPrint?consult('quote','quotes'):Promise.resolve({}),needFrame?consult('frameRates','rates'):Promise.resolve({})])
+  rates[country]={prints,frames};saveQuotes(p.id,country,prints,frames);onRates({...rates})
+  const result=applyCountryQuotes(next,visible,country,prints,frames,true,{margin,fees})
+  unverified+=result.unverified
+  if(apply){next=result.card;applied+=result.applied}
+ }
+ // Unlike initial creation, repricing never turns on a sale automatically.
+ if(card.sale===undefined)delete next.sale;else next.sale=card.sale
+ return {card:next,rates,applied,unverified,failed}
 }
 // One supplier request yields country/variant rates. Costs stay in the private
 // editor's session cache and only sale prices are written to the public catalog.

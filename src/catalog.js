@@ -3,12 +3,27 @@ import {deliveryPrices} from "./countries.js"
 import {printifyItems} from "./printifyCatalog.js"
 export const names=["Field Notes 01 - Elephants - A4","Field Notes 02 - Giraffe & Birds - A4","Field Notes 03 - Focus on the freedom - A4","Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 export const ids=["aa4faed6-d020-4f09-a968-ed0605e7d6df","201c3719-7a04-41d5-95fc-11751fb6b8be","81703245-7ec0-48d4-b6c5-66c831ef5003","a9c2b4d0-4290-4481-a37d-9fd8db5c3454","c4c59289-0991-432a-b0a5-a9e1db3bbc52"]
+// Newest iPhone generation first; standard, Mini, Plus, Pro, Pro Max
+// together within a generation, independently of supplier variant order.
+function phoneRank(title){
+ const match=String(title||'').toLowerCase().match(/\biphone\s*(?:(\d{1,2})(e|s|c)?\b|(xs\s*max|xs|xr|x|se|air)\b)\s*(pro\s*max|pro|plus|mini|air|max)?/)
+ if(!match)return [-1,0]
+ const [,number,letter,legacy,format]=match
+ const old=legacy?.replace(/\s/g,'')
+ const generation=number?Number(number):({air:17,xsmax:10.5,xs:10.5,xr:10.5,x:10,se:9}[old]??-1)
+ const tier=({mini:1,plus:2,air:3,pro:4,promax:5,max:5}[format?.replace(/\s/g,'')]??(old==='xsmax'?5:old==='xs'?4:old==='air'?3:letter==='e'?1:0))
+ return [generation,tier]
+}
+export function orderedVariants(variants){
+ if(!variants.some(v=>/iphone/i.test(v.title)))return variants
+ return [...variants].sort((a,b)=>{const [ag,at]=phoneRank(a.title),[bg,bt]=phoneRank(b.title);return bg-ag||at-bt||a.title.localeCompare(b.title,'en',{numeric:true})})
+}
 export function products(list){
  return list.map(p=>{
   const index=p.printify?-1:ids.includes(p.id)?ids.indexOf(p.id):names.indexOf(p.title)
   const phone=p.variants.some(v=>/iphone/i.test(v.title))
   const original=designs[index]?.[2]||(p.id==="1fce759e-cd87-4f8d-9d49-f9a1952bcb3b"?"artyy":null)
-  return {...p,index,phone,original:original?"/photos/"+original+".jpg":null}
+  return {...p,index,phone,variants:phone?orderedVariants(p.variants):p.variants,original:original?"/photos/"+original+".jpg":null}
  }).sort((a,b)=>(a.index<0?99:a.index)-(b.index<0?99:b.index))
 }
 export const newView=(kind,src,label=kind)=>({kind,src,label,models:{}})
@@ -21,6 +36,7 @@ export function defaults(p){
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
 export function shopVariants(p,card){
+ if(p.phone||p.variants.some(v=>/iphone/i.test(v.title)))return orderedVariants(p.variants)
  if(p.printify)return p.variants
  const print=Number.isInteger(p.index)&&p.index>=0&&p.index<3||card?.views?.some(v=>v.kind==="Frame"&&card.views.some(w=>w.kind==="Print"))
  if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
