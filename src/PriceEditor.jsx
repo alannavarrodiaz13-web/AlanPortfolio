@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from "react";
 import {readAutoQuotes,saveQuotes,consultGelatoProduct,consultPrintify,applyPrintifyQuotes} from "./autoPricing.js";
 import {shopVariants,finishes} from "./Shop";
-import {euros,labelOf} from "./catalog.js";
+import {euros,labelOf,orderedPaperSizes} from "./catalog.js";
 import {countries,countryPrice} from "./countries.js";
 import {estimates,priceBreakdown,targetPrice,pricePatch} from "./priceMath.js";
 import {isLinkedPrint,collectLinkedQuotes,linkedProvider,linkedFinish} from './linkedPrints.js';
@@ -15,7 +15,8 @@ function PriceInput({amount,onSave}){
  return <div className="priceAdjust"><label>Precio final (€, envío incluido)<input inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} placeholder="Sin venta"/></label><button type="button" onClick={()=>onSave(toCents(value))}>Guardar precio en borrador</button>{amount!==undefined&&<button type="button" onClick={()=>onSave(null)}>Desactivar este precio</button>}</div>;
 }
 export default function PriceEditor({p,card,change,request,busy,lock,notify,mode,preferred}){
- const visible=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id));
+ const available=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id));
+ const visible=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(available):available;
  const framed=!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame");
  const [selected,select]=useState(preferred||""),[country,setCountry]=useState("ES"),[chosenFrame,setFrame]=useState("");
  const [rates,setRates]=useState(()=>readAutoQuotes(p.id)),[manual,setManual]=useState({}),[fees,setFees]=useState(estimates),[goal,setGoal]=useState(6),[status,setStatus]=useState("");
@@ -71,8 +72,14 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   const destination=country,type=bucket;
   lock(true);setStatus("Consultando el proveedor para "+countryName(destination)+"…");
   try{
-   const result=type==="frames"?await request({action:"frameRates",productId:p.id,country:destination}):await collectLinkedQuotes(request,p.id,card,destination);
-   const entries=result[type==="frames"?"rates":"quotes"]||{};
+   let result
+   if(type==="frames")result=await request({action:"frameRates",productId:p.id,country:destination})
+   else if(provider==="Gelato"&&/^[-a-f0-9]{36}$/i.test(card.printLinks?.[id]?.variantId||id)){
+    const ref=card.printLinks?.[id],realId=ref?.variantId||id
+    const response=await request({action:"quote",productId:ref?.productId||p.id,variantId:realId,country:destination})
+    result={quotes:response.quotes?.[realId]?{[id]:response.quotes[realId]}:{}}
+   }else result=await collectLinkedQuotes(request,p.id,card,destination)
+   const entries={...rates[destination]?.[type],...(result[type==="frames"?"rates":"quotes"]||{})};
    saveQuotes(p.id,destination,type==='prints'?entries:undefined,type==='frames'?entries:undefined);
    setRates(prev=>({...prev,[destination]:{...prev[destination],[type]:entries}}));
    setStatus(Object.keys(entries).length?"Tarifas consultadas. Envío estándar medio de un artículo.":"El proveedor no ofrece tarifa para esta selección.");
@@ -142,11 +149,12 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   <h3 aria-live="polite">Desglose · {countryName(country)}</h3>
   <p>{loadingGelato||loadingPrintify||loadingAll?'Consultando costes…':quote?.manual?'Costes manuales para este país.':quote?'Tarifa de '+provider+' para '+countryName(country)+'. Algunos destinos tienen los mismos costes.':'Sin tarifa verificada para este destino.'}</p>
   <div className="pricingMetrics" key={[country,id,frame].join('|')}><div><small>Precio actual</small><strong>{money(amount)}</strong></div><div><small>Fabricación</small><strong>{quote?money(quote.base):"-"}</strong></div><div><small>Envío estándar</small><strong>{quote?money(quote.shipping):"-"}</strong></div><div className={estimate?.profit<0?"negativeProfit":"profitMetric"}><small>Beneficio estimado</small><strong>{estimate?money(estimate.profit):"-"}</strong>{estimate&&<small>{estimate.percent.toFixed(1)} % del precio</small>}</div></div>
+  {quote?.delivery&&<p>Entrega estimada por Gelato (fabricación y transporte): {quote.delivery.min}–{quote.delivery.max} días. No garantizado.</p>}
   {estimate?<p>Coste total estimado {money(estimate.total)} · IVA supuesto {money(estimate.vat)} · Stripe supuesto {money(estimate.payment)}.</p>:<p>{quote?"Añade un precio para calcular el beneficio.":"Consulta o introduce los costes para calcular el beneficio; no se inventan tarifas."}</p>}
   <PriceInput key={[country,id,frame,amount].join("|")} amount={amount} onSave={save}/>
   <div className="suggestedPrice"><label>Beneficio objetivo (€)<input type="number" min="0" max="100" step="1" value={goal} onChange={e=>setGoal(Math.min(100,Math.max(0,Number(e.target.value)||0)))}/></label><div><small>Precio orientativo</small><strong>{money(suggested)}</strong></div><button disabled={!suggested||!verifiedFrame||frameMismatch&&!external} onClick={()=>save(suggested)}>Usar precio orientativo</button></div>
   <details><summary>Supuestos del cálculo (editables)</summary><div className="pricingSelects">{[["vat","IVA sobre venta (%)",40],["stripe","Comisión Stripe (%)",20],["fee","Comisión fija (céntimos)",1000]].map(([k,label,max])=><label key={k}>{label}<input type="number" min="0" max={max} step={k==="fee"?1:.1} value={fees[k]} onChange={e=>setFees(prev=>({...prev,[k]:Math.max(0,Math.min(max,Number(e.target.value)||0))}))}/></label>)}</div><p>Son supuestos de cálculo, no tarifas fiscales ni comisiones reales garantizadas. No incluyen aduanas, devoluciones, posibles impuestos del proveedor, otros gastos o impuestos sobre beneficios. Comprueba los importes de cada pedido.</p></details>
-  <details open><summary>Comparar países · {labelOf(variant)}{frame?" · "+frameNames[frame]:""}</summary><div className="pricingTable"><table><thead><tr><th>País</th><th>Venta</th><th>Producto</th><th>Envío</th><th>Beneficio</th></tr></thead><tbody>{Object.keys(countries).map(c=><tr key={c} className={c===country?"selectedCountry":""}><th><button onClick={()=>{setCountry(c);setStatus("")}}>{countryName(c)}</button></th>{rateRow(c)}</tr>)}</tbody></table></div><p>- = sin precio o coste consultado. Consulta las tarifas de todos los países con el botón superior.</p></details>
+  <details><summary>Comparar países · {labelOf(variant)}{frame?" · "+frameNames[frame]:""}</summary><div className="pricingTable"><table><thead><tr><th>País</th><th>Venta</th><th>Producto</th><th>Envío</th><th>Beneficio</th></tr></thead><tbody>{Object.keys(countries).map(c=><tr key={c} className={c===country?"selectedCountry":""}><th><button onClick={()=>{setCountry(c);setStatus("")}}>{countryName(c)}</button></th>{rateRow(c)}</tr>)}</tbody></table></div><p>- = sin precio o coste consultado. Consulta las tarifas de todos los países con el botón superior.</p></details>
   {visible.length>1&&<details><summary>Todas las variantes · {countryName(country)}</summary><div className="pricingTable"><table><thead><tr><th>Variante</th><th>Venta</th><th>Producto</th><th>Envío</th><th>Beneficio</th></tr></thead><tbody>{visible.filter(v=>frame||v.id!=="manual-a5").map(v=><tr key={v.id}><th><button onClick={()=>select(v.id)}>{labelOf(v)}{isLinkedPrint(v.id)?" · "+linkedProvider(card,v.id):""}</button></th>{rateRow(country,v.id,frame)}</tr>)}</tbody></table></div></details>}
   {!p.printify&&Object.keys(rates[country]?.[bucket]||{}).length>0&&<details><summary>Aplicar precios verificados en bloque</summary><p>Solo las tarifas consultadas de Gelato para {countryName(country)} ({frame?"marcos":"sin marco"}); omite referencias incompatibles y proveedores externos.</p><button onClick={applyVerified}>Aplicar beneficio objetivo a variantes verificadas</button></details>}
   <label><input type="checkbox" checked={!!card.sale} onChange={e=>change({sale:e.target.checked})}/> Permitir comprar las variantes con precio</label>

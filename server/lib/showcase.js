@@ -42,11 +42,12 @@ export async function publicShop(req,res){
   const image=req.query?.image
   if(image!==undefined){
    if(typeof image!=='string'||!/^[a-f0-9-]{36}$/.test(image))return res.status(404).end()
-   const path='showcase/photos/'+image+'.jpg'
+   const png=req.query?.format==='png'
+   const path='showcase/photos/'+image+(png?'.png':'.jpg')
    const stored=r2.enabled()?await r2.object('GET',path):null
    const file=stored?null:await get(path,{access:'private'})
    if(!stored&&!file)return res.status(404).end()
-   res.setHeader('Content-Type','image/jpeg')
+   res.setHeader('Content-Type',png?'image/png':'image/jpeg')
    res.setHeader('X-Content-Type-Options','nosniff')
    res.setHeader('Cache-Control','public,max-age=31536000,immutable')
    return res.end(Buffer.from(await (stored||new Response(file.stream)).arrayBuffer()))
@@ -56,7 +57,7 @@ export async function publicShop(req,res){
 }
 const validId=s=>typeof s==='string'&&id.test(s)&&!Object.hasOwn(Object.prototype,s)
 const short=s=>typeof s==='string'&&s.length<=200
-const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|photo:[a-f0-9-]{36})$/.test(s)
+const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|(?:photo|png):[a-f0-9-]{36})$/.test(s)
 const frameColours=["Black","White","Natural wood","Dark wood"]
 const validPrice=n=>Number.isSafeInteger(n)&&n>=100&&n<=100000
 // Variant IDs remain strictly validated. Frame price keys are compound keys:
@@ -91,18 +92,34 @@ export function shopCardError(cards){
  }
  return null
 }
+// Accept only canvas-style PNG chunks; reject text, EXIF, profiles and unknown payloads.
+export function validShopPng(bytes){
+ if(bytes.length<45||bytes.length>1000000||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return false
+ let p=8,header=false,image=false
+ while(p+12<=bytes.length){
+  const n=bytes.readUInt32BE(p),type=bytes.toString('ascii',p+4,p+8),end=p+12+n
+  if(end>bytes.length)return false
+  if(!header){if(type!=='IHDR'||n!==13)return false;const w=bytes.readUInt32BE(p+8),h=bytes.readUInt32BE(p+12);if(!w||!h||w>1400||h>1400||bytes[p+16]!==8||![2,6].includes(bytes[p+17]))return false;header=true}
+  else if(type==='IDAT')image=true
+  else if(type==='IEND')return image&&n===0&&end===bytes.length
+  else if(!Object.hasOwn({sRGB:1,gAMA:4,cHRM:32,pHYs:9,sBIT:4},type)||n!==({sRGB:1,gAMA:4,cHRM:32,pHYs:9,sBIT:4})[type])return false
+  p=end
+ }
+ return false
+}
 export async function editShop(body,res){
  try{
   if(body.action==='shopPhoto'){
    if(typeof body.data!=='string'||body.data.length>1300000)throw Error()
    const bytes=Buffer.from(body.data,'base64')
-   const info=jpegInfo(bytes)
-   if(bytes.length>1000000||Math.max(info.width,info.height)>1400||info.hasPrivateMetadata)throw Error()
+   const png=body.format==='png'
+   if(png){if(!validShopPng(bytes))throw Error()}else{const info=jpegInfo(bytes);if(bytes.length>1000000||Math.max(info.width,info.height)>1400||info.hasPrivateMetadata)throw Error()}
+   const type=png?'image/png':'image/jpeg'
    const key=randomUUID()
-   const path='showcase/photos/'+key+'.jpg'
-   if(r2.enabled()){await r2.reserve(path,Math.max(10000,bytes.length));await r2.object('PUT',path,bytes,{'content-type':'image/jpeg','if-none-match':'*'})}
-   else await put(path,bytes,{access:'private',contentType:'image/jpeg',addRandomSuffix:false})
-   return res.json({source:'photo:'+key})
+   const path='showcase/photos/'+key+(png?'.png':'.jpg')
+   if(r2.enabled()){await r2.reserve(path,Math.max(10000,bytes.length));await r2.object('PUT',path,bytes,{'content-type':type,'if-none-match':'*'})}
+   else await put(path,bytes,{access:'private',contentType:type,addRandomSuffix:false})
+   return res.json({source:(png?'png:':'photo:')+key})
   }
   const {revision}=body,cards=normalizePaperCards(body.cards)
   const invalid=shopCardError(cards)

@@ -6,6 +6,7 @@ import {store} from "../server/lib/field.js"
 import {getPrintifyProduct} from "../server/_private/suppliers.js"
 import {validPrintifySnapshot} from "../src/printifyCatalog.js"
 import {validCart,cartAmount,validLine} from '../src/cart.js'
+import {cartTracking,publicOrderRef} from "../server/_private/tracking.js"
 import {isLinkedPrint,linkedSupplierVariant,linkedProvider,linkedPrintifyRef,linkedProductIds} from '../src/linkedPrints.js'
 
 async function gelato(url,body){
@@ -13,12 +14,12 @@ async function gelato(url,body){
  if(!response.ok)throw Error("Gelato "+response.status)
  return response.json()
 }
-export async function quote(productId,res,country="ES"){
- if(!validCountry(country))return res.status(400).end()
+export async function quote(productId,res,country="ES",variantId){
+ if(!validCountry(country)||variantId!==undefined&&(typeof variantId!=="string"||!/^[-a-f0-9]{36}$/i.test(variantId)))return res.status(400).end()
  try{
   if(!/^[a-f0-9-]{36}$/i.test(productId))return res.status(400).end()
   const p=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+productId)
-  const variants=p.variants.filter(v=>v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
+  const variants=p.variants.filter(v=>(!variantId||v.id===variantId)&&v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
   const uids=[...new Set(variants.map(v=>v.productUid))]
   if(!uids.length)throw Error("Sin variantes")
   const costs=await pricing(uids,country)
@@ -26,6 +27,54 @@ export async function quote(productId,res,country="ES"){
   if(!Object.keys(quotes).length)throw Error("Sin tarifa")
   return res.json({quotes})
  }catch{return res.status(502).json({error:"Gelato no ha devuelto tarifas."})}
+}
+export function deliveryRange(min,max){
+ return Number.isInteger(min)&&Number.isInteger(max)&&min>=1&&max>=min&&max<=120?{min,max}:null
+}
+export function gelatoDelivery(freight,uid){
+ const methods=freight.prices?.find(x=>x.productUid===uid)?.quantities?.find(q=>q.quantity===1)?.methods||[]
+ const standard=methods.filter(m=>m.type==="normal"&&Number.isFinite(m.avgPrice)&&m.avgPrice>=0).sort((a,b)=>a.avgPrice-b.avgPrice)
+ const method=standard[0]
+ const range=deliveryRange(method?.minDays,method?.maxDays)
+ return range?{...range,basis:"production-and-delivery"}:null
+}
+export function printifyDelivery(data,variant,country){
+ const matches=(data?.data||[]).map(r=>r.attributes).filter(a=>a?.shippingType==="standard"&&String(a.variantId)===variant)
+ const exact=matches.filter(a=>a.country?.code===country)
+ const rows=exact.length?exact:matches.filter(a=>a.country?.code==="REST_OF_THE_WORLD")
+ const valid=rows.map(a=>deliveryRange(a.handlingTime?.from,a.handlingTime?.to)).filter(Boolean)
+ if(!valid.length)return null
+ return {min:Math.min(...valid.map(x=>x.min)),max:Math.max(...valid.map(x=>x.max)),basis:"shipping"}
+}
+export async function estimateDelivery(query){
+ const {productId,variantId,country,frame}=query
+ const line={productId,variantId,frame,quantity:1}
+ if(!validLine(line)||!validCountry(country))return null
+ const {cards}=await catalog(),card=cards[productId]
+ if(cartAmount(card,country,line)===undefined||linkedProductIds(cards).has(productId))return null
+ const linked=isLinkedPrint(variantId),provider=linked?linkedProvider(card,variantId):card.printify?"Printify":card.providers?.[variantId]||"Gelato"
+ if(provider==="Printify"){
+  const ref=linked?linkedPrintifyRef(card,variantId,cards):null
+  const snapshot=linked?ref?.snapshot:card.printify
+  const variant=linked?ref?.ref.variantId:variantId
+  if(!snapshot||!variant)return null
+  const p=await getPrintifyProduct(snapshot.shop,snapshot.product)
+  if(!p.variants?.some(v=>String(v.id)===variant&&v.is_enabled&&v.is_available!==false)||!Number.isSafeInteger(p.blueprint_id)||!Number.isSafeInteger(p.print_provider_id))return null
+  const r=await fetch("https://api.printify.com/v2/catalog/blueprints/"+p.blueprint_id+"/print_providers/"+p.print_provider_id+"/shipping/standard.json",{headers:{Authorization:"Bearer "+process.env.PRINTIFY_API_TOKEN},signal:AbortSignal.timeout(7000)})
+  if(!r.ok)return null
+  return printifyDelivery(await r.json(),variant,country)
+ }
+ if(provider!=="Gelato")return null
+ let uid
+ if(frame)uid=card.frameRefs?.[variantId+"-"+frame]
+ else{
+  const ref=linked?card.printLinks[variantId]:null
+  const p=await gelato("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+(ref?.productId||productId))
+  uid=p.variants?.find(v=>v.id===(ref?.variantId||variantId)&&(!v.connectionStatus||v.connectionStatus==="connected"))?.productUid
+ }
+ if(!uid)return null
+ const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:[{productUid:uid,quantities:[1]}]})
+ return gelatoDelivery(freight,uid)
 }
 async function pricing(uids,country){
   const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
@@ -40,7 +89,7 @@ async function pricing(uids,country){
     try{
      const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country="+country+"&currency=EUR")
      const price=rows.find(r=>r.country===country&&r.currency==="EUR"&&r.quantity===1)?.price
-     if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100)}
+     if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100),delivery:gelatoDelivery(freight,uid)}
     }catch{continue}
    }
   }
@@ -118,13 +167,16 @@ export default async function checkout(req,res){
  res.setHeader("Cache-Control","no-store")
  const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env
  const enabled=["live","test"].includes(mode)&&["sk","rk"].some(prefix=>key?.startsWith(prefix+"_"+mode+"_"))&&pub?.startsWith("pk_"+mode+"_")
+ if(req.method==="GET"&&req.query?.delivery==="1"){
+  try{const delivery=await estimateDelivery(req.query);res.setHeader("Cache-Control",delivery?"public, max-age=60, s-maxage=1800":"public, max-age=30");return res.json({delivery})}catch{return res.json({delivery:null})}
+ }
  if(req.method==="GET"&&req.query?.cartSession!==undefined){
   const session=req.query.cartSession
   if(!enabled||typeof session!=='string'||!new RegExp('^cs_'+mode+'_[a-zA-Z0-9]{10,240}$').test(session))return res.status(403).end()
   try{
    const r=await fetch('https://api.stripe.com/v1/checkout/sessions/'+session,{headers:stripeHeaders(key),signal:AbortSignal.timeout(8500)})
    const s=await r.json();if(!r.ok||s.id!==session||s.metadata?.kind!=='physical-cart'||s.livemode!==(mode==='live')||s.status!=='complete'||s.payment_status!=='paid')return res.status(409).end()
-   return res.json({paid:true,test:mode==='test'})
+   return res.json({paid:true,test:mode==='test',...(mode==='live'?{reference:publicOrderRef(s.id),tracking:cartTracking(s)}:{})})
   }catch{return res.status(502).end()}
  }
  if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})

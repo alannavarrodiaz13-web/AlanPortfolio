@@ -18,7 +18,7 @@ export function importPrintifyCard(snapshot,existing,{title,description,source}=
  const views=snapshot.photos.slice(0,6).map((_,i)=>({kind:"Mockup",label:"View "+(i+1),src:"gelato:"+i,models:{}}))
  if(source)views.push({kind:"Detail",label:"Design",src:source,models:{}})
  if(existing){
-  const fallback=views[0]?.src||existing.views.find(v=>v.src.startsWith("photo:"))?.src
+  const fallback=views[0]?.src||existing.views.find(v=>/^(photo|png):/.test(v.src))?.src
   if(!fallback)throw Error("Printify todavía no tiene mockups. Reintenta más tarde.")
   const updated=existing.views.map(v=>({...v,src:v.src.startsWith("gelato:")&&Number(v.src.split(":")[1])>=snapshot.photos.length?fallback:v.src,models:Object.fromEntries(Object.entries(v.models||{}).filter(([id,src])=>providers[id]&&(!src.startsWith("gelato:")||Number(src.split(":")[1])<snapshot.photos.length)))}))
   const refreshed=views.filter(v=>v.kind==="Mockup");

@@ -56,6 +56,10 @@ function paperSize(v){
  const area=[[14.8,21,'A5'],[21,29.7,'A4'],[29.7,42,'A3'],[42,59.4,'A2']]
  return area.find(([a,b])=>Math.abs(a-w)<.15&&Math.abs(b-h)<.15)?.[2]||w+'x'+h
 }
+export function orderedPaperSizes(options){
+ const area=v=>{const title=String(v?.title||'').split(' · ')[0];const a=title.match(/\bA([0-9])\b/i);if(a)return 1000000/2**Number(a[1]);const d=title.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*cm/i);return d?Number(d[1].replace(',','.'))*Number(d[2].replace(',','.'))*100:Infinity}
+ return [...options].sort((a,b)=>area(a)-area(b))
+}
 export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
  if(chosen)return chosen
@@ -89,6 +93,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
 export function imageFor(p,src){
  if(src==="original")return globalThis.portfolioPhotos?.[p.original]??p.original
  if(src.startsWith("photo:"))return "/api/studio?image="+src.slice(6)
+ if(src.startsWith("png:"))return "/api/studio?image="+src.slice(4)+"&format=png"
  return p.photos[Number(src.split(":")[1])]
 }
 export function variantPhoto(p,v){

@@ -1,5 +1,6 @@
 import {manageGallery} from "../server/_private/gallery.js"
 import {frameOrders} from "../server/_private/orders.js"
+import {trackingAdmin} from "../server/_private/tracking.js"
 import {supplier,getPrintifyProduct,printifySnapshot} from "../server/_private/suppliers.js"
 import {manageOriginal} from "../server/_private/originals.js"
 import {quote,frameRates} from "./checkout.js"
@@ -23,6 +24,9 @@ export default async function handler(req,res){
  const {action,title,kind,pathname}=req.body||{}
  if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection","galleryDestination","galleryMovePin","galleryUploadStatus","galleryCheck","galleryRemoveCollection","galleryFeatured"].includes(action)){
   try{return res.json(await manageGallery(req.body))}catch(e){return res.status(e.message==="R2_LIMIT"||["R2 409","R2 412"].includes(e.message)?409:400).json({error:e.message==="R2_LIMIT"?"Límite de 9 GB en R2.":e.message==="R2_CATALOG_FORMAT"?"El catalogo guardado tiene un formato incompatible. No se ha modificado.":e.message==="R2_RECORD_CHANGED"?"El catalogo ha cambiado durante la lectura. Reintenta.":e.message.startsWith("R2 ")?"El almacén no confirmó el cambio. Actualiza y reintenta.":e.message})}
+ }
+ if(["paidOrders","saveTracking"].includes(action)){
+  try{return res.json(await trackingAdmin(req.body))}catch{return res.status(400).json({error:"No se pudo consultar o guardar el seguimiento. Revisa el enlace y la conexión a Stripe."})}
  }
  if(["paidFrames","frameDraft","frameToken"].includes(action)){
   try{
@@ -61,7 +65,7 @@ export default async function handler(req,res){
  }
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
  if(action==="frameRates")return frameRates(req.body,res)
- if(action==="quote")return quote(req.body.productId,res,req.body.country)
+ if(action==="quote")return quote(req.body.productId,res,req.body.country,req.body.variantId)
  if(action==="open")return res.json({ok:true})
  if(action==="status"){
   try{

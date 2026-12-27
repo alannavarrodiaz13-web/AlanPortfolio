@@ -111,3 +111,9 @@ body:has(.pieceZoom[open]){overflow:hidden}
 @media(max-width:780px){.site .shop-front .fn-heading{flex-direction:row;align-items:center}.bagInner{padding:16px}.bagLine{grid-template-columns:54px minmax(0,1fr) auto;gap:8px}.bagLine img,.bagPlaceholder{width:54px;height:64px}}
 
 .print-options .paperOptionLabel{flex-basis:100%;font:11px Inter,sans-serif;color:#52605b;margin-bottom:-3px}
+
+.deliveryEstimate{display:block;color:#637067;font-size:12px;line-height:1.4;margin-top:4px}
+
+.trackOrderLink{font-size:12px;color:inherit;text-underline-offset:4px;margin-left:auto;margin-right:10px}.receiptTracking{display:grid;gap:12px;max-width:640px;margin:24px 0}.receiptTracking div{padding:16px;border:1px solid #d1d6cc;border-radius:12px}.receiptTracking button{justify-self:start}
+
+.print-options .deliveryEstimate{flex-basis:100%}.trackOrderLink{white-space:nowrap}

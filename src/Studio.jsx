@@ -8,6 +8,8 @@ import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
 import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
 import StoreEditor from "./StoreEditor"
+import {OrderTracking} from "./OrderTracking.jsx"
+import {shopImageData,shopImagePayload} from "./shopImage.js"
 import {useState,useRef,useEffect} from "react"
 import {designs,printedFooter,projectIdentity} from "./designs"
 import {printSizes as sizes,printMetrics,pngWithDensity} from "./printResolution.js"
@@ -163,7 +165,7 @@ export default function Studio({request}){
   const imported=await request({action:"printifyImport",shop,model:product})
   const snapshot=imported.product,id=printifyCardId(snapshot.shop,snapshot.product)
   let source
-  if(options.preview){const result=await request({action:"shopPhoto",data:options.preview.split(",")[1]});source=result.source}
+  if(options.preview){const result=await request({action:"shopPhoto",...shopImagePayload(options.preview)});source=result.source}
   const response=await fetch("/api/studio",{cache:"no-store"})
   if(!response.ok)throw Error("No se pudieron consultar las fichas de Shop.")
   const {cards,revision}=await response.json()
@@ -215,7 +217,7 @@ export default function Studio({request}){
    }
    track(result.id)
    try{
-    const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
+    const {source}=await request({action:"shopPhoto",...shopImagePayload(preview)})
     const response=await fetch("/api/studio",{cache:"no-store"})
     if(!response.ok)throw Error()
     const {cards,revision}=await response.json()
@@ -239,15 +241,16 @@ export default function Studio({request}){
   const target=document.createElement("canvas")
   target.width=canvas.current.width;target.height=canvas.current.height
   const ctx=target.getContext("2d")
-  ctx.fillStyle="#fff";ctx.fillRect(0,0,target.width,target.height);ctx.drawImage(canvas.current,0,0)
-  return target.toDataURL("image/jpeg",.82)
+  ctx.drawImage(canvas.current,0,0)
+  return shopImageData(target)
  }
  return <><div hidden={editing}><main className="fnStudio">
  <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a></header>
- <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas}/><small className="studioResolution">{msg}</small></section>
+ <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas} className={!paper?"transparentDesign":undefined}/><small className="studioResolution">{msg}</small></section>
  <section className="studioWorkspace"><div className="studioPanel"><h2>Galería y tienda</h2>
  <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
+ <OrderTracking request={request}/>
  <FrameOrders request={request}/>
  <button disabled={pricing} onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  </div>

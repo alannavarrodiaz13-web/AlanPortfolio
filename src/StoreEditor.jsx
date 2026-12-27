@@ -1,8 +1,9 @@
 import {useEffect,useState} from "react"
 import {ProductCard,shopVariants,finishes} from "./Shop"
-import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
+import {shopImageData,shopImagePayload} from "./shopImage.js"
 import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./autoPricing.js"
 import {addPrintLinks,removePrintLinks,linkedPrints,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds,hasLinkedFinish,basePrintHidden,purchaseVariants,isGelatoFinish} from "./linkedPrints.js"
 import {countries} from "./countries.js"
@@ -14,17 +15,18 @@ async function photoData(file){
  const k=Math.min(1,1400/Math.max(img.width,img.height))
  canvas.width=Math.round(img.width*k);canvas.height=Math.round(img.height*k)
  const ctx=canvas.getContext("2d")
- ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height)
  ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close()
+ const result=shopImageData(canvas);if(result.startsWith("data:image/png;"))return shopImagePayload(result)
  for(const q of [.82,.72,.6]){
   const data=canvas.toDataURL("image/jpeg",q).split(",")[1]
-  if(data.length<1300000)return data
+  if(data.length<1300000)return {data,format:"jpg"}
  }
  throw Error("Prueba con una imagen más pequeña.")
 }
 const draftKey="studio.shop.draft.v2"
 export default function StoreEditor({request,close,webCopy}){
  const [data,set]=useState(null),[draft,update]=useState({}),[id,pick]=useState("")
+ const [section,setSection]=useState("details")
  const [pos,select]=useState(0),[choice,choose]=useState(""),[busy,lock]=useState(false),[msg,notify]=useState("")
  const dirty=Object.keys(draft).length>0
  const [attempt,retry]=useState(0)
@@ -66,7 +68,8 @@ export default function StoreEditor({request,close,webCopy}){
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]||views[0]
- const enabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
+ const allEnabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
+ const enabled=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(allEnabled):allEnabled
  const startVariants=!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
  const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,startVariants,choice,true)||enabled[0]
  const override=view.models[variant?.id]
@@ -145,8 +148,8 @@ export default function StoreEditor({request,close,webCopy}){
   if(!file)return
   lock(true);notify("Preparando foto…")
   try{
-   const data=await photoData(file)
-   const {source}=await request({action:"shopPhoto",data})
+   const payload=await photoData(file)
+   const {source}=await request({action:"shopPhoto",...payload})
    assign(source,one)
   }catch(e){notify("No se pudo subir la foto. "+e.message)}finally{lock(false)}
  }
@@ -194,7 +197,7 @@ export default function StoreEditor({request,close,webCopy}){
  async function useCopy(){
   lock(true)
   try{
-   const {source}=await request({action:"shopPhoto",data:webCopy.split(",")[1]})
+   const {source}=await request({action:"shopPhoto",...shopImagePayload(webCopy)})
    change({views:views.map((v,i)=>i===pos||(["Frame","Print"].includes(view.kind)&&["Frame","Print"].includes(v.kind))?{...v,src:source}:v)})
   }catch(e){notify(e.message)}finally{lock(false)}
  }
@@ -210,7 +213,7 @@ export default function StoreEditor({request,close,webCopy}){
    {auto?.src&&<img alt={auto.exact?"Mockup del modelo seleccionado":"Mockup de referencia"+(auto.referenceModel?": "+auto.referenceModel:"")} src={auto.src} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
    {choices.map(([src,label])=><button key={src} aria-pressed={src===current} onClick={()=>assign(src,one)}>
     <img alt="" src={imageFor(p,src)} referrerPolicy="no-referrer"/>{label}</button>)}
-   <label className="fileButton">{current?.startsWith("photo:")?"Cambiar foto":"+ Subir foto"}<input hidden type="file" accept="image/*" onChange={e=>{upload(e.target.files[0],one);e.target.value=""}}/></label>
+   <label className="fileButton">{/^(photo|png):/.test(current||"")?"Cambiar foto":"+ Subir foto"}<input hidden type="file" accept="image/*" onChange={e=>{upload(e.target.files[0],one);e.target.value=""}}/></label>
   </div>
  }
  return <main className="storeEdit">
@@ -224,7 +227,7 @@ export default function StoreEditor({request,close,webCopy}){
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
     <button onClick={refreshGelato}>Actualizar productos de Gelato</button>
-    <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy)select(i)}} choice={variant?.id||choice} choose={choose} editor/></div></div>
+    <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy){select(i);setSection("views")}}} choice={variant?.id||choice} choose={choose} editor/></div></div>
     <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
    {data.preview?<div className="editorControls"><h1>Productos de Gelato</h1>
@@ -233,15 +236,24 @@ export default function StoreEditor({request,close,webCopy}){
     <h2>Variantes</h2>{p.variants.map(v=><p key={v.id}>{labelOf(v)}</p>)}
    </div>:<div className="editorControls">
     <h1>Editar tienda</h1>
+    <div className="editorProductSummary"><strong>{card.title}</strong><span>{card.hidden?"Oculto":card.sale?"A la venta":"Visible sin compra"}{draft[p.id]?" · Borrador":""}</span></div>
+    <nav className="editorSections" aria-label="Secciones de edición">{[["details","Ficha"],["prices","Precios y envíos"],["providers","Proveedores"],["views","Fotos y vistas"]].map(([key,label])=><button type="button" key={key} aria-pressed={section===key} onClick={()=>setSection(key)}>{label}</button>)}</nav>
+    <section className="editorSection" hidden={section!=="details"}>
     <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={supplierUrl}>{supplier} ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
     <label>Texto pequeño<input maxLength={200} value={card.description} onChange={e=>change({description:e.target.value})}/></label>
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
+    </section>
+    <section className="editorSection" hidden={section!=="prices"}>
+    <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <details><summary>Precios automáticos · +6 € (toda la tienda)</summary><p>Gelato y Printify: consulta los costes de los 12 países y calcula el precio con un beneficio estimado de 6 €. Solo modifica el borrador.</p><button onClick={()=>quoteAll(false)}>Completar precios de todos los países · +6 €</button>
     <button onClick={()=>quoteAll(true)}>Recalcular todos los precios · +6 €</button>
     <button onClick={reducePrices}>Rebajar precios Gelato de España · margen estimado mínimo 6 €</button></details>
+    </section>
+    <section className="editorSection" hidden={section!=="providers"}>
+    <h2>Proveedor y acabados</h2><p>El producto base se fabrica en {supplier}. Cambia el proveedor de una lámina o marco vinculando un producto real.</p>
     {!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{
@@ -257,8 +269,9 @@ export default function StoreEditor({request,close,webCopy}){
     {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={startVariants.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
      <option value="">Automático · más económico del tamaño inicial</option>{startVariants.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
     </select></label>}
-    <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
-    <h2>Vistas</h2>
+    </section>
+    <section className="editorSection" hidden={section!=="views"}>
+    <h2>Vistas de la ficha</h2><p>Elige la foto principal y las demás vistas. Puedes subir PNG transparentes.</p>
     <div className="sourceList">{views.map((v,i)=><button key={i} aria-pressed={pos===i} onClick={()=>select(i)}>{i+1} · {v.label}</button>)}
     <button disabled={views.length>=30} onClick={()=>{change({views:[...views,newView("Mockup","gelato:0","View "+(views.length+1))]});select(views.length)}}>+ Añadir</button></div>
     <div className="sourceList">
@@ -283,8 +296,10 @@ export default function StoreEditor({request,close,webCopy}){
      <p>Para añadir otro tamaño, créalo en {supplier} y vuelve a importar el producto si es de Printify.</p>
      {shopVariants(p,card).map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
     </details>
+    </section>
+    <div className="editorFooter">
     <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(p.printify?{...defaults(p),printify:card.printify,providers:card.providers,sale:false,views:card.views}:defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
-    <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button>
+    <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button></div>
    </div>}
   </fieldset>
  </main>

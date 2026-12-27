@@ -34,14 +34,15 @@ export default function Cart({bag,setBag,data,config,dialog}){
 }
 
 export function CartReceipt({session}){
- const [status,setStatus]=useState('Checking your payment…')
+ const [status,setStatus]=useState('Checking your payment…'),[details,setDetails]=useState(null)
  useEffect(()=>{
   let active=true
   fetch('/api/checkout?cartSession='+encodeURIComponent(session),{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(r=>{
    if(!active)return;if(r.paid!==true)throw Error()
    try{const pending=JSON.parse(sessionStorage.getItem('portfolio.bag.pending'));if(pending?.session===session){if(JSON.stringify(readCart())===JSON.stringify(pending.bag))writeCart({country:pending.bag.country,lines:[]});sessionStorage.removeItem('portfolio.bag.pending')}}catch{}
+   setDetails(r);if(!r.test)try{localStorage.setItem('portfolio.lastOrder',session)}catch{}
    setStatus(r.test?'Test complete. No real payment or order.':'Thank you. Check your email for payment confirmation.')
   }).catch(()=>{if(active)setStatus('Unable to verify payment. If you have paid, check your Stripe receipt before trying again.')});return()=>{active=false}
  },[session])
- return <main className="simple-page" style={{padding:'15vh 8vw'}}><h1>Order confirmation</h1><p role="status">{status}</p><a href="/#shop">Return to Shop</a></main>
+ return <main className="simple-page" style={{padding:'15vh 8vw'}}><h1>Order confirmation</h1><p role="status">{status}</p>{details&&!details.test&&<section className="receiptTracking"><h2>Order {details.reference}</h2><p>Save this private page to check shipping progress later.</p>{(details.tracking||[]).map(l=><div key={l.line}><strong>{l.title} · {l.quantity}</strong><p>{l.status==="delivered"?"Delivered":l.status==="shipped"?"Shipped":"Preparing your order"}</p>{l.url&&<a href={l.url} target="_blank" rel="noreferrer">Track shipment</a>}</div>)}<button onClick={()=>location.reload()}>Refresh tracking</button><button onClick={()=>navigator.clipboard.writeText(location.href).then(()=>setStatus("Private order link copied.")).catch(()=>setStatus("Copy the link from your browser."))}>Copy order link</button></section>}<a href="/#shop">Return to Shop</a></main>
 }

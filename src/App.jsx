@@ -5,6 +5,7 @@ import { inFolder } from "./data";
 import {featuredIds,featuredDescription} from "./galleryCollections.js";
 import Shop from "./Shop";
 import {CartReceipt} from './Cart.jsx';
+import {TrackOrder} from './OrderTracking.jsx';
 import Atlas from "./Atlas";
 import "./App.css";
 import "./atlas.css";
@@ -15,6 +16,7 @@ import {parseRoute,routeHash,collectionBack} from "./routes.js";
 
 const photo = path => window.portfolioPhotos?.[path] ?? path;
 function App() {
+ if(location.hash==='#track-order')return <TrackOrder/>;
  if(location.hash.startsWith('#cart-received='))return <CartReceipt session={location.hash.slice(15)}/>;
  if(location.hash==="#order-received")return <main className="simple-page"><h1>Thank you</h1><p>Check your email for confirmation.</p><a style={{color:"inherit"}} href="/">Portfolio</a></main>
  if(location.hash.startsWith("#download="))return <Download session={location.hash.slice(10)}/>
