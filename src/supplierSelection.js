@@ -17,7 +17,14 @@ export async function loadSupplierSelection(request,provider,shop="",model=""){
  return {shops,models,shop:nextShop,model:nextModel}
 }
 
-export function publishRequirements({provider,shop,model,modelCheck,ready,hasOriginal,sourceLong,title,format,paper,pending}){
+export function printPositionLabel(id){
+ const names={front:"Delante",back:"Detrás",left:"Izquierda",right:"Derecha",wrap:"Envolvente",front_side:"Delante",back_side:"Detrás"}
+ return Object.hasOwn(names,id)?names[id]:id.replace(/[_-]/g," ")
+}
+export function validPrintPositions(model,positions){
+ return !!(Array.isArray(positions)&&positions.length&&new Set(positions).size===positions.length&&Array.isArray(model?.positions)&&positions.every(id=>model.positions.some(p=>p.id===id))&&Array.isArray(model?.groups)&&model.groups.length&&model.groups.every(g=>g.some(id=>positions.includes(id))))
+}
+export function publishRequirements({provider,shop,model,modelCheck,printPositions=[],ready,hasOriginal,sourceLong,title,format,paper,pending}){
  const missing=[]
  if(!hasOriginal)missing.push("Carga el JPG original (desde R2 o tu dispositivo). La copia web no sirve para imprimir.")
  else if(sourceLong<2400)missing.push("La imagen debe tener como mínimo 2400 píxeles en el lado largo.")
@@ -27,6 +34,7 @@ export function publishRequirements({provider,shop,model,modelCheck,ready,hasOri
   if(!shop)missing.push("Elige la tienda de Printify.")
   else if(!model)missing.push("Selecciona un producto base del mismo tipo que tu diseño.")
   else if(modelCheck?.shop!==shop||modelCheck?.model!==model||!modelCheck.ok)missing.push(modelCheck?.message||"Comprueba la compatibilidad del producto base.")
+  else if(!validPrintPositions(modelCheck,printPositions))missing.push("Elige al menos una zona de impresión que esté disponible para cada variante.")
  }else if(provider==="Gelato"){
   if(paper&&format!=="A4")missing.push("Selecciona A4 para publicar una lámina en Gelato; otros tamaños solo admiten exportación.")
   if(pending)missing.push("Hay un producto de Gelato pendiente de terminar.")

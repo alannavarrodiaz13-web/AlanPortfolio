@@ -4,7 +4,7 @@ import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {automatePrices} from "./autoPricing.js"
-import {loadSupplierSelection,publishRequirements} from "./supplierSelection.js"
+import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
@@ -124,34 +124,35 @@ export default function Studio({request}){
  },[pending,request,editing,retryPending])
  const [provider,selectProvider]=useState("Gelato"),[shop,selectShop]=useState(""),[model,selectModel]=useState("")
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
- const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null)
+ const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null),[printPositions,setPrintPositions]=useState([])
  const external=provider!=="Gelato"
- const requirements=publishRequirements({provider,shop,model,modelCheck,ready,hasOriginal:!!original.current,sourceLong,title,format,paper,pending})
- async function verifyModel(nextProvider,nextShop,nextModel){
-  setModelCheck(null)
+ const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,ready,hasOriginal:!!original.current,sourceLong,title,format,paper,pending})
+ async function verifyModel(nextProvider,nextShop,nextModel,previousPositions=[]){
+  setModelCheck(null);setPrintPositions([])
   if(nextProvider!=="Printify"||!nextShop||!nextModel)return
   setSupplierNote("Comprobando las variantes y el área de impresión del modelo…")
   try{
    const r=await request({action:"supplierList",provider:nextProvider,shop:nextShop,model:nextModel})
-   if(r.error||!r.model?.ok)throw Error(r.error||"Printify no confirmó la plantilla.")
-   setModelCheck({shop:nextShop,model:nextModel,ok:true})
-   setSupplierNote("Conexión correcta · "+r.model.variants+" variantes activas. Modelo compatible con un solo diseño.")
+   if(r.error||!r.model?.ok||!Array.isArray(r.model.positions)||!r.model.positions.length)throw Error(r.error||"Printify no confirmó la plantilla.")
+   const checked={...r.model,shop:nextShop,model:nextModel,ok:true}
+   setModelCheck(checked);setPrintPositions(validPrintPositions(checked,previousPositions)?previousPositions:r.model.defaultPositions)
+   setSupplierNote("Conexión correcta · "+r.model.variants+" variantes activas · "+r.model.positions.length+" zonas de impresión.")
   }catch(e){setModelCheck({shop:nextShop,model:nextModel,ok:false,message:e.message});setSupplierNote("No se puede utilizar este modelo: "+e.message)}
  }
  async function connect(nextProvider,nextShop="",previousModel=""){
-  selectProvider(nextProvider);setModelCheck(null);notify("")
+  selectProvider(nextProvider);setModelCheck(null);setPrintPositions([]);notify("")
   if(nextProvider==="Gelato"){selectShop("");selectModel("");setShops([]);setModels([]);setSupplierNote("");return}
   setSupplierBusy(true);setSupplierNote("Conectando con "+nextProvider+"…")
   try{
    const r=await loadSupplierSelection(request,nextProvider,nextShop,previousModel)
    setShops(r.shops);selectShop(r.shop);setModels(r.models);selectModel(r.model)
    setSupplierNote(r.error||(!r.shop&&nextProvider==="Printify"?(r.shops.length?"Conectado. Elige la tienda.":"No hay tiendas de Printify disponibles."):r.models.length?"Conectado · "+r.models.length+" productos base. Elige el que quieras copiar.":"La tienda no tiene productos base. Crea y guarda uno en Printify, y vuelve a actualizar sus productos."))
-   if(r.model)await verifyModel(nextProvider,r.shop,r.model)
+   if(r.model)await verifyModel(nextProvider,r.shop,r.model,r.shop===shop&&r.model===model?printPositions:[])
   }catch(e){setSupplierNote("No se pudo actualizar: "+e.message)}
   finally{setSupplierBusy(false)}
  }
  async function chooseModel(nextModel){
-  selectModel(nextModel);setModelCheck(null);setSupplierNote("")
+  selectModel(nextModel);setModelCheck(null);setPrintPositions([]);setSupplierNote("")
   if(!nextModel)return
   setSupplierBusy(true)
   try{await verifyModel(provider,shop,nextModel)}finally{setSupplierBusy(false)}
@@ -162,7 +163,7 @@ export default function Studio({request}){
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
   const kind=paper?(vertical?"portrait":"landscape"):format
   const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
-  if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando las variantes y precios del modelo seleccionado? No se publicará en el canal de venta. Revisa el encuadre en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
+  if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando el modelo seleccionado"+(provider==="Printify"?" · Impresión: "+printPositions.map(printPositionLabel).join(", "):"")+"? No se publicará en el canal de venta. Revisa el encuadre y los precios en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
    notify("Preparando el archivo de impresión…")
@@ -175,7 +176,7 @@ export default function Studio({request}){
    notify("Enviando el PNG al almacén privado…")
    await uploadPrivate(data,file,"image/png")
    notify("Creando el producto en "+provider+"…")
-   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop});if(external){notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se ha publicado ni cobrado nada.");return}track(result.id)
+   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop,positions:provider==="Printify"?printPositions:undefined});if(external){notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se ha publicado ni cobrado nada.");return}track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -244,6 +245,10 @@ export default function Studio({request}){
  {external&&<div className="supplierSetup">
  {provider==="Printify"&&<label>Tienda de Printify<select disabled={busy||supplierBusy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select></label>}
  <label>Producto base<select disabled={busy||supplierBusy||provider==="Printify"&&!shop||!models.length} value={model} onChange={e=>chooseModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={String(m.id)}>{m.name}</option>)}</select></label>
+ {provider==="Printify"&&modelCheck?.ok&&<fieldset className="printPositionSelect" disabled={busy||supplierBusy}><legend>¿Dónde quieres imprimir el diseño?</legend>
+ {modelCheck.positions.map(p=><label key={p.id} className="printPositionChoice"><input type="checkbox" checked={printPositions.includes(p.id)} onChange={e=>setPrintPositions(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span><strong>{printPositionLabel(p.id)}</strong>{p.variants!==modelCheck.variants&&<small> · {p.variants}/{modelCheck.variants} variantes</small>}</span></label>)}
+ <small>Marca delante, detrás o ambas si están disponibles. Se usará el mismo diseño en las caras elegidas; las demás quedarán sin el diseño anterior. Si la zona tiene varias imágenes, se sustituirán por tu diseño centrado. Revisa el encuadre y el coste en Printify antes de publicar; imprimir dos caras puede cambiar el coste.</small>
+ </fieldset>}
  <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. No se añadirá a Shop ni se publicará en el canal conectado a esa tienda.</small>
  <button type="button" disabled={busy||supplierBusy} onClick={()=>connect(provider,shop,model)}>{supplierBusy?"Consultando Printify…":"Actualizar tiendas y productos"}</button>
  <p role="status" className="supplierStatus">{supplierNote}</p>
