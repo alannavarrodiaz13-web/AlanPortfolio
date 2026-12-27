@@ -117,3 +117,21 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .trackOrderLink{font-size:12px;color:inherit;text-underline-offset:4px;margin-left:auto;margin-right:10px}.receiptTracking{display:grid;gap:12px;max-width:640px;margin:24px 0}.receiptTracking div{padding:16px;border:1px solid #d1d6cc;border-radius:12px}.receiptTracking button{justify-self:start}
 
 .print-options .deliveryEstimate{flex-basis:100%}.trackOrderLink{white-space:nowrap}
+
+/* Keep the mobile storefront bound to the layout viewport, even when Safari
+   gives a native select a large intrinsic width for a long variant label. */
+@media(max-width:850px){
+ .site:has(> .shop-front){width:100%;max-width:100%;min-width:0;overflow-x:clip}
+ .site .shop-front.simple-page{box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding-inline:5%;overflow-x:hidden;overflow-x:clip}
+ .shop-front .fn-heading,.shop-front .fn-grid,.shop-front .fn-grid>article,.shop-front .expandPiece,.shop-front .productScene,.shop-front .productViews,.shop-front .print-options,.shop-front .printPurchaseChoice{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+ .shop-front .fn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shop-front .productViews{margin-inline:0;flex-wrap:wrap}
+ .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:16px;text-overflow:ellipsis}
+ .shop-front .print-options :is(button,small,span),.shop-front .printPurchaseChoice button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+ .shop-front .fn-heading .trackOrderLink{margin-right:0}
+ .shop-front .fn-heading .shopBagButton{flex-shrink:0}
+ .shop-front .deliveryEstimate{width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:780px){
+ .shop-front .fn-grid{grid-template-columns:minmax(0,1fr)}
+}
