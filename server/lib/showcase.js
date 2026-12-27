@@ -47,18 +47,30 @@ const short=s=>typeof s==='string'&&s.length<=200
 const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|photo:[a-f0-9-]{36})$/.test(s)
 const frameColours=["Black","White","Natural wood","Dark wood"]
 const validPrice=n=>Number.isSafeInteger(n)&&n>=100&&n<=100000
-const countryPrices=c=>c===undefined||(c&&typeof c==="object"&&!Array.isArray(c)&&Object.entries(c).every(([country,prices])=>validCountry(country)&&country!=="ES"&&country!=="GB"&&prices&&typeof prices==="object"&&!Array.isArray(prices)&&Object.entries(prices).every(([k,n])=>validId(k)&&validPrice(n))))
+// Variant IDs remain strictly validated. Frame price keys are compound keys:
+// a permitted variant ID followed by an exact supported finish (including spaces).
+const validFrameKey=k=>typeof k==="string"&&frameColours.some(f=>k.endsWith("-"+f)&&validId(k.slice(0,-f.length-1)))
+const priceMap=(prices,key=validId)=>prices===undefined||(prices&&typeof prices==="object"&&!Array.isArray(prices)&&Object.entries(prices).every(([k,n])=>key(k)&&validPrice(n)))
+const countryPrices=(c,key=validId)=>c===undefined||(c&&typeof c==="object"&&!Array.isArray(c)&&Object.entries(c).every(([country,prices])=>validCountry(country)&&country!=="ES"&&country!=="GB"&&prices!==undefined&&priceMap(prices,key)))
 function valid(c){
- return c&&countryPrices(c.international)&&countryPrices(c.frameInternational)&&
+ return c&&countryPrices(c.international)&&countryPrices(c.frameInternational,validFrameKey)&&
+ priceMap(c.prices)&&priceMap(c.uk)&&priceMap(c.frameES,validFrameKey)&&priceMap(c.frameUK,validFrameKey)&&
  (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
- (!c.uk||typeof c.uk==="object"&&!Array.isArray(c.uk)&&Object.entries(c.uk).every(([k,v])=>validId(k)&&Number.isSafeInteger(v)&&v>=100&&v<=100000))&&
- (!c.prices||(!Array.isArray(c.prices)&&typeof c.prices==="object"&&Object.entries(c.prices).every(([k,n])=>validId(k)&&Number.isSafeInteger(n)&&n>=100&&n<=100000)))&&
  (c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
  Array.isArray(c.disabled)&&c.disabled.every(validId)&&Array.isArray(c.views)&&c.views.length>0&&c.views.length<=30&&
  c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&
  typeof v.models==='object'&&v.models&&!Array.isArray(v.models)&&Object.entries(v.models).every(([k,s])=>validId(k)&&source(s)))
+}
+export function shopCardError(cards){
+ if(!cards||Array.isArray(cards)||typeof cards!=="object")return "Formato de catálogo incorrecto."
+ for(const [k,c] of Object.entries(cards)){
+  const title=typeof c?.title==="string"&&c.title.trim()?c.title.slice(0,100):"Ficha "+k.slice(0,100)
+  if(!validId(k)||!valid(c))return title+": revisa los precios, nombres de vistas y campos de la ficha."
+  if(k.startsWith("printify-")?!validPrintifySnapshot(c.printify,k):!!c.printify)return title+": referencia de Printify no válida."
+ }
+ return null
 }
 export async function editShop(body,res){
  try{
@@ -74,8 +86,8 @@ export async function editShop(body,res){
    return res.json({source:'photo:'+key})
   }
   const {cards,revision}=body
-  if(!cards||Array.isArray(cards)||typeof cards!=='object'||!Object.entries(cards).every(([k,c])=>validId(k)&&valid(c)&&(k.startsWith("printify-")?validPrintifySnapshot(c.printify,k):!c.printify)))
-   return res.status(400).json({error:'Revisa los nombres de las vistas y los campos de la ficha.'})
+  const invalid=shopCardError(cards)
+  if(invalid)return res.status(400).json({error:invalid})
   const n=await latest(),current=await load(n)
   if(current.revision!==revision){
    if(JSON.stringify(current.cards)===JSON.stringify(cards))return res.json(current)
