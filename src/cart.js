@@ -1,5 +1,5 @@
 import {countries,validCountry,countryPrice} from './countries.js'
-import {isLinkedPrint} from './linkedPrints.js'
+import {isLinkedPrint,basePrintHidden} from './linkedPrints.js'
 export const cartKey='portfolio.bag.v1'
 export const frames=['Black','White','Natural wood','Dark wood']
 export const maxLines=8, maxQuantity=10
@@ -19,6 +19,7 @@ export function cartAmount(card,country,line){
  if(!card?.sale||card.hidden||card.disabled?.includes(line.variantId)||line.frame&&card.hiddenFrames?.includes(line.frame))return undefined
  if(line.variantId==='manual-a5'&&!line.frame||card.printify&&line.frame)return undefined
  if(isLinkedPrint(line.variantId)&&(!card.printLinks?.[line.variantId]||line.frame))return undefined
+ if(!isLinkedPrint(line.variantId)&&basePrintHidden(card,line.frame?'Frame':'Print',line.variantId))return undefined
  if(line.frame&&(!card.providers?.[line.variantId]||card.providers[line.variantId]==='Gelato')&&!card.frameRefs?.[line.variantId+'-'+line.frame])return undefined
  const n=countryPrice(card,country,line.variantId,line.frame)
  return Number.isSafeInteger(n)&&n>=100&&n<=100000?n:undefined

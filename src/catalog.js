@@ -64,9 +64,10 @@ export function preferredVariant(p,card,options,choice,editor=false){
  if(options.some(v=>isLinkedPrint(v.id))){
   const configured=options.find(v=>v.id===card.defaultPrint&&v.id!=='manual-a5')
   if(configured)return configured
-  const original=options.find(v=>!isLinkedPrint(v.id)&&v.id!=='manual-a5')
+  const original=options.find(v=>!isLinkedPrint(v.id)&&v.id!=='manual-a5')||p.variants?.[0]
   const size=paperSize(original)
-  const matching=options.filter(v=>v.id!=='manual-a5'&&(!original||v.id===original.id||size&&paperSize(v)===size))
+  const sameSize=options.filter(v=>v.id!=='manual-a5'&&(!original||v.id===original.id||size&&paperSize(v)===size))
+  const matching=sameSize.length?sameSize:options.filter(v=>v.id!=='manual-a5')
   const priced=matching.map(v=>({v,prices:deliveryPrices(card,v.id)})).filter(x=>x.prices.length)
   const es=x=>x.prices.find(d=>d.country==='ES')?.amount
   const sameMarket=priced.filter(x=>es(x)!==undefined)
@@ -74,7 +75,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
   // If Spain is unpriced, don't prefer a different destination over the original
   // unless the original has no verified delivery price.
   if(priced.length)return priced.find(x=>x.v.id===original?.id)?.v||priced[0].v
-  return original||options[0]
+  return options.find(v=>v.id===original?.id)||options[0]
  }
  if(p.phone&&card.sale&&!editor){
   const priced=options.filter(v=>deliveryPrices(card,v.id).length)

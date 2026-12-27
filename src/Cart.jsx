@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {countries} from './countries.js'
 import {euros,shopVariants,labelOf,resolveProductView} from './catalog.js'
+import {isLinkedPrint,linkedFinish} from './linkedPrints.js'
 import {cartAmount,cartTotal,availableCountries,lineKey,maxQuantity,writeCart,readCart} from './cart.js'
 
 export function BagIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M4 8h16l1 13H3L4 8Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>}
@@ -9,7 +10,7 @@ export default function Cart({bag,setBag,data,config,dialog}){
  const lines=bag.lines.map(l=>{
   const p=data?.items.find(i=>i.id===l.productId),card=data?.cards[l.productId]
   const variant=p&&card&&shopVariants(p,card).find(v=>v.id===l.variantId)
-  const view=card?.views.find(v=>v.kind===(l.frame?'Frame':'Print'))||card?.views[0]
+  const view=card?.views.find(v=>v.kind===(l.frame||isLinkedPrint(l.variantId)&&linkedFinish(card,l.variantId)==='Frame'?'Frame':'Print'))||card?.views[0]
   return {...l,title:card?.title||'Unavailable product',model:labelOf(variant),src:p&&variant&&view?resolveProductView(p,view,variant).src:null,amount:variant?cartAmount(card,bag.country,l):undefined}
  })
  const total=cartTotal(lines),destinations=availableCountries(data?.cards||{},bag.lines)

@@ -4,8 +4,9 @@ import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolv
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
 import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./autoPricing.js"
-import {addPrintLinks,removePrintLinks,linkedPrints,linkedId,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds} from "./linkedPrints.js"
+import {addPrintLinks,removePrintLinks,linkedPrints,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds,hasLinkedFinish,basePrintHidden,purchaseVariants,isGelatoFinish} from "./linkedPrints.js"
 import {countries} from "./countries.js"
+import {printifyCardId,validPrintifySnapshot} from "./printifyCatalog.js"
 
 async function photoData(file){
  const img=await createImageBitmap(file)
@@ -66,7 +67,8 @@ export default function StoreEditor({request,close,webCopy}){
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]
  const enabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
- const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,enabled,choice,true)
+ const startVariants=!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
+ const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,startVariants,choice,true)||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
  async function refreshGelato(){
@@ -75,35 +77,59 @@ export default function StoreEditor({request,close,webCopy}){
    set({...data,items:latest.items});notify('Productos actualizados. Se conservan tus cambios.')
   }catch(e){notify(e.message)}finally{lock(false)}
  }
- async function connectPrint(source,label){
+ async function importLinkedPrintify(shop,model){
+  lock(true);notify('Importando producto de Printify solo para vinculación.')
+  try{
+   const {product:snapshot}=await request({action:'printifyImport',shop,model})
+   const id=printifyCardId(snapshot.shop,snapshot.product)
+   if(!validPrintifySnapshot(snapshot,id))throw Error('Printify no confirmó las variantes.')
+   const existing=data.items.find(i=>i.id===id)
+   if(existing)return existing
+   const item={id,title:snapshot.title,photos:snapshot.photos,variants:snapshot.variants,printify:true,index:-1,phone:snapshot.variants.some(v=>/iphone/i.test(v.title)),original:null}
+   const hidden={...defaults(item),printify:snapshot,providers:Object.fromEntries(snapshot.variants.map(v=>[v.id,'Printify'])),hidden:true,sale:false}
+   const saved=await request({action:'shopSave',cards:{...data.cards,[id]:data.cards[id]||hidden},revision:data.revision})
+   set(prev=>({...prev,...saved,items:[...prev.items,item]}))
+   notify('Producto importado en privado. Selecciónalo para vincularlo.')
+   return item
+  }catch(e){notify('No se pudo importar: '+e.message);return null}finally{lock(false)}
+ }
+ async function connectPrint(source,label,finish){
   lock(true)
   try{
-   if(source.status!=="active"){
-    notify('Activando la lámina existente en Gelato. No se crea ningún pedido.')
-    // Keep the separate supplier listing hidden before activating it, without publishing any drafts.
+   if(!source.printify&&source.status!=="active"){
+    notify('Activando el producto existente en Gelato. No se crea ningún pedido.')
     if(!data.cards[source.id]?.hidden){
      const hiddenCard={...(data.cards[source.id]||defaults(source)),hidden:true}
      const saved=await request({action:"shopSave",cards:{...data.cards,[source.id]:hiddenCard},revision:data.revision})
      set(prev=>({...prev,...saved}))
     }
-    const activated=await request({action:'gelatoActivatePrint',productId:source.id})
+    const activated=await request({action:'gelatoActivatePrint',productId:source.id,finish})
     source={...source,...activated}
     set(prev=>({...prev,items:prev.items.map(item=>item.id===source.id?source:item)}))
    }
-   const eligible={...source,variants:source.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))}
-   if(source.status!=='active'||!eligible.variants.length)throw Error('Gelato no confirma variantes conectadas de lámina sin marco.')
-   let next={...card,printLinks:addPrintLinks(card,eligible,label)},applied=0,failed=0
+   const eligible={...source,variants:source.variants.filter(v=>source.printify||v.connectionStatus==='connected'&&isGelatoFinish(v.productUid,finish))}
+   if(!source.printify&&source.status!=='active'||!eligible.variants.length)throw Error('El proveedor no confirma variantes disponibles del acabado seleccionado.')
+   let next={...card,printLinks:addPrintLinks(card,eligible,label,finish)},applied=0,failed=0
    const added=linkedVariants(next).filter(v=>!linkedPrints(card)[v.id]);if(!added.length){notify('Este producto ya está vinculado.');return}
-   update(prev=>({...prev,[p.id]:next}))
+   // One source supplies each finish by default; the owner may keep both.
+   if(!hasLinkedFinish(card,finish)){next[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']=false;delete next[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']}
    const destinations=Object.keys(countries)
+   let printifyRates=null
+   if(source.printify){
+    notify('Consultando tarifas de Printify para los 12 países.')
+    printifyRates=(await request({action:'printifyRates',productId:source.id})).rates
+   }
    for(const [i,country] of destinations.entries()){
     notify('Consultando '+(i+1)+'/'+destinations.length+' · '+countries[country])
-    try{const result=await request({action:'quote',productId:source.id,country});const quotes=Object.fromEntries(eligible.variants.filter(v=>result.quotes?.[v.id]).map(v=>[linkedId(v.id),result.quotes[v.id]]))
+    try{
+     const raw=source.printify?printifyRates?.[country]||{}:(await request({action:'quote',productId:source.id,country})).quotes||{}
+     const quotes=Object.fromEntries(added.filter(v=>raw[next.printLinks[v.id].variantId]).map(v=>[v.id,raw[next.printLinks[v.id].variantId]]))
      const priced=applyCountryQuotes(next,added,country,quotes,{},false);next=priced.card;applied+=priced.applied;saveQuotes(p.id,country,{...readAutoQuotes(p.id)[country]?.prints,...quotes},undefined)
     }catch{failed++}
    }
+   if(!applied)throw Error('No hay tarifas verificadas. No se ha aplicado el cambio; consulta el proveedor y reintenta.')
    if(card.sale===undefined)delete next.sale;else next.sale=card.sale
-   update(prev=>({...prev,[p.id]:next}));choose(added[0].id);select(Math.max(0,views.findIndex(v=>v.kind==='Print')));notify('Vinculado · '+applied+' precios calculados'+(failed?' · '+failed+' países sin consulta confirmada':'')+'. Revisa y pulsa Publicar solo esta ficha.')
+   update(prev=>({...prev,[p.id]:next}));choose(added[0].id);select(Math.max(0,views.findIndex(v=>v.kind===finish)));notify('Vinculado · '+applied+' precios calculados'+(failed?' · '+failed+' países sin consulta confirmada':'')+'. Revisa y pulsa Publicar solo esta ficha.')
   }catch(e){notify('No se pudo vincular: '+e.message)}finally{lock(false)}
  }
  function changeView(patch){change({views:views.map((v,i)=>i===pos?{...v,...patch}:v)})}
@@ -226,9 +252,9 @@ export default function StoreEditor({request,close,webCopy}){
      })}
      <label>Color inicial<select value={card.defaultFrame||"Black"} onChange={e=>change({defaultFrame:e.target.value})}>{Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name)).map(name=><option key={name}>{name}</option>)}</select></label>
     </details>}
-    {!p.printify&&card.views.some(v=>v.kind==='Print')&&<LinkedPrintEditor key={p.id} {...{p,card,busy}} items={data.items} cards={{...data.cards,...draft}} onLink={connectPrint} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra de Gelato.'))change(removePrintLinks(card,id))}}/>}
-    {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={enabled.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
-     <option value="">Automático · más económico del tamaño inicial</option>{enabled.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
+    {!p.printify&&card.views.some(v=>v.kind==='Print')&&<LinkedPrintEditor key={p.id} {...{p,card,busy}} items={data.items} cards={{...data.cards,...draft}} request={request} onImportPrintify={importLinkedPrintify} onLink={connectPrint} onShowOriginal={(finish,v)=>{change({[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']:v,[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:undefined});choose('')}} onToggleOriginal={(finish,id)=>{const shown=enabled.filter(v=>!isLinkedPrint(v.id)&&(finish==='Frame'||v.id!=='manual-a5')&&!basePrintHidden(card,finish,v.id)).map(v=>v.id);change({[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:shown.includes(id)?shown.filter(v=>v!==id):[...shown,id]});choose('')}} onToggleLinked={id=>{change({disabled:card.disabled.includes(id)?card.disabled.filter(v=>v!==id):[...card.disabled,id]});choose('')}} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra del proveedor.'))change(removePrintLinks(card,id))}}/>}
+    {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={startVariants.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
+     <option value="">Automático · más económico del tamaño inicial</option>{startVariants.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
     </select></label>}
     <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <h2>Vistas</h2>
@@ -263,17 +289,43 @@ export default function StoreEditor({request,close,webCopy}){
  </main>
 }
 
-function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove}){
+function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove,onShowOriginal,onToggleOriginal,onToggleLinked,request,onImportPrintify}){
  const linked=Object.entries(linkedPrints(card)),used=linkedProductIds(Object.fromEntries(Object.entries(cards).filter(([id])=>id!==p.id)))
- const candidates=items.filter(i=>i.id!==p.id&&!i.phone&&!i.printify&&!used.has(i.id)&&!linked.some(([,l])=>l.productId===i.id)&&i.variants.some(v=>v.productUid?.startsWith('flat_')||/\bA[2345]\b|\d+\s*x\s*\d+(?:\.\d+)?\s*cm/i.test(v.title)))
- const suggested=p.id==='81703245-7ec0-48d4-b6c5-66c831ef5003'?candidates.find(i=>i.id==='9c5a6d42-8091-4860-b6e8-8903bc039260'):null
- const [selected,select]=useState(suggested?.id||''),[label,setLabel]=useState(suggested?'Matte paper · 200 gsm':'')
- const source=candidates.find(i=>i.id===selected),available=source?.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))||[]
+ const [finish,setFinish]=useState("Print"),[supplier,setSupplier]=useState("Gelato"),[selected,select]=useState(''),[label,setLabel]=useState('')
+ const [remoteShops,setRemoteShops]=useState([]),[remoteShop,setRemoteShop]=useState(''),[remoteItems,setRemoteItems]=useState([]),[remoteItem,setRemoteItem]=useState(''),[remoteBusy,setRemoteBusy]=useState(false),[remoteNote,setRemoteNote]=useState('')
+ async function loadShops(){
+  setRemoteBusy(true);setRemoteNote('Consultando tiendas de Printify.')
+  try{const r=await request({action:'supplierList',provider:'Printify'});if(r.error)throw Error(r.error);setRemoteShops(r.shops||[]);setRemoteNote('Elige tu tienda de Printify.')}catch(e){setRemoteNote(e.message)}finally{setRemoteBusy(false)}
+ }
+ async function loadProducts(shop){
+  setRemoteShop(shop);setRemoteItem('');setRemoteItems([]);if(!shop)return
+  setRemoteBusy(true);setRemoteNote('Consultando productos.')
+  try{const r=await request({action:'supplierList',provider:'Printify',shop});if(r.error)throw Error(r.error);setRemoteItems(r.models||[]);setRemoteNote(r.models?.length?'Elige el producto con el diseño y acabado correctos.':'No se encontraron productos.')}catch(e){setRemoteNote(e.message)}finally{setRemoteBusy(false)}
+ }
+ async function fetchSource(){
+  const item=await onImportPrintify(remoteShop,remoteItem)
+  if(item){if(item.phone){setRemoteNote('Este producto es una funda, no una lámina.');return}if(used.has(item.id)||linked.some(([,l])=>l.productId===item.id)){setRemoteNote('Ese producto ya está vinculado.');return}select(item.id);setLabel(item.title);setRemoteNote('Producto listo para vincular.')}
+ }
+ const candidates=items.filter(i=>i.id!==p.id&&!i.phone&&!used.has(i.id)&&!linked.some(([,l])=>l.productId===i.id)&&(supplier==="Printify"?i.printify:!i.printify&&i.variants.some(v=>isGelatoFinish(v.productUid,finish))))
+ const source=candidates.find(i=>i.id===selected),available=source?.variants.filter(v=>source.printify||v.connectionStatus==='connected'&&isGelatoFinish(v.productUid,finish))||[]
  const groups=[...new Set(linked.map(([,l])=>l.productId))]
- return <section className="priceBox pricingStudio"><h2>Vincular otra lámina a esta ficha</h2><p>El cliente verá una sola ficha. Las nuevas opciones de papel se añaden a Print; Frame conserva sus propias variantes y precios. No se crea ni se borra ningún producto en Gelato.</p>
- {groups.map(id=><div key={id}><strong>{items.find(i=>i.id===id)?.title||'Producto vinculado'}</strong><p>{linked.filter(([,l])=>l.productId===id).map(([,l])=>l.title).join(' · ')}</p><button disabled={busy} onClick={()=>onRemove(id)}>Desvincular de esta ficha</button></div>)}
- <label>Producto Gelato para Print<select value={source?.id||''} onChange={e=>{select(e.target.value);const item=candidates.find(i=>i.id===e.target.value);setLabel(item?.title||'')}}><option value="">Selecciona otra lámina</option>{candidates.map(i=><option key={i.id} value={i.id}>{i.title}{i.status!=='active'?' · Pendiente en Gelato':''}{!i.photos.length?' · Sin mockup':''}</option>)}</select></label>
- <label>Nombre del papel en la tienda<input maxLength={70} value={label} onChange={e=>setLabel(e.target.value)} placeholder="Matte paper · 200 gsm"/></label>
- {source&&<p>{source.status==='active'?available.length+' variantes de lámina conectadas.':'El producto está pendiente en Gelato; se puede activar desde aquí, sin pedidos ni cobros.'}{!source.photos.length?' No tiene mockup: se utilizará el diseño de la ficha como referencia.':''}</p>}
- <button disabled={busy||!source||(source.status==='active'&&!available.length)||!label.trim()} onClick={()=>onLink(source,label)}>{source?.status!=='active'?'Activar en Gelato, vincular y calcular precios · +6 €':'Vincular y calcular precios · +6 €'}</button><small>Los precios solo se aplican si Gelato confirma fabricación y envío; revisa el borrador y publícalo. El producto vinculado no aparecerá como una segunda ficha pública.</small></section>
+ const originals=k=>shopVariants(p,card).filter(v=>!isLinkedPrint(v.id)&&!card.disabled.includes(v.id)&&(k==="Frame"||v.id!=="manual-a5"))
+ return <section className="priceBox pricingStudio"><h2>Proveedor de las láminas y marcos</h2>
+ <p>Vincula un producto real de Gelato o Printify al acabado de esta ficha. Usa el mismo diseño y comprueba el acabado en el proveedor. Los clientes no verán fichas duplicadas.</p>
+ {["Print","Frame"].filter(k=>card.views.some(v=>v.kind===k)).map(k=><div key={k}><strong>{k==="Print"?"Lámina sin marco":"Lámina con marco"}</strong>
+ {hasLinkedFinish(card,k)?<><label><input type="checkbox" checked={originals(k).every(v=>!basePrintHidden(card,k,v.id))} onChange={e=>onShowOriginal(k,e.target.checked)}/> Mantener todas las opciones originales de Gelato</label><details><summary>Elegir tamaños originales por separado</summary>{originals(k).map(v=><label key={v.id}><input type="checkbox" checked={!basePrintHidden(card,k,v.id)} onChange={()=>onToggleOriginal(k,v.id)}/> {labelOf(v)}</label>)}</details></>:<p>Proveedor original de Gelato.</p>}
+ {groups.filter(id=>linked.some(([,l])=>l.productId===id&&(l.finish||"Print")===k)).map(id=><div key={id}><strong>{linked.find(([,l])=>l.productId===id)?.[1]?.provider||"Gelato"} · {items.find(i=>i.id===id)?.title||'Producto vinculado'}</strong><div>{linked.filter(([,l])=>l.productId===id).map(([v,l])=><label key={v}><input type="checkbox" checked={!card.disabled.includes(v)} onChange={()=>onToggleLinked(v)}/> {l.title}</label>)}</div><button disabled={busy} onClick={()=>onRemove(id)}>Desvincular de esta ficha</button></div>)}</div>)}
+ <label>Acabado a sustituir<select value={finish} onChange={e=>{setFinish(e.target.value);select('');setLabel('')}}>{["Print","Frame"].filter(k=>card.views.some(v=>v.kind===k)).map(k=><option key={k} value={k}>{k==="Print"?"Lámina sin marco":"Lámina con marco"}</option>)}</select></label>
+ <label>Nuevo proveedor<select value={supplier} onChange={e=>{setSupplier(e.target.value);select('');setLabel('')}}><option>Gelato</option><option>Printify</option></select></label>
+ <label>Producto real del proveedor<select value={source?.id||''} onChange={e=>{select(e.target.value);const item=candidates.find(i=>i.id===e.target.value);setLabel(item?.title||'')}}><option value="">Selecciona un producto</option>{candidates.map(i=><option key={i.id} value={i.id}>{i.title}{!i.printify&&i.status!=='active'?' · Pendiente en Gelato':''}</option>)}</select></label>
+ {supplier==="Printify"&&<details><summary>Importar otro producto de Printify sin mostrarlo en Shop</summary>
+  <button type="button" disabled={busy||remoteBusy} onClick={loadShops}>Consultar tiendas de Printify</button>
+  {remoteShops.length>0&&<label>Tienda de Printify<select disabled={remoteBusy} value={remoteShop} onChange={e=>loadProducts(e.target.value)}><option value="">Selecciona la tienda</option>{remoteShops.map(i=><option key={i.id} value={String(i.id)}>{i.name}</option>)}</select></label>}
+  {remoteItems.length>0&&<label>Producto de Printify<select value={remoteItem} onChange={e=>setRemoteItem(e.target.value)}><option value="">Selecciona el producto</option>{remoteItems.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
+  <button disabled={busy||remoteBusy||!remoteItem} onClick={fetchSource}>Importar para vincular</button><p role="status">{remoteNote}</p>
+  </details>}
+ <label>Nombre del acabado en la tienda<input maxLength={70} value={label} onChange={e=>setLabel(e.target.value)} placeholder="Matte paper / Wooden frame"/></label>
+ {source&&<p>{source.printify||source.status==='active'?available.length+' variantes del producto.':'Se puede activar el producto existente en Gelato sin pedidos ni cobros.'}</p>}
+ <button disabled={busy||!source||(!source.printify&&source.status==='active'&&!available.length)||!label.trim()} onClick={()=>onLink(source,label,finish)}>{source&&!source.printify&&source.status!=='active'?'Activar, vincular y calcular precios · +6 €':'Vincular y calcular precios · +6 €'}</button>
+ <small>Las opciones originales del acabado se ocultan al vincular una alternativa, pero conservan sus precios. Puedes recuperarlas con la casilla anterior. Solo se calculan precios con tarifas verificadas.</small></section>
 }

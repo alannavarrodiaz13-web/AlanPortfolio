@@ -4,7 +4,7 @@ import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
-import {validPrintLinks} from "../../src/linkedPrints.js"
+import {validPrintLinks,linkedPrintifyRef,linkedFinish} from "../../src/linkedPrints.js"
 const prefix="showcase/versions/"
 async function latest(){
  let cursor,n=0
@@ -57,6 +57,8 @@ function valid(c){
  return c&&countryPrices(c.international)&&countryPrices(c.frameInternational,validFrameKey)&&
  priceMap(c.prices)&&priceMap(c.uk)&&priceMap(c.frameES,validFrameKey)&&priceMap(c.frameUK,validFrameKey)&&
  (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
+ [c.originalPrintVariants,c.originalFrameVariants].every(list=>list===undefined||Array.isArray(list)&&list.length<=500&&list.every(validId))&&
+ (c.showOriginalPrint===undefined||typeof c.showOriginalPrint==="boolean")&&(c.showOriginalFrame===undefined||typeof c.showOriginalFrame==="boolean")&&
  (c.defaultPrint===undefined||c.defaultPrint===""||validId(c.defaultPrint)&&c.defaultPrint!=="manual-a5")&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
@@ -71,6 +73,9 @@ export function shopCardError(cards){
   const title=typeof c?.title==="string"&&c.title.trim()?c.title.slice(0,100):"Ficha "+k.slice(0,100)
   if(!validId(k)||!valid(c))return title+": revisa los precios, nombres de vistas y campos de la ficha."
   if(!validPrintLinks(c.printLinks,k)||Object.keys(c.printLinks||{}).length&&(!c.views.some(v=>v.kind==='Print')||k.startsWith('printify-')))return title+": referencia de impresión vinculada no válida."
+  for(const [id,l] of Object.entries(c.printLinks||{})){
+   if(!c.views.some(v=>v.kind===linkedFinish(c,id))||l.provider==='Printify'&&!linkedPrintifyRef(c,id,cards))return title+": comprueba la referencia del proveedor vinculado."
+  }
   if(k.startsWith("printify-")?!validPrintifySnapshot(c.printify,k):!!c.printify)return title+": referencia de Printify no válida."
  }
  return null

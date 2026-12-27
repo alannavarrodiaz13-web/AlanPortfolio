@@ -48,7 +48,7 @@ export default async function handler(req,res){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
  }
  if(action==="gelatoActivatePrint"){
-  try{return res.json(await activateExistingPrint(req.body.productId))}catch(e){return res.status(400).json({error:e.message})}
+  try{return res.json(await activateExistingPrint(req.body.productId,fetch,getGelatoApiKey(),req.body.finish||'Print'))}catch(e){return res.status(400).json({error:e.message})}
  }
  if(action==="gelatoEditorProducts"){
   try{return res.json({products:await gelatoStoreItems(true)})}catch{return res.status(502).json({error:"No se pudo consultar la lista completa de Gelato."})}
