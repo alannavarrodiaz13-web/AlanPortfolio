@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react"
 import {ProductCard,shopVariants,finishes} from "./Shop"
-import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
 import {automatePrices} from "./autoPricing.js"
@@ -133,13 +133,14 @@ export default function StoreEditor({request,close,webCopy}){
  }
  const supplier=p.printify?"Printify":"Gelato",supplierUrl=p.printify?"https://printify.com/app/":"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,supplier+" "+(i+1)])]
+ const automatic=p.phone&&view.kind==="Mockup"?resolveProductView(p,{...view,models:{}},variant):null
  function sourcePicker(one){
   const current=one?override:view.src
-  const exact=one&&p.phone&&view.kind==="Mockup"?variantPhoto(p,variant):null
+  const auto=one?automatic:null
   const choices=one&&p.phone&&view.kind==="Mockup"?[]:sources
   return <div className="sourceList">
-   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>{exact?"Usar mockup real de "+supplier:"Automática"}</button>}
-   {exact&&<img alt={"Mockup de "+supplier+" para el modelo seleccionado"} src={exact} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
+   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>{auto?.exact?"Usar mockup real de "+supplier:auto?.src?"Usar mockup de referencia":"Automática"}</button>}
+   {auto?.src&&<img alt={auto.exact?"Mockup del modelo seleccionado":"Mockup de referencia"+(auto.referenceModel?": "+auto.referenceModel:"")} src={auto.src} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
    {choices.map(([src,label])=><button key={src} aria-pressed={src===current} onClick={()=>assign(src,one)}>
     <img alt="" src={imageFor(p,src)} referrerPolicy="no-referrer"/>{label}</button>)}
    <label className="fileButton">{current?.startsWith("photo:")?"Cambiar foto":"+ Subir foto"}<input hidden type="file" accept="image/*" onChange={e=>{upload(e.target.files[0],one);e.target.value=""}}/></label>
@@ -200,9 +201,9 @@ export default function StoreEditor({request,close,webCopy}){
     {variant&&p.phone&&<>
      <h2>Foto por modelo</h2>
      <label>Modelo<select value={variant.id} onChange={e=>choose(e.target.value)}>{enabled.map(v=><option key={v.id} value={v.id}>{labelOf(v)}{view.models[v.id]?" ✓":""}</option>)}</select></label>
-     <p>{override?"Foto propia":variantPhoto(p,variant)?"Imagen específica de "+supplier:"Sin mockup especifico"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
+     <p>{override?"Foto propia":automatic?.exact?"Imagen específica de "+supplier:automatic?.src?"Mockup de referencia"+(automatic.referenceModel?" · "+automatic.referenceModel:""):automatic?"Sin mockup disponible":"Imagen general"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
      {sourcePicker(true)}
-     <p>Sube una imagen real de este modelo y diseño (Gelato, Printify u otro proveedor). Si el proveedor ofrece una imagen propia de la variante, se elige automáticamente. Los demás modelos no se modifican.</p>
+     <p>Automáticamente se usa el mockup del modelo si existe; si no, se muestra el mockup de referencia del producto. También puedes subir una imagen propia para este modelo sin cambiar los demás.</p>
      <a target="_blank" rel="noreferrer" href={supplierUrl}>Abrir este producto en {supplier}</a>
     </>}
     <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p,card).length}</summary>

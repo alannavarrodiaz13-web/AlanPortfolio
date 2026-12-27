@@ -68,8 +68,16 @@ export function resolveProductView(p,view,variant){
  const custom=view.models?.[variant?.id];if(custom)return {src:imageFor(p,custom),exact:true}
  if(p.phone&&view.kind==="Mockup"){
   const exact=variantPhoto(p,variant);if(exact)return {src:exact,exact:true}
-  if(p.printify)return {src:imageFor(p,view.src),exact:false}
-  return {src:p.original?imageFor(p,"original"):null,exact:false}
+  // Use the real product mockup as a reference, never pass off shared images
+  // as model-specific. Respect a separately configured general view.
+  const featured=p.title&&p.variants.find(v=>v.title&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))
+  const general=view.src&&view.src!=="original"?imageFor(p,view.src):null
+  if(!p.printify&&featured?.photo&&(view.src==="gelato:0"||!general)){
+   return {src:featured.photo,exact:false,referenceModel:labelOf(featured)}
+  }
+  const reference=general||p.photos[0]||featured?.photo||null
+  const model=featured&&reference&&(reference===featured.photo||reference===p.photos[0])?labelOf(featured):null
+  return {src:reference,exact:false,...(model?{referenceModel:model}:{})}
  }
  return {src:imageFor(p,view.src),exact:true}
 }

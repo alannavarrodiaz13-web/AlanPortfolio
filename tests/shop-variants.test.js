@@ -18,12 +18,28 @@ test('phone mockups correspond to the exact model and preserve per-view override
  const p={phone:true,original:'/photos/design.jpg',photos:['https://example.com/general.jpg'],variants:[a,b,c,d]}
  const view={kind:'Mockup',src:'gelato:0',models:{}}
  assert.deepEqual(resolveProductView(p,view,a),{src:a.photo,exact:true})
- assert.deepEqual(resolveProductView(p,view,b),{src:p.original,exact:false})
- assert.deepEqual(resolveProductView(p,view,c),{src:p.original,exact:false})
+ assert.deepEqual(resolveProductView(p,view,b),{src:p.photos[0],exact:false})
+ assert.deepEqual(resolveProductView(p,view,c),{src:p.photos[0],exact:false})
  const custom={...view,models:{b:'photo:abc'}}
  assert.deepEqual(resolveProductView(p,custom,b),{src:'/api/studio?image=abc',exact:true})
  assert.deepEqual(resolveProductView(p,custom,a),{src:a.photo,exact:true})
  assert.deepEqual(resolveProductView(p,{kind:'Photograph',src:'original',models:{}},a),{src:p.original,exact:true})
+})
+test('Gelato phone case falls back to the featured model, not the artwork',()=>{
+ const featured={id:'16pm',title:'Apple - iPhone 16 Pro Max',photo:'https://example.com/16pm.jpg'}
+ const other={id:'15',title:'iPhone 15',photo:'https://example.com/15.jpg'}
+ const missing={id:'xs',title:'iPhone XS',photo:null}
+ const shared={id:'16',title:'iPhone 16',photo:featured.photo+'?size=large'}
+ const p={phone:true,title:'Field Notes - Focus on the freedom - iPhone 16 Pro Max',original:'/photos/design.jpg',photos:['https://example.com/primary.jpg','https://example.com/alternate.jpg'],variants:[featured,other,missing,shared]}
+ const view={kind:'Mockup',src:'gelato:0',models:{}}
+ assert.deepEqual(resolveProductView(p,view,missing),{src:featured.photo,exact:false,referenceModel:'iPhone 16 Pro Max'})
+ assert.deepEqual(resolveProductView(p,view,shared),{src:featured.photo,exact:false,referenceModel:'iPhone 16 Pro Max'})
+ assert.deepEqual(resolveProductView(p,view,other),{src:other.photo,exact:true})
+ assert.deepEqual(resolveProductView(p,{...view,src:'gelato:1'},missing),{src:p.photos[1],exact:false})
+ assert.deepEqual(resolveProductView(p,{...view,models:{xs:'photo:custom'}},missing),{src:'/api/studio?image=custom',exact:true})
+ assert.deepEqual(resolveProductView(p,{...view,kind:'Photograph',src:'original'},missing),{src:p.original,exact:true})
+ assert.deepEqual(resolveProductView({...p,printify:true},{...view,src:'gelato:1'},missing),{src:p.photos[1],exact:false})
+ assert.deepEqual(resolveProductView({...p,variants:[missing],photos:[]},{...view,src:'original'},missing),{src:null,exact:false})
 })
 test('iPhone selectors use descending generation, grouped models without altering IDs or mockups',()=>{
  const labels=['iPhone XS','iPhone 15 Pro Max','iPhone 14','iPhone 16 Pro Max','Apple - iPhone 16','iPhone 12 Mini','iPhone XR','iPhone 16 Pro','iPhone 16 Plus','iPhone X','iPhone 15','iPhone 17','iPhone 14 Pro Max','iPhone 11 Pro']
