@@ -58,6 +58,7 @@ body:has(.print-checkout[open]){overflow:hidden}
 .site .pieceClose{position:absolute;right:12px;top:12px;background:#fffd;font-size:23px;width:44px;height:44px;padding:0}
 body:has(.pieceZoom[open]){overflow:hidden}
 .fn-grid .soon{font:11px/1.6 Inter,sans-serif;letter-spacing:.06em;color:#54615e}.print-options select{max-width:100%}
+.shop-front .print-options select{font-size:11px;line-height:1.35;padding:10px 14px;min-height:40px}
 @media(max-width:700px){.productScene{aspect-ratio:.96}.pieceZoom .productScene{aspect-ratio:.8}}
 @media(prefers-reduced-motion:reduce){.productScene svg{transition:none}}
 .site .productViews{flex-wrap:wrap}
@@ -126,7 +127,7 @@ body:has(.pieceZoom[open]){overflow:hidden}
  .shop-front .fn-heading,.shop-front .fn-grid,.shop-front .fn-grid>article,.shop-front .expandPiece,.shop-front .productScene,.shop-front .productViews,.shop-front .print-options,.shop-front .printPurchaseChoice{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
  .shop-front .fn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .shop-front .productViews{margin-inline:0;flex-wrap:wrap}
- .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:16px;text-overflow:ellipsis}
+ .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:12px;text-overflow:ellipsis;min-height:44px;padding-block:10px;padding-inline:12px}
  .shop-front .print-options :is(button,small,span),.shop-front .printPurchaseChoice button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
  .shop-front .fn-heading .trackOrderLink{margin-right:0}
  .shop-front .fn-heading .shopBagButton{flex-shrink:0}
