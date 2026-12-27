@@ -11,6 +11,7 @@ import {printUpload,printFileUrl} from '../server/_private/print-files.js'
 import owner from '../server/lib/owner.js'
 import {templates,store} from '../server/lib/field.js'
 import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from '../server/lib/gelato.js'
+import {activateExistingPrint} from '../server/_private/gelato-activation.js'
 import {gelatoStoreItems} from './gelato/products.js'
 
 export default async function handler(req,res){
@@ -45,6 +46,9 @@ export default async function handler(req,res){
  }
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
+ }
+ if(action==="gelatoActivatePrint"){
+  try{return res.json(await activateExistingPrint(req.body.productId))}catch(e){return res.status(400).json({error:e.message})}
  }
  if(action==="gelatoEditorProducts"){
   try{return res.json({products:await gelatoStoreItems(true)})}catch{return res.status(502).json({error:"No se pudo consultar la lista completa de Gelato."})}

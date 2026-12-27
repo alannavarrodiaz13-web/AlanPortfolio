@@ -76,13 +76,25 @@ export default function StoreEditor({request,close,webCopy}){
   }catch(e){notify(e.message)}finally{lock(false)}
  }
  async function connectPrint(source,label){
-  if(source.status!=="active"){notify('El producto todavía no está activo en Gelato. Revisa su publicación.');return}
-  const eligible={...source,variants:source.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))}
-  if(!eligible.variants.length){notify('Gelato no confirma variantes conectadas de lámina sin marco.');return}
-  let next={...card,printLinks:addPrintLinks(card,eligible,label)},applied=0,failed=0
-  const added=linkedVariants(next).filter(v=>!linkedPrints(card)[v.id]);if(!added.length){notify('Este producto ya está vinculado.');return}
-  update({...draft,[p.id]:next});lock(true)
+  lock(true)
   try{
+   if(source.status!=="active"){
+    notify('Activando la lámina existente en Gelato. No se crea ningún pedido.')
+    // Keep the separate supplier listing hidden before activating it, without publishing any drafts.
+    if(!data.cards[source.id]?.hidden){
+     const hiddenCard={...(data.cards[source.id]||defaults(source)),hidden:true}
+     const saved=await request({action:"shopSave",cards:{...data.cards,[source.id]:hiddenCard},revision:data.revision})
+     set(prev=>({...prev,...saved}))
+    }
+    const activated=await request({action:'gelatoActivatePrint',productId:source.id})
+    source={...source,...activated}
+    set(prev=>({...prev,items:prev.items.map(item=>item.id===source.id?source:item)}))
+   }
+   const eligible={...source,variants:source.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))}
+   if(source.status!=='active'||!eligible.variants.length)throw Error('Gelato no confirma variantes conectadas de lámina sin marco.')
+   let next={...card,printLinks:addPrintLinks(card,eligible,label)},applied=0,failed=0
+   const added=linkedVariants(next).filter(v=>!linkedPrints(card)[v.id]);if(!added.length){notify('Este producto ya está vinculado.');return}
+   update(prev=>({...prev,[p.id]:next}))
    const destinations=Object.keys(countries)
    for(const [i,country] of destinations.entries()){
     notify('Consultando '+(i+1)+'/'+destinations.length+' · '+countries[country])
@@ -91,8 +103,8 @@ export default function StoreEditor({request,close,webCopy}){
     }catch{failed++}
    }
    if(card.sale===undefined)delete next.sale;else next.sale=card.sale
-   update({...draft,[p.id]:next});choose(added[0].id);select(Math.max(0,views.findIndex(v=>v.kind==='Print')));notify('Vinculado · '+applied+' precios calculados'+(failed?' · '+failed+' países sin consulta confirmada':'')+'. Revisa y pulsa Publicar cambios.')
-  }finally{lock(false)}
+   update(prev=>({...prev,[p.id]:next}));choose(added[0].id);select(Math.max(0,views.findIndex(v=>v.kind==='Print')));notify('Vinculado · '+applied+' precios calculados'+(failed?' · '+failed+' países sin consulta confirmada':'')+'. Revisa y pulsa Publicar solo esta ficha.')
+  }catch(e){notify('No se pudo vincular: '+e.message)}finally{lock(false)}
  }
  function changeView(patch){change({views:views.map((v,i)=>i===pos?{...v,...patch}:v)})}
  function assign(src,one){
@@ -128,18 +140,19 @@ export default function StoreEditor({request,close,webCopy}){
    if(changed){next[item.id]={...c,prices,frameES};update({...next})}
   }notify(count+" precios rebajados"+(count?" · ahorro "+euros(min)+" a "+euros(max):"")+" · "+unverified+" tarifas no verificadas, conservadas. Revisa antes de publicar.")}finally{lock(false)}
  }
- async function publish(){
+ async function publish(only=false){
+  if(only&&!draft[p.id])return
   lock(true);notify("Publicando…")
   try{
-   const cards={...data.cards,...draft}
+   const cards={...data.cards,...(only?{[p.id]:draft[p.id]}:draft)}
    if(Object.values(cards).some(c=>!c.title.trim()||c.views.some(v=>!v.label.trim())))throw Error("Falta un título o un nombre de vista.")
    if(Object.values(cards).some(c=>Object.values(c.prices||{}).some(n=>!Number.isSafeInteger(n)||n<100||n>100000)))throw Error("El precio debe estar entre 1 y 1.000 €.")
    const saved=await request({action:"shopSave",cards,revision:data.revision})
-   set({...data,...saved});update({});notify("Publicado. Abre Shop para verlo.")
+   set(prev=>({...prev,...saved}));update(prev=>only?Object.fromEntries(Object.entries(prev).filter(([id])=>id!==p.id)):{});notify("Publicado. Abre Shop para verlo.")
   }catch(e){
    if(e.conflict){
     try{
-     const latest=await fetchShop()
+     const latest=await fetchShop({editor:true,request})
      if(confirm("Hay otra versión. ¿Mantener tus fichas editadas y cargar las demás de la última publicación?")){
       set(latest);select(0);notify("Revisa tus fichas y pulsa Publicar de nuevo.")
      }else notify(e.message)
@@ -175,7 +188,8 @@ export default function StoreEditor({request,close,webCopy}){
  }
  return <main className="storeEdit">
   <header><button disabled={busy} onClick={leave}>← Studio</button><a href="/#shop" target="_blank" rel="noreferrer">Ver Shop ↗</a>
-   {data.preview?reconnect:<button className="publishShop" disabled={busy||!dirty} onClick={publish}>Publicar cambios{dirty?" ("+Object.keys(draft).length+")":""}</button>}
+   {data.preview?reconnect:<button className="publishShop" disabled={busy||!dirty} onClick={()=>publish(false)}>Publicar cambios{dirty?" ("+Object.keys(draft).length+")":""}</button>}
+   {!data.preview&&<button disabled={busy||!draft[p.id]} onClick={()=>publish(true)}>Publicar solo esta ficha</button>}
    <span role="status">{msg||(dirty?"Borrador sin publicar":"")}</span></header>
   <fieldset disabled={busy} className="editorGrid">
    <div className="editorPreview">
@@ -257,6 +271,6 @@ function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove}){
  {groups.map(id=><div key={id}><strong>{items.find(i=>i.id===id)?.title||'Producto vinculado'}</strong><p>{linked.filter(([,l])=>l.productId===id).map(([,l])=>l.title).join(' · ')}</p><button disabled={busy} onClick={()=>onRemove(id)}>Desvincular de esta ficha</button></div>)}
  <label>Producto Gelato para Print<select value={source?.id||''} onChange={e=>{select(e.target.value);const item=candidates.find(i=>i.id===e.target.value);setLabel(item?.title||'')}}><option value="">Selecciona otra lámina</option>{candidates.map(i=><option key={i.id} value={i.id}>{i.title}{i.status!=='active'?' · Pendiente en Gelato':''}{!i.photos.length?' · Sin mockup':''}</option>)}</select></label>
  <label>Nombre del papel en la tienda<input maxLength={70} value={label} onChange={e=>setLabel(e.target.value)} placeholder="Matte paper · 200 gsm"/></label>
- {source&&<p>{source.status==='active'?available.length+' variantes de lámina conectadas.':'El producto aún no está activo en Gelato o no se pudo comprobar su estado.'}{!source.photos.length?' No tiene mockup: se utilizará el diseño de la ficha como referencia.':''}</p>}
- <button disabled={busy||!source||source.status!=='active'||!available.length||!label.trim()} onClick={()=>{onLink(source,label);select('');setLabel('')}}>Vincular y calcular precios · +6 €</button><small>Los precios solo se aplican si Gelato confirma fabricación y envío; revisa el borrador y publícalo. El producto vinculado no aparecerá como una segunda ficha pública.</small></section>
+ {source&&<p>{source.status==='active'?available.length+' variantes de lámina conectadas.':'El producto está pendiente en Gelato; se puede activar desde aquí, sin pedidos ni cobros.'}{!source.photos.length?' No tiene mockup: se utilizará el diseño de la ficha como referencia.':''}</p>}
+ <button disabled={busy||!source||(source.status==='active'&&!available.length)||!label.trim()} onClick={()=>onLink(source,label)}>{source?.status!=='active'?'Activar en Gelato, vincular y calcular precios · +6 €':'Vincular y calcular precios · +6 €'}</button><small>Los precios solo se aplican si Gelato confirma fabricación y envío; revisa el borrador y publícalo. El producto vinculado no aparecerá como una segunda ficha pública.</small></section>
 }

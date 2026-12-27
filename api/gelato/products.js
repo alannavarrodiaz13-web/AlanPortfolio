@@ -3,22 +3,22 @@ import {store} from "../../server/lib/field.js"
 export async function gelatoStoreItems(editor=false){
   const list=await listStoreProducts(store)
   const products=await Promise.all(list.filter(p=>editor||p.status==="active"&&p.variants?.some(v=>v.connectionStatus==="connected")).map(async p=>{
-   let photos=[],images=[],details=[]
+   let photos=[],images=[],details=[],status=p.status
    try{
     const r=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+encodeURIComponent(p.id),{headers:{"X-API-KEY":getGelatoApiKey()},signal:AbortSignal.timeout(4500)})
     if(r.ok){
      const data=await r.json()
-     details=data.variants||[]
+     details=data.variants||[];status=data.status||status
      images=(data.productImages||[]).filter(i=>i.fileUrl?.startsWith("https://")).sort((a,b)=>Number(b.isPrimary)-Number(a.isPrimary))
      photos=[...new Map(images.map(i=>[i.fileUrl.split("?")[0],i.fileUrl])).values()]
     }
    }catch{}
    if(!photos.length&&p.previewUrl?.startsWith("https://"))photos=[p.previewUrl]
    const candidates=(p.variants||[]).length?p.variants:details
-   return {id:p.id,title:p.title,image:photos[0],photos,...(editor?{status:p.status}:{}),variants:candidates.filter(v=>editor||v.connectionStatus==="connected"||p.variants?.some(x=>x.id===v.id&&x.connectionStatus==="connected")).map(v=>{
+   return {id:p.id,title:p.title,image:photos[0],photos,...(editor?{status}:{}),variants:candidates.filter(v=>editor||v.connectionStatus==="connected"||p.variants?.some(x=>x.id===v.id&&x.connectionStatus==="connected")).map(v=>{
     const d=details.find(x=>x.id===v.id),listed=p.variants?.find(x=>x.id===v.id)
     const photo=images.find(i=>i.variantId===v.id||i.variantIds?.includes(v.id)||i.productVariantIds?.includes(v.id))?.fileUrl||d?.previewUrl||v.previewUrl
-    return {id:v.id,title:v.title||listed?.title||p.title,photo:photo?.startsWith("https://")?photo:null,...(editor?{connectionStatus:v.connectionStatus||listed?.connectionStatus,productUid:d?.productUid||v.productUid||listed?.productUid||null}:{})}
+    return {id:v.id,title:v.title||listed?.title||p.title,photo:photo?.startsWith("https://")?photo:null,...(editor?{connectionStatus:d?.connectionStatus||v.connectionStatus||listed?.connectionStatus,productUid:d?.productUid||v.productUid||listed?.productUid||null}:{})}
    })}
   }))
   // Active products without a provider mockup can be shown if the owner
