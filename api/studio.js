@@ -3,7 +3,9 @@ import {frameOrders} from "../server/_private/orders.js"
 import {supplier,getPrintifyProduct,printifySnapshot} from "../server/_private/suppliers.js"
 import {manageOriginal} from "../server/_private/originals.js"
 import {quote,frameRates} from "./checkout.js"
-import {editShop,publicShop} from '../server/lib/showcase.js'
+import {fetchPrintifyRates} from "../server/_private/printify-rates.js"
+import {validPrintifySnapshot} from "../src/printifyCatalog.js"
+import {editShop,publicShop,catalog} from '../server/lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {printUpload,printFileUrl} from '../server/_private/print-files.js'
 import owner from '../server/lib/owner.js'
@@ -45,6 +47,9 @@ export default async function handler(req,res){
  }
  if(action==="printifyImport"){
   try{const {shop,model}=req.body;const product=await getPrintifyProduct(shop,model);return res.json({product:printifySnapshot(shop,model,product)})}catch{return res.status(502).json({error:"No se pudo consultar el producto de Printify o no tiene variantes disponibles. Reintenta desde Studio."})}
+ }
+ if(action==="printifyRates"){
+  try{const id=req.body.productId;if(typeof id!=="string"||!/^printify-[\w-]{1,91}$/.test(id))return res.status(400).json({error:"Producto de Printify no válido."});const {cards}=await catalog();const snapshot=cards[id]?.printify;if(!validPrintifySnapshot(snapshot,id))return res.status(404).json({error:"Importa este producto en Shop primero."});return res.json(await fetchPrintifyRates(snapshot))}catch(e){return res.status(502).json({error:"No se pudieron consultar las tarifas de Printify. Revisa la conexión y vuelve a intentarlo."})}
  }
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
  if(action==="frameRates")return frameRates(req.body,res)

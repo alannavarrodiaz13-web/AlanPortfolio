@@ -3,7 +3,7 @@ import GalleryEditor from "./GalleryEditor.jsx"
 import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
-import {automatePrices} from "./autoPricing.js"
+import {automatePrices,consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
 import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
 import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
@@ -171,15 +171,20 @@ export default function Studio({request}){
   if(!response.ok)throw Error("No se pudieron consultar las fichas de Shop.")
   const {cards,revision}=await response.json()
   cards[id]=importPrintifyCard(snapshot,cards[id],{title:options.title,description:options.description,source})
-  await request({action:"shopSave",cards,revision})
-  return cards[id]
+  const saved=await request({action:"shopSave",cards,revision})
+  try{
+   notify("Producto en Shop. Calculando precios en los países disponibles.")
+   const rates=await consultPrintify(id,request),result=applyPrintifyQuotes(cards[id],snapshot.variants,rates)
+   if(result.applied){cards[id]=result.card;await request({action:"shopSave",cards,revision:saved.revision})}
+   return {card:cards[id],pricing:result.applied+" precios nuevos; "+result.unverified+" tarifas no disponibles."}
+  }catch(e){return {card:cards[id],pricing:"No se pudieron calcular los precios. Reintenta en Editar tienda."}}
  }
  async function importExistingPrintify(){
   if(!shop||!model||busy||supplierBusy||pricing)return
   const label=models.find(m=>String(m.id)===model)?.name||"producto seleccionado"
   if(!confirm("¿Añadir o actualizar "+label+" en el Shop de tu portfolio? Si es nuevo aparecerá como vista previa sin venta activa; no se publicará en KYSSD ni se hará un pedido."))return
   B(true);notify("Importando el producto y sus mockups de Printify…")
-  try{const c=await addPrintifyProduct(model);notify(c.title+" añadido o actualizado en Shop. "+(c.sale?"Conserva su estado de venta.":"Configura precios de envío en Editar tienda antes de activar la compra."))}
+  try{const {card:c,pricing}=await addPrintifyProduct(model);notify(c.title+" en Shop. "+pricing+" "+(c.sale?"Conserva su estado de venta.":"Revisa y activa la compra en Editar tienda."))}
   catch(e){notify("No se pudo importar: "+e.message)}finally{B(false)}
  }
  async function publish(){
@@ -205,7 +210,7 @@ export default function Studio({request}){
    if(external){
     if(provider==="Printify"){
      notify("Borrador creado en Printify. Añadiéndolo a Shop…")
-     try{await addPrintifyProduct(String(result.id),{title:productName.trim(),description:place,preview});notify("Creado en Printify y añadido a Shop como vista previa. Configura los precios antes de activar ventas.")}
+     try{const imported=await addPrintifyProduct(String(result.id),{title:productName.trim(),description:place,preview});notify("Creado en Printify y añadido a Shop. "+imported.pricing+" Revisa antes de activar la venta.")}
      catch(e){notify("Borrador creado en Printify, pero no se pudo añadir a Shop: "+e.message+". Actualiza los productos, elige el nuevo borrador y usa Importar a Shop.")}
     }else notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor.")
     return
@@ -247,11 +252,7 @@ export default function Studio({request}){
  <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <FrameOrders request={request}/>
  <button disabled={pricing} onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
- <div className="studioPricing"><h3>Precios automáticos · +6 €</h3><p>Consulta fabricación y envío de Gelato en los 12 países configurados y establece el precio con un beneficio estimado de 6 € por venta. Conserva los productos pausados y los precios si no hay tarifas verificadas. Printify se configura por separado en Editar tienda.</p>
- <button disabled={busy||pricing} onClick={()=>{if(confirm("¿Recalcular los precios de Gelato de todos los países con un beneficio estimado de 6 €? Se reemplazarán los importes verificados, excepto productos pausados en cuanto a su estado de venta. No se modificarán proveedores externos ni tarifas no verificadas."))runAutomatic(true)}}>{pricing?"Calculando precios…":"Actualizar precios de todos los países"}</button>
- {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
- {pending&&<><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
- <p role="status">{priceNote}</p><small>Estimación con IVA del 21 % y comisión Stripe del 1,5 % + 0,25 €. Los costes reales pueden variar. Puedes ajustar cada precio en Editar tienda.</small></div></div>
+ </div>
  <div className="studioPanel"><h2>Crear un diseño</h2>
  <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
@@ -288,7 +289,7 @@ export default function Studio({request}){
  {modelCheck.positions.map(p=><label key={p.id} className="printPositionChoice"><input type="checkbox" checked={printPositions.includes(p.id)} onChange={e=>setPrintPositions(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span><strong>{printPositionLabel(p.id)}</strong>{p.variants!==modelCheck.variants&&<small> · {p.variants}/{modelCheck.variants} variantes</small>}</span></label>)}
  <small>Marca delante, detrás o ambas si están disponibles. Se usará el mismo diseño en las caras elegidas; las demás quedarán sin el diseño anterior. Si la zona tiene varias imágenes, se sustituirán por tu diseño centrado. Revisa el encuadre y el coste en Printify antes de publicar; imprimir dos caras puede cambiar el coste.</small>
  </fieldset>}
- <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. Al crearlo en Printify también se añadirá a Shop como vista previa sin venta activa. No se publicará en el canal conectado a esa tienda.</small>
+ <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. Al crearlo en Printify se añadirá a Shop con precios automáticos cuando haya tarifas, inicialmente sin venta activa. No se publicará en el canal conectado a esa tienda.</small>
  <button type="button" disabled={busy||supplierBusy} onClick={()=>connect(provider,shop,model)}>{supplierBusy?"Consultando Printify…":"Actualizar tiendas y productos"}</button>
  <p role="status" className="supplierStatus">{supplierNote}</p>
  {provider==="Printify"&&<div className="studioPublishChecklist"><h3>Producto ya creado en Printify</h3><p>Selecciona arriba la tote u otro producto que quieras mostrar en este portfolio, aunque no tengas cargado su diseño.</p><button disabled={busy||supplierBusy||pricing||!shop||!model} onClick={importExistingPrintify}>Añadir o actualizar en Shop</button><small>Los productos importados por primera vez quedan visibles sin cobrar hasta que actives la venta. No se publica nada en la tienda externa.</small></div>}
@@ -299,6 +300,10 @@ export default function Studio({request}){
  </div>
  <button disabled={busy||pricing||supplierBusy||requirements.length>0} onClick={publish}>{busy?"Preparando producto…":external?"Crear borrador en "+provider:"Publicar en Gelato y Shop"}</button>
  <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Cuando Gelato active el producto, se calculan y publican automáticamente los precios verificados con 6 € de beneficio estimado. Mantén Studio abierto; si sales, continúa al volver."}</small>
+ {(pending||pricing||priceNote)&&<div className="studioPublishChecklist">
+ {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
+ {pending&&<><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
+ <p role="status">{priceNote}</p></div>}
  <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
 

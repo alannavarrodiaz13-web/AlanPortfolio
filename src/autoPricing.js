@@ -1,5 +1,5 @@
 import {countries,countryPrice} from "./countries.js"
-import {targetPrice,pricePatch} from "./priceMath.js"
+import {targetPrice,pricePatch,estimates} from "./priceMath.js"
 import {defaults,shopVariants} from "./catalog.js"
 
 export const automaticMargin=600
@@ -33,13 +33,41 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
  if(applied&&next.sale===undefined)next.sale=true
  return {card:next,applied,unverified,kept}
 }
+// One supplier request yields country/variant rates. Costs stay in the private
+// editor's session cache and only sale prices are written to the public catalog.
+export async function consultPrintify(id,request){
+ const result=await request({action:"printifyRates",productId:id})
+ const rates=Object.fromEntries(Object.keys(countries).map(c=>[c,{prints:result.rates?.[c]||{},frames:{}}]))
+ try{sessionStorage.setItem(quoteKey(id),JSON.stringify({time:new Date().toISOString(),rates}))}catch{}
+ return rates
+}
+export function applyPrintifyQuotes(card,variants,rates,{overwrite=false,margin=automaticMargin,fees=estimates}={}){
+ let next={...card},applied=0,unverified=0,kept=0
+ for(const country of Object.keys(countries))for(const v of variants){
+  if(card.disabled.includes(v.id))continue
+  if(countryPrice(next,country,v.id)&&!overwrite){kept++;continue}
+  const q=rates[country]?.prints?.[v.id]
+  if(!validRate(q)||q.provider!=="Printify"){unverified++;continue}
+  const price=targetPrice(q.base,q.shipping,margin,fees)
+  if(!price){unverified++;continue}
+  next={...next,...pricePatch(next,country,v.id,"",price)};applied++
+ }
+ return {card:next,applied,unverified,kept}
+}
 export async function automatePrices({items,cards,request,overwrite=false,onProgress=()=>{},onProduct=()=>{}}){
  const next={...cards};let applied=0,unverified=0,kept=0,failed=0,step=0
- const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !p.printify&&!c.hidden&&c.views.length>0})
+ const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !c.hidden&&c.views.length>0})
  const total=eligible.length*Object.keys(countries).length
  for(const p of eligible){
   let card=next[p.id]||defaults(p),changed=false
   const variants=shopVariants(p,card),hasFrame=card.views.some(v=>v.kind==="Frame")
+  if(p.printify){
+   onProgress({step:++step,total,title:card.title,country:"Printify",applied,unverified})
+   let rates={};try{rates=await consultPrintify(p.id,request)}catch{failed++}
+   const result=applyPrintifyQuotes(card,variants,rates,{overwrite});applied+=result.applied;unverified+=result.unverified;kept+=result.kept;step+=Object.keys(countries).length-1
+   if(result.applied){next[p.id]=result.card;onProduct(p.id,result.card)}
+   continue
+  }
   for(const country of Object.keys(countries)){
    onProgress({step:++step,total,title:card.title,country,applied,unverified})
    const forGelato=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato"))

@@ -84,12 +84,12 @@ export default function StoreEditor({request,close,webCopy}){
    assign(source,one)
   }catch(e){notify("No se pudo subir la foto. "+e.message)}finally{lock(false)}
  }
- async function quoteAll(){
-  if(!confirm("¿Calcular precios para las variantes visibles sin precio de todos los países? Revisa el borrador antes de publicarlo."))return
+ async function quoteAll(overwrite=false){
+  if(!confirm(overwrite?"¿Recalcular los precios de Gelato y Printify de todos los países? Solo se reemplazarán las tarifas comprobadas en el borrador.":"¿Completar los precios que faltan de Gelato y Printify? Se conservarán los precios existentes."))return
   lock(true)
   try{
-   const result=await automatePrices({items:data.items,cards:{...data.cards,...draft},request,onProgress:p=>notify("Calculando "+p.step+"/"+p.total+" · "+p.title+" · "+p.country),onProduct:(id,card)=>update(previous=>({...previous,[id]:card}))})
-   notify(result.applied+" precios nuevos · "+result.unverified+" no verificados. Revisa antes de publicar.")
+   const result=await automatePrices({items:data.items,cards:{...data.cards,...draft},request,overwrite,onProgress:p=>notify("Calculando "+p.step+"/"+p.total+" · "+p.title+" · "+p.country),onProduct:(id,card)=>update(previous=>({...previous,[id]:card}))})
+   notify(result.applied+" precios calculados · "+result.unverified+" sin tarifa disponible · "+result.failed+" consultas fallidas. Publica el borrador cuando esté revisado.")
   }catch(e){notify(e.message)}finally{lock(false)}
  }
  async function reducePrices(){
@@ -169,8 +169,9 @@ export default function StoreEditor({request,close,webCopy}){
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
-    <details><summary>Precios masivos (solo borrador)</summary><button onClick={quoteAll}>Completar precios de todos los países · +6 €</button>
-    <button onClick={reducePrices}>Rebajar precios de España · margen estimado mínimo 6 €</button></details>
+    <details><summary>Precios automáticos · +6 € (toda la tienda)</summary><p>Gelato y Printify: consulta los costes de los 12 países y calcula el precio con un beneficio estimado de 6 €. Solo modifica el borrador.</p><button onClick={()=>quoteAll(false)}>Completar precios de todos los países · +6 €</button>
+    <button onClick={()=>quoteAll(true)}>Recalcular todos los precios · +6 €</button>
+    <button onClick={reducePrices}>Rebajar precios Gelato de España · margen estimado mínimo 6 €</button></details>
     {!p.printify&&card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{

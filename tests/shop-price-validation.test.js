@@ -17,7 +17,7 @@ const printify={shop:"123",product:"abc",title:"Tote",photos:["https://images.pr
 const pid=printifyCardId(printify.shop,printify.product)
 const imported=importPrintifyCard(printify)
 test("bulk verified prices pass catalog validation for all countries and frame finishes",async()=>{
- const result=await automatePrices({items:[p,{id:pid,title:"Tote",printify:true}],cards:{[id]:card,[pid]:imported},request:async q=>{assert.equal(q.productId,id);return q.action==="quote"?{quotes:{[v.id]:rate}}:{rates:Object.fromEntries(colors.map(f=>[v.id+"-"+f,{...rate,uid:"gelato-"+f}]))}}})
+ const result=await automatePrices({items:[p,{id:pid,title:"Tote",printify:true,variants:printify.variants}],cards:{[id]:card,[pid]:imported},request:async q=>{if(q.productId===pid)throw Error("Printify unavailable");assert.equal(q.productId,id);return q.action==="quote"?{quotes:{[v.id]:rate}}:{rates:Object.fromEntries(colors.map(f=>[v.id+"-"+f,{...rate,uid:"gelato-"+f}]))}}})
  assert.equal(shopCardError(result.cards),null)
  for(const country of Object.keys(countries)) for(const frame of colors){
   const price=countryPrice(result.cards[id],country,v.id,frame)
