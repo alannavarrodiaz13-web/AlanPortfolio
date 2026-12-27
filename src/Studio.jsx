@@ -322,8 +322,8 @@ function FrameOrders({request}){
    const data=await request({action:"frameToken",size:file.size})
    const {pathname}=data
    await uploadPrivate(data,file,"image/png")
-   await request({action:"frameDraft",id:order.id,pathname})
-   setOrders(list=>list.filter(o=>o.id!==order.id))
+   await request({action:"frameDraft",id:order.id,line:order.line,pathname})
+   setOrders(list=>list.filter(o=>o.ref!==order.ref))
    setNote("Borrador "+order.ref+" verificado. Revisa el encuadre y apruébalo en Gelato.")
   }catch(e){setNote(e.message||"Revisa el pedido en Gelato.")}
   finally{setBusy(false)}
@@ -332,7 +332,7 @@ function FrameOrders({request}){
  <p>Este apartado sirve para preparar la impresion de pedidos con marco que un cliente ya haya pagado. No muestra productos de la tienda y no realiza cobros.</p>
  <button disabled={busy} onClick={()=>run()}>Buscar pedidos con marco pagados</button>
  <p role="status">{note}</p>
- {orders.map(o=><label key={o.id}>{o.title} · {o.size} · {o.frame} · {o.country} · {(o.amount/100).toFixed(2)} €<br/>{o.ref}<br/>Crear borrador con PNG
+ {orders.map(o=><label key={o.ref}>{o.title} · {o.size} · {o.frame} · {o.country} · {o.quantity||1} ud. · {(o.amount/100).toFixed(2)} €<br/>{o.ref}<br/>Crear borrador con PNG
  <input disabled={busy} type="file" accept="image/png" onChange={e=>{run(o,e.target.files[0]);e.target.value=""}}/></label>)}
  </details>
 }

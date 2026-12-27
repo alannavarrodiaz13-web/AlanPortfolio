@@ -4,6 +4,8 @@ import {countries,deliveryPrices} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
+import Cart,{BagIcon} from './Cart.jsx';
+import {readCart,writeCart,addLine,lineKey,maxLines,maxQuantity} from './cart.js';
 
 import {designs} from "./designs";
 const prints=designs.slice(0,3);
@@ -98,7 +100,7 @@ export function Options({digitalId,accepted,frame,country,productId,variantId,co
 export const finishes={"Black":"#21201f","White":"#faf9f4","Natural wood":"#c89e70","Dark wood":"#503727"}
 export {shopVariants}
 
-export function ProductCard({p,card,config,choice,choose,position,select,editor=false}){
+export function ProductCard({p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd}){
  const options=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const variant=preferredVariant(p,card,options,choice,editor)
  const view=card.views[position]||card.views[0]
@@ -113,7 +115,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const countrySelect=useRef(null)
  const ready=(!framed||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
  const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
- const country=deliveries.some(d=>d.country===target)?target:deliveries.length===1?deliveries[0].country:""
+ const country=deliveries.some(d=>d.country===target)?target:deliveries.some(d=>d.country===bagCountry)?bagCountry:deliveries.length===1?deliveries[0].country:""
  const price=deliveries.find(d=>d.country===country)?.amount
  const from=deliveries.length?Math.min(...deliveries.map(d=>d.amount)):null
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
@@ -133,17 +135,26 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
     {deliveries.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{deliveries.map(({country:c})=><option key={c} value={c}>{countries[c]}</option>)}</select>}
-    {active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>{config.mode==="test"?"Test from":"Buy from"} €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
+    {active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{p.printify?"General mockup shown":"Exact mockup unavailable; original artwork shown"} for {model}</small>}
  </article>
 }
-function Item({p,card,config}){
+function Item({p,card,config,bagCountry,onAdd}){
  const [choice,choose]=useState(""),[pos,set]=useState(0)
- return <ProductCard p={p} card={card} config={config} choice={choice} choose={choose} position={pos} select={set}/>
+ return <ProductCard p={p} card={card} config={config} choice={choice} choose={choose} position={pos} select={set} bagCountry={bagCountry} onAdd={onAdd}/>
 }
 export default function Shop({onBack}){
  const [data,set]=useState(null),[config,configure]=useState(null)
+ const [bag,setBag]=useState(readCart),[bagNotice,setBagNotice]=useState('');const bagDialog=useRef(null)
+ useEffect(()=>writeCart(bag),[bag])
+ const count=bag.lines.reduce((n,l)=>n+l.quantity,0)
+ function add(line,country){
+  if(bag.lines.length&&country!==bag.country&&!confirm('Change the delivery country for your entire bag to '+countries[country]+'?'))return
+  const existing=bag.lines.find(l=>lineKey(l)===lineKey(line))
+  if(existing?.quantity>=maxQuantity||!existing&&bag.lines.length>=maxLines){setBagNotice('Your bag has reached its limit.');bagDialog.current?.showModal();return}
+  setBag(b=>({country,lines:addLine(b.lines,line)}));setBagNotice('Added to your bag.');bagDialog.current?.showModal()
+ }
  useEffect(()=>{
   if(location.protocol==="file:"){
    set({items:products(names.map((title,i)=>({title,id:ids[i],photos:[],variants:[]}))),cards:{}})
@@ -153,14 +164,16 @@ export default function Shop({onBack}){
   fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>{})
  },[])
  return <main className="simple-page shop-front">
-  <div className="fn-heading"><h1>Shop</h1></div>
+  <div className="fn-heading"><h1>Shop</h1><button className="shopBagButton" onClick={()=>bagDialog.current?.showModal()}><BagIcon/> Bag ({count})</button></div>
   {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
   {data?.preview&&<p role="status">Product previews · Checkout is temporarily unavailable.</p>}
   {data?.gelatoUnavailable&&<p role="status">Some products are temporarily unavailable.</p>}
   <section className="fn-grid">{data&&data.items.map(p=>{
     const card=data.cards[p.id]||defaults(p)
-    return !card.hidden&&<Item key={p.id} p={p} card={card} config={config}/>
+    return !card.hidden&&<Item key={p.id} p={p} card={card} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>
   })}</section>
+  {count>0&&<button className="shopBagButton floatingBag" onClick={()=>bagDialog.current?.showModal()}><BagIcon/> Bag ({count})</button>}
+  <span className="bagNotice" role="status">{bagNotice}</span><Cart bag={bag} setBag={setBag} data={data} config={config} dialog={bagDialog}/>
   <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>
  </main>
 }

@@ -5,6 +5,7 @@ import {getGelatoApiKey,listStoreProducts} from "../server/lib/gelato.js"
 import {store} from "../server/lib/field.js"
 import {getPrintifyProduct} from "../server/_private/suppliers.js"
 import {validPrintifySnapshot} from "../src/printifyCatalog.js"
+import {validCart,cartAmount,validLine} from '../src/cart.js'
 
 async function gelato(url,body){
  const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})
@@ -76,13 +77,73 @@ export async function frameRates({productId,country="ES"},res){
   return res.json({rates,count:ids.length})
  }catch{return res.status(502).json({error:"No se ha podido consultar el catálogo de marcos."})}
 }
+// Every line in both checkout flows is validated against the current published
+// catalog and supplier availability. The browser never determines the charge.
+export async function resolveLine(line,country,cards,getProduct,listProducts,checkFrame){
+ const {productId,variantId,frame,amount,quantity}=line
+ if(!validLine(line)||!Number.isSafeInteger(amount)||!validCountry(country))return null
+ const card=cards[productId],expected=cartAmount(card,country,line)
+ if(expected===undefined||amount!==expected)return null
+ const isPrintify=!!card?.printify&&validPrintifySnapshot(card.printify,productId)
+ if(productId.startsWith('printify-')&&!isPrintify)return null
+ const provider=isPrintify?'Printify':card.providers?.[variantId]||'Gelato'
+ let product,variant
+ if(isPrintify){
+  if(frame||!card.printify.variants.some(v=>v.id===variantId))return null
+  product=await getProduct(card.printify.shop,card.printify.product)
+  variant=product.variants?.find(v=>String(v.id)===variantId&&v.is_enabled&&v.is_available!==false)
+ }else{
+  product=(await listProducts()).find(p=>p.id===productId&&p.status==='active')
+  variant=variantId==='manual-a5'&&product&&card.providers?.[variantId]?{title:'A5 · 14.8 × 21 cm · Framed'}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==='connected')
+ }
+ if(!variant)return null
+ const frameProduct=card.frameRefs?.[variantId+'-'+frame]
+ if(frame&&provider==='Gelato'&&!await checkFrame(productId,variantId,frame,frameProduct))return null
+ const title=(card.title+' · '+(variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
+ return {amount,quantity,title,metadata:{productId,variantId,country,provider,...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
+}
+const stripeHeaders=key=>({Authorization:'Bearer '+key,'Stripe-Version':'2024-06-20'})
 export default async function checkout(req,res){
  res.setHeader("Cache-Control","no-store")
  const {STRIPE_SECRET_KEY:key,STRIPE_PUBLIC_KEY:pub,PRINT_SALES:mode}=process.env
  const enabled=["live","test"].includes(mode)&&["sk","rk"].some(prefix=>key?.startsWith(prefix+"_"+mode+"_"))&&pub?.startsWith("pk_"+mode+"_")
+ if(req.method==="GET"&&req.query?.cartSession!==undefined){
+  const session=req.query.cartSession
+  if(!enabled||typeof session!=='string'||!new RegExp('^cs_'+mode+'_[a-zA-Z0-9]{10,240}$').test(session))return res.status(403).end()
+  try{
+   const r=await fetch('https://api.stripe.com/v1/checkout/sessions/'+session,{headers:stripeHeaders(key),signal:AbortSignal.timeout(8500)})
+   const s=await r.json();if(!r.ok||s.id!==session||s.metadata?.kind!=='physical-cart'||s.livemode!==(mode==='live')||s.status!=='complete'||s.payment_status!=='paid')return res.status(409).end()
+   return res.json({paid:true,test:mode==='test'})
+  }catch{return res.status(502).end()}
+ }
  if(req.method==="GET")return res.json(enabled?{pub,mode}:{mode:"off"})
  if(req.method!=="POST")return res.status(405).end()
  if(!enabled)return res.status(503).end()
+ if(req.body?.items!==undefined){
+  const {items,country}=req.body
+  if(!validCountry(country)||!validCart(items)||items.some(l=>!Number.isSafeInteger(l.amount)))return res.status(400).end()
+  try{
+   const {cards,revision}=await catalog()
+   let gelatoProducts;const suppliers=new Map()
+   const list=()=>gelatoProducts??=listStoreProducts(store)
+   const get=(shop,id)=>{const k=shop+':'+id;if(!suppliers.has(k))suppliers.set(k,getPrintifyProduct(shop,id));return suppliers.get(k)}
+   const resolved=await Promise.all(items.map(l=>resolveLine(l,country,cards,get,list,validateFrame)))
+   if(resolved.some(l=>!l))return res.status(409).end()
+   const body=new URLSearchParams({mode:'payment','payment_method_types[0]':'card','shipping_address_collection[allowed_countries][0]':country,success_url:'https://alannavarro.vercel.app/#cart-received={CHECKOUT_SESSION_ID}',cancel_url:'https://alannavarro.vercel.app/#shop','metadata[kind]':'physical-cart','metadata[country]':country,'metadata[revision]':revision,'metadata[fulfillment]':'manual','payment_intent_data[description]':'Alan Navarro · Shop order'})
+   for(const [i,l] of resolved.entries()){
+    const root='line_items['+i+']',m=l.metadata
+    body.set(root+'[price_data][currency]','eur');body.set(root+'[price_data][unit_amount]',String(l.amount));body.set(root+'[price_data][product_data][name]',l.title);body.set(root+'[quantity]',String(l.quantity))
+    // Keep immutable supplier identifiers and paid quantities visible to the owner.
+    const compact=JSON.stringify([m.productId,m.variantId,m.provider,m.frame||'',m.frameProduct||'',m.printifyShop||'',m.printifyProduct||'',l.quantity,l.amount])
+    if(compact.length>500)return res.status(409).end()
+    body.set('metadata[cart'+i+']',compact);body.set('metadata[cartTitle'+i+']',l.title)
+    for(const [k,v] of Object.entries(m))body.set(root+'[price_data][product_data][metadata]['+k+']',v)
+   }
+   const response=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:stripeHeaders(key),body,signal:AbortSignal.timeout(10000)})
+   const s=await response.json();if(response.ok&&s.url&&typeof s.id==='string')return res.json({url:s.url,session:s.id})
+  }catch{}
+  return res.status(502).end()
+ }
  const {productId,variantId,amount,frame,country="ES"}=req.body||{}
  if(![productId,variantId].every(v=>typeof v==="string"&&/^[\w-]{1,100}$/.test(v)))return res.status(400).end()
  try{
