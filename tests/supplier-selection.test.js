@@ -15,8 +15,10 @@ test('Printify connects to KYSSD by default and refresh keeps shop and model',as
  assert.equal(failure.shop,'2');assert.equal(failure.shops.length,2);assert.match(failure.error,/API error/)
 })
 test('Publish checklist explains missing original, model or incompatible template',()=>{
- const complete={provider:'Printify',shop:'1',model:'one',modelCheck:{shop:'1',model:'one',ok:true,positions:[{id:'front'}],groups:[['front']]},printPositions:['front'],ready:true,hasOriginal:true,sourceLong:6000,title:'Test product',format:'Case',paper:false,pending:''}
+ const complete={provider:'Printify',shop:'1',model:'one',modelCheck:{shop:'1',model:'one',ok:true,positions:[{id:'front'}],groups:[['front']]},printPositions:['front'],ready:true,hasOriginal:true,sourceLong:6000,productName:'Test product',format:'Case',paper:false,pending:''}
  assert.deepEqual(publishRequirements(complete),[])
+ assert.deepEqual(publishRequirements({...complete,title:'',showFooter:false,format:'Tote'}),[])
+ assert.match(publishRequirements({...complete,productName:''}).join(' '),/nombre del producto/)
  assert.match(publishRequirements({...complete,hasOriginal:false})[0],/original/)
  assert.match(publishRequirements({...complete,shop:'',model:''}).join(' '),/tienda/)
  assert.match(publishRequirements({...complete,model:''}).join(' '),/producto base/)

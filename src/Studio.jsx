@@ -8,12 +8,13 @@ import {loadSupplierSelection,publishRequirements,validPrintPositions,printPosit
 import "./studio.css"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
-import {designs} from "./designs"
+import {designs,printedFooter,projectIdentity} from "./designs"
 const sizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
 export default function Studio({request}){
  const gallery=useGallery();
- const loadOriginal=(file,p)=>{pick(-1);name(p.title);loc(p.location);reset();loadFile(file)}
+ const loadOriginal=(file,p)=>{pick(-1);name(p.title);setProductName(p.title.slice(0,100));loc(p.location);reset();loadFile(file)}
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
+ const [productName,setProductName]=useState("Elephants"),[showFooter,setShowFooter]=useState(true)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
  const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
@@ -23,18 +24,19 @@ export default function Studio({request}){
  const fileInput=useRef(),projectInput=useRef()
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
+  setProductName(previous=>previous.trim()?previous:(file.name||"Nuevo producto").replace(/\.[^.]+$/,"").slice(0,100));
   original.current=file;photo(URL.createObjectURL(file));F(file.name+" · "+(file.size/1e6).toFixed(2)+" MB")
  }
  function fresh(){
-  pick(-1);name("");loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
+  pick(-1);name("");setProductName("");setShowFooter(true);loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
  }
  function download(blob,suffix){
   if(!blob){info("No hay memoria suficiente. Prueba con 300 ppp.");return}
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(title||"Field Notes")+"-"+format+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(productName.trim()||title.trim()||"Field Notes")+"-"+format+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }
  async function project(){
   const file=original.current||await fetch(src).then(r=>r.blob())
-  const meta=JSON.stringify({version:1,face,caption,caps,typeSize,title,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
+  const meta=JSON.stringify({version:1,face,caption,caps,typeSize,title,productName,showFooter,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
   download(new Blob([meta,"\n",file]),".fieldnotes")
  }
  async function openProject(file){
@@ -42,12 +44,13 @@ export default function Studio({request}){
    const bytes=new Uint8Array(await file.slice(0,65536).arrayBuffer()),n=bytes.indexOf(10)
    const m=JSON.parse(new TextDecoder().decode(bytes.slice(0,n)))
    if(n<1||m.version!==1||!Object.hasOwn(sizes,m.format)||!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(m.type)||![m.title,m.place,m.year,m.fileLabel].every(v=>typeof v==="string")||!["300","native"].includes(m.quality)||![m.x,m.y,m.zoom,m.light,m.sat,m.contrast].every(v=>Number.isFinite(v)&&v>=0&&v<=250)||m.zoom<100)throw Error()
+   const identity=projectIdentity(m);setProductName(identity.productName);setShowFooter(identity.showFooter);
    const pic=file.slice(n+1,file.size,m.type);original.current=pic;photo(URL.createObjectURL(pic));pick(-1);name(m.title);loc(m.place);date(m.year);size(m.format);rotate(!!m.vertical);X(m.x);Y(m.y);Z(m.zoom);L(m.light);C(m.contrast);S(m.sat);Q(m.quality);F(m.fileLabel);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize>=60&&m.typeSize<=140?m.typeSize:100)
   }catch{info("No se pudo abrir este proyecto Field Notes.")}
  }
  const paper=format.startsWith("A")
  function choose(i){
-  if(i<0)return;reset();original.current=null;F("Copia web");const [t,p,f,s]=designs[i];pick(i);name(t);loc(p);photo("/photos/"+f+".jpg");size(s);rotate(i===2);X(50);Y(50);Z(100)
+  if(i<0)return;reset();original.current=null;F("Copia web");const [t,p,f,s]=designs[i];pick(i);name(t);setProductName(t.slice(0,100));setShowFooter(true);loc(p);photo("/photos/"+f+".jpg");size(s);rotate(i===2);X(50);Y(50);Z(100)
  }
  useEffect(()=>()=>{if(src.startsWith("blob:"))URL.revokeObjectURL(src)},[src])
  useEffect(()=>{
@@ -69,11 +72,12 @@ export default function Studio({request}){
    const a=paper?w*(vertical?.081:.076):0,b=paper?h*(vertical?.04:.066):0,W=w-2*a,H=h*(phone?1:bag?.90:vertical?.889:.80)
    const scale=Math.max(W/im.width,H/im.height)*zoom/100
    g.save();g.filter="brightness("+light+"%) contrast("+contrast+"%) saturate("+sat+"%)";g.beginPath();g.rect(a,b,W,H);g.clip();g.drawImage(im,a+(W-im.width*scale)*x/100,b+(H-im.height*scale)*y/100,im.width*scale,im.height*scale);g.restore()
-   g.fillStyle="#282d26"
-   if(!phone){
+   const footer=printedFooter({format,title,place,year,showFooter,caps})
+   if(footer){
+    g.fillStyle="#282d26"
     const base=bag?h*.965:h*(vertical?.96:.947)
-    g.font=W*.027*typeSize/100+"px "+face;g.fillText(caps?title.toUpperCase():title,a,base,W*.51)
-    g.textAlign="right";g.font=W*.013+"px "+caption;g.fillText(place.toUpperCase()+" / "+year+"   ·   A L A N   N A V A R R O",w-a,base,W*.46)
+    if(footer.title.trim()){g.font=W*.027*typeSize/100+"px "+face;g.fillText(footer.title,a,base,W*.51)}
+    g.textAlign="right";g.font=W*.013+"px "+caption;g.fillText(footer.caption,w-a,base,W*.46)
    }
    return scale
    }
@@ -83,7 +87,7 @@ export default function Studio({request}){
    render.current=()=>{const out=document.createElement("canvas");paint(out,false);return out}
    info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
- },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
+ },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
  const [notice,notify]=useState(""),[pending,setPending]=useState(()=>{try{return localStorage.getItem("studio.pendingPrice")||""}catch{return ""}})
  const [priceNote,setPriceNote]=useState(""),[pricing,setPricing]=useState(false),[progress,setProgress]=useState(null),[retryPending,setRetryPending]=useState(0)
  const pricingRunning=useRef(false),busyRef=useRef(false)
@@ -126,7 +130,7 @@ export default function Studio({request}){
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
  const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null),[printPositions,setPrintPositions]=useState([])
  const external=provider!=="Gelato"
- const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,ready,hasOriginal:!!original.current,sourceLong,title,format,paper,pending})
+ const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,ready,hasOriginal:!!original.current,sourceLong,productName,format,paper,pending})
  async function verifyModel(nextProvider,nextShop,nextModel,previousPositions=[]){
   setModelCheck(null);setPrintPositions([])
   if(nextProvider!=="Printify"||!nextShop||!nextModel)return
@@ -162,7 +166,7 @@ export default function Studio({request}){
   if(requirements.length){notify(requirements.join(" "));return}
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
   const kind=paper?(vertical?"portrait":"landscape"):format
-  const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
+  const label=productName.trim()+" · "+(format==="Case"?"iPhone Case":format)
   if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando el modelo seleccionado"+(provider==="Printify"?" · Impresión: "+printPositions.map(printPositionLabel).join(", "):"")+"? No se publicará en el canal de venta. Revisa el encuadre y los precios en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
@@ -185,7 +189,7 @@ export default function Studio({request}){
     if(!cards[result.id]){
      const view=(kind,src)=>({kind,src,label:kind,models:{}})
      const views=paper?[view("Print",source),view("Frame",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
-     cards[result.id]={title:title.trim(),description:place,hidden:false,disabled:[],views}
+     cards[result.id]={title:productName.trim(),description:place,hidden:false,disabled:[],views}
      await request({action:"shopSave",cards,revision})
     }
     notify("Diseño enviado. Vista web reducida guardada.")
@@ -207,7 +211,7 @@ export default function Studio({request}){
  }
  return <><div hidden={editing}><main className="fnStudio">
  <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a></header>
- <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{title||"Sin título"}</small></div><canvas ref={canvas}/><small className="studioResolution">{msg}</small></section>
+ <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas}/><small className="studioResolution">{msg}</small></section>
  <section className="studioWorkspace"><div className="studioPanel"><h2>Galería y tienda</h2>
  <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
@@ -225,7 +229,12 @@ export default function Studio({request}){
  <label>Foto original · {fileLabel}<input ref={fileInput} type="file" accept="image/*" onChange={e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=""}}/></label>
  <label>Formato<select value={format} onChange={e=>size(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}</select></label>
  {paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>rotate(!!+e.target.value)}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
- {[[title,name,format==="Case"?"Nombre en Shop":"Título"],[place,loc,"Lugar"],[year,date,"Año"]].slice(0,format==="Case"?1:3).map(([v,s,t])=><label key={t}>{t}<input value={v} onChange={e=>s(e.target.value)}/></label>)}
+ <label>Nombre del producto (solo en la tienda)<input value={productName} maxLength={100} onChange={e=>setProductName(e.target.value)} placeholder="Ej. Butterfly I — Tote"/><small>Este nombre no aparece impreso.</small></label>
+ {format!=="Case"&&<div className="studioFooterControls"><label className="printPositionChoice"><input type="checkbox" checked={showFooter} onChange={e=>setShowFooter(e.target.checked)}/><span>Mostrar texto en la parte inferior</span></label>
+ <small>Desmarca para dejar la parte inferior completamente libre de título, lugar, año y firma. El tamaño y encuadre de la foto no cambian.</small>
+ <label>Título impreso (opcional)<input value={title} onChange={e=>name(e.target.value)} placeholder="Sin título impreso" disabled={!showFooter}/></label>
+ <label>Lugar<input value={place} onChange={e=>loc(e.target.value)}/></label>
+ <label>Año<input value={year} onChange={e=>date(e.target.value)} disabled={!showFooter}/></label></div>}
  {[[x,X,"Horizontal"],[y,Y,"Vertical"],[zoom,Z,"Zoom"]].map(([v,s,t],i)=><label key={t}>{t}<input type="range" min={i===2?100:0} max={i===2?250:100} value={v} onChange={e=>s(+e.target.value)}/></label>)}
  {[[light,L,"Luz"],[contrast,C,"Contraste"],[sat,S,"Saturación"]].map(([v,s,t])=><label key={t}>{t} · {v}%<input type="range" min="0" max="200" value={v} onChange={e=>s(+e.target.value)}/></label>)}
  <button onClick={reset}>Restablecer encuadre y color</button>
