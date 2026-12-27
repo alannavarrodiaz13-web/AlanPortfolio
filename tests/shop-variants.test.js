@@ -51,3 +51,15 @@ test('iPhone selectors use descending generation, grouped models without alterin
  assert.deepEqual(products([{id:'case',title:'Case',variants,photos:[]}])[0].variants,ordered)
  const prints=[{title:'A4',id:'a4'},{title:'A2',id:'a2'}];assert.equal(orderedVariants(prints),prints)
 })
+test('linked print opens the cheapest verified equivalent size and preserves explicit choices and frames',()=>{
+ const original={id:'a4',title:'21x29.7 cm / 8x12" - Vertical'},frameOnly={id:'manual-a5',title:'A5'}, other={id:'a3',title:'A3'}
+ const cheap={id:'print-00000000-0000-4000-8000-000000000001',title:'A4 · 21 × 29.7 cm · Matte paper'},small={id:'print-00000000-0000-4000-8000-000000000002',title:'13x18 cm · Matte paper'}
+ const p={phone:false},options=[original,other,cheap,small,frameOnly],card={sale:true,prices:{a4:3455,a3:4400,[cheap.id]:2151,[small.id]:1972}}
+ assert.equal(preferredVariant(p,card,options,'').id,cheap.id)
+ assert.equal(preferredVariant(p,card,options,'',true).id,cheap.id)
+ assert.equal(preferredVariant(p,card,options,'a4').id,'a4')
+ assert.equal(preferredVariant(p,{...card,defaultPrint:small.id},options,'').id,small.id)
+ assert.equal(preferredVariant(p,card,[original,other,frameOnly],'').id,'a4')
+ assert.equal(preferredVariant(p,{...card,prices:{a4:1000,[cheap.id]:2151}},options,'').id,'a4')
+ assert.equal(preferredVariant(p,{...card,prices:{a4:3455},uk:{[cheap.id]:2108}},options,'').id,'a4')
+})

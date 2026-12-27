@@ -21,7 +21,7 @@ export function addPrintLinks(card,product,label){
 export function removePrintLinks(card,productId){
  const removed=new Set(Object.entries(linkedPrints(card)).filter(([,l])=>l.productId===productId).map(([id])=>id))
  const clean=m=>Object.fromEntries(Object.entries(m||{}).filter(([id])=>!removed.has(id)))
- return {printLinks:clean(linkedPrints(card)),prices:clean(card.prices),uk:clean(card.uk),international:Object.fromEntries(Object.entries(card.international||{}).map(([c,m])=>[c,clean(m)])),disabled:(card.disabled||[]).filter(id=>!removed.has(id))}
+ return {...(removed.has(card.defaultPrint)?{defaultPrint:""}:{}),printLinks:clean(linkedPrints(card)),prices:clean(card.prices),uk:clean(card.uk),international:Object.fromEntries(Object.entries(card.international||{}).map(([c,m])=>[c,clean(m)])),disabled:(card.disabled||[]).filter(id=>!removed.has(id))}
 }
 export async function collectLinkedQuotes(request,productId,card,country){
  const links=Object.entries(linkedPrints(card)),sources=[...new Set([productId,...links.map(([,l])=>l.productId)])]

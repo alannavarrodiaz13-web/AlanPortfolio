@@ -1,7 +1,7 @@
 import {designs} from "./designs.js"
 import {deliveryPrices} from "./countries.js"
 import {printifyItems} from "./printifyCatalog.js"
-import {linkedVariants} from "./linkedPrints.js"
+import {linkedVariants,isLinkedPrint} from "./linkedPrints.js"
 export const names=["Field Notes 01 - Elephants - A4","Field Notes 02 - Giraffe & Birds - A4","Field Notes 03 - Focus on the freedom - A4","Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 export const ids=["aa4faed6-d020-4f09-a968-ed0605e7d6df","201c3719-7a04-41d5-95fc-11751fb6b8be","81703245-7ec0-48d4-b6c5-66c831ef5003","a9c2b4d0-4290-4481-a37d-9fd8db5c3454","c4c59289-0991-432a-b0a5-a9e1db3bbc52"]
 // Newest iPhone generation first; standard, Mini, Plus, Pro, Pro Max
@@ -45,9 +45,37 @@ export function shopVariants(p,card){
  if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return variants
  return [...variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
 }
+// Recognise equivalent paper sizes even when suppliers use different titles.
+function paperSize(v){
+ const name=String(v?.title||'').split(' · ')[0]
+ const standard=name.match(/\bA[0-9]\b/i)
+ if(standard)return standard[0].toUpperCase()
+ const dims=name.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*cm/i)
+ if(!dims)return ''
+ const [w,h]=dims.slice(1).map(n=>Number(n.replace(',','.'))).sort((a,b)=>a-b)
+ const area=[[14.8,21,'A5'],[21,29.7,'A4'],[29.7,42,'A3'],[42,59.4,'A2']]
+ return area.find(([a,b])=>Math.abs(a-w)<.15&&Math.abs(b-h)<.15)?.[2]||w+'x'+h
+}
 export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
  if(chosen)return chosen
+ // Preserve explicit shopper choice. For linked prints, use a configured
+ // start variant or the lowest verified Spain price for the original size.
+ if(options.some(v=>isLinkedPrint(v.id))){
+  const configured=options.find(v=>v.id===card.defaultPrint&&v.id!=='manual-a5')
+  if(configured)return configured
+  const original=options.find(v=>!isLinkedPrint(v.id)&&v.id!=='manual-a5')
+  const size=paperSize(original)
+  const matching=options.filter(v=>v.id!=='manual-a5'&&(!original||v.id===original.id||size&&paperSize(v)===size))
+  const priced=matching.map(v=>({v,prices:deliveryPrices(card,v.id)})).filter(x=>x.prices.length)
+  const es=x=>x.prices.find(d=>d.country==='ES')?.amount
+  const sameMarket=priced.filter(x=>es(x)!==undefined)
+  if(sameMarket.length)return sameMarket.sort((a,b)=>es(a)-es(b))[0].v
+  // If Spain is unpriced, don't prefer a different destination over the original
+  // unless the original has no verified delivery price.
+  if(priced.length)return priced.find(x=>x.v.id===original?.id)?.v||priced[0].v
+  return original||options[0]
+ }
  if(p.phone&&card.sale&&!editor){
   const priced=options.filter(v=>deliveryPrices(card,v.id).length)
   const title=p.title.toLowerCase()

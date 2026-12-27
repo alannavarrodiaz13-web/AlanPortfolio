@@ -57,6 +57,7 @@ function valid(c){
  return c&&countryPrices(c.international)&&countryPrices(c.frameInternational,validFrameKey)&&
  priceMap(c.prices)&&priceMap(c.uk)&&priceMap(c.frameES,validFrameKey)&&priceMap(c.frameUK,validFrameKey)&&
  (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
+ (c.defaultPrint===undefined||c.defaultPrint===""||validId(c.defaultPrint)&&c.defaultPrint!=="manual-a5")&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
  (c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&

@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react"
 import {ProductCard,shopVariants,finishes} from "./Shop"
-import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
 import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./autoPricing.js"
@@ -66,7 +66,7 @@ export default function StoreEditor({request,close,webCopy}){
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]
  const enabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
- const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||enabled[0]
+ const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,enabled,choice,true)
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
  async function refreshGelato(){
@@ -227,6 +227,9 @@ export default function StoreEditor({request,close,webCopy}){
      <label>Color inicial<select value={card.defaultFrame||"Black"} onChange={e=>change({defaultFrame:e.target.value})}>{Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name)).map(name=><option key={name}>{name}</option>)}</select></label>
     </details>}
     {!p.printify&&card.views.some(v=>v.kind==='Print')&&<LinkedPrintEditor key={p.id} {...{p,card,busy}} items={data.items} cards={{...data.cards,...draft}} onLink={connectPrint} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra de Gelato.'))change(removePrintLinks(card,id))}}/>}
+    {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={enabled.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
+     <option value="">Automático · más económico del tamaño inicial</option>{enabled.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
+    </select></label>}
     <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <h2>Vistas</h2>
     <div className="sourceList">{views.map((v,i)=><button key={i} aria-pressed={pos===i} onClick={()=>select(i)}>{i+1} · {v.label}</button>)}
