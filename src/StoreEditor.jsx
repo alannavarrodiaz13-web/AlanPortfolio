@@ -95,7 +95,7 @@ export default function StoreEditor({request,close,webCopy}){
  async function reducePrices(){
   if(!confirm("¿Revisar todas las tarifas actuales de España y rebajar únicamente los precios que mantienen un margen estimado mínimo de 6 €? Solo se prepara un borrador."))return
   lock(true);const next={...draft};let count=0,min=Infinity,max=0,unverified=0
-  try{for(const item of data.items){const c=next[item.id]||data.cards[item.id]||defaults(item);if(c.hidden||!c.sale)continue;notify("Consultando "+c.title+"…");const prices={...c.prices},frameES={...c.frameES};const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}));const {rates}=Object.keys(frameES).length?await request({action:"frameRates",productId:item.id}).catch(()=>({rates:{}})):{rates:{}};let changed=false
+  try{for(const item of data.items){const c=next[item.id]||data.cards[item.id]||defaults(item);if(item.printify||c.hidden||!c.sale)continue;notify("Consultando "+c.title+"…");const prices={...c.prices},frameES={...c.frameES};const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}));const {rates}=Object.keys(frameES).length?await request({action:"frameRates",productId:item.id}).catch(()=>({rates:{}})):{rates:{}};let changed=false
    const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,600),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
    for(const v of shopVariants(item,c)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,quotes[v.id]);for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
    if(changed){next[item.id]={...c,prices,frameES};update({...next})}
@@ -131,14 +131,15 @@ export default function StoreEditor({request,close,webCopy}){
    change({views:views.map((v,i)=>i===pos||(["Frame","Print"].includes(view.kind)&&["Frame","Print"].includes(v.kind))?{...v,src:source}:v)})
   }catch(e){notify(e.message)}finally{lock(false)}
  }
- const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,"Gelato "+(i+1)])]
+ const supplier=p.printify?"Printify":"Gelato",supplierUrl=p.printify?"https://printify.com/app/":"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id
+ const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,supplier+" "+(i+1)])]
  function sourcePicker(one){
   const current=one?override:view.src
   const exact=one&&p.phone&&view.kind==="Mockup"?variantPhoto(p,variant):null
   const choices=one&&p.phone&&view.kind==="Mockup"?[]:sources
   return <div className="sourceList">
-   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>{exact?"Usar mockup real de Gelato":"Automática"}</button>}
-   {exact&&<img alt="Mockup de Gelato para el modelo seleccionado" src={exact} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
+   {one&&<button aria-pressed={!override} onClick={()=>assign("",true)}>{exact?"Usar mockup real de "+supplier:"Automática"}</button>}
+   {exact&&<img alt={"Mockup de "+supplier+" para el modelo seleccionado"} src={exact} referrerPolicy="no-referrer" style={{width:96,height:96,objectFit:"contain"}}/>}
    {choices.map(([src,label])=><button key={src} aria-pressed={src===current} onClick={()=>assign(src,one)}>
     <img alt="" src={imageFor(p,src)} referrerPolicy="no-referrer"/>{label}</button>)}
    <label className="fileButton">{current?.startsWith("photo:")?"Cambiar foto":"+ Subir foto"}<input hidden type="file" accept="image/*" onChange={e=>{upload(e.target.files[0],one);e.target.value=""}}/></label>
@@ -162,7 +163,7 @@ export default function StoreEditor({request,close,webCopy}){
     <h2>Variantes</h2>{p.variants.map(v=><p key={v.id}>{labelOf(v)}</p>)}
    </div>:<div className="editorControls">
     <h1>Editar tienda</h1>
-    <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id}>Gelato ↗</a>.</p>
+    <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={supplierUrl}>{supplier} ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
     <label>Texto pequeño<input maxLength={200} value={card.description} onChange={e=>change({description:e.target.value})}/></label>
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
@@ -170,7 +171,7 @@ export default function StoreEditor({request,close,webCopy}){
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
     <details><summary>Precios masivos (solo borrador)</summary><button onClick={quoteAll}>Completar precios de todos los países · +6 €</button>
     <button onClick={reducePrices}>Rebajar precios de España · margen estimado mínimo 6 €</button></details>
-    {card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
+    {!p.printify&&card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{
       const hidden=card.hiddenFrames||[],on=!hidden.includes(name)
@@ -198,16 +199,16 @@ export default function StoreEditor({request,close,webCopy}){
     {variant&&p.phone&&<>
      <h2>Foto por modelo</h2>
      <label>Modelo<select value={variant.id} onChange={e=>choose(e.target.value)}>{enabled.map(v=><option key={v.id} value={v.id}>{labelOf(v)}{view.models[v.id]?" ✓":""}</option>)}</select></label>
-     <p>{override?"Foto propia":variantPhoto(p,variant)?"Imagen específica de Gelato":"Sin mockup especifico"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
+     <p>{override?"Foto propia":variantPhoto(p,variant)?"Imagen específica de "+supplier:"Sin mockup especifico"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
      {sourcePicker(true)}
-     <p>Sube una imagen real de este modelo y diseño (Gelato, Printify u otro proveedor). Si Gelato ofrece una imagen propia de la variante, se elige automáticamente. Los demás modelos no se modifican.</p>
-     <a target="_blank" rel="noreferrer" href={"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id}>Abrir este producto en Gelato</a>
+     <p>Sube una imagen real de este modelo y diseño (Gelato, Printify u otro proveedor). Si el proveedor ofrece una imagen propia de la variante, se elige automáticamente. Los demás modelos no se modifican.</p>
+     <a target="_blank" rel="noreferrer" href={supplierUrl}>Abrir este producto en {supplier}</a>
     </>}
     <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p,card).length}</summary>
-     <p>Para añadir otro tamaño, créalo en Gelato y vuelve a abrir el editor.</p>
+     <p>Para añadir otro tamaño, créalo en {supplier} y vuelve a importar el producto si es de Printify.</p>
      {shopVariants(p,card).map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
     </details>
-    <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
+    <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(p.printify?{...defaults(p),printify:card.printify,providers:card.providers,sale:false,views:card.views}:defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
     <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button>
    </div>}
   </fieldset>

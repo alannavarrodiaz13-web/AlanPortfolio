@@ -35,7 +35,7 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
 }
 export async function automatePrices({items,cards,request,overwrite=false,onProgress=()=>{},onProduct=()=>{}}){
  const next={...cards};let applied=0,unverified=0,kept=0,failed=0,step=0
- const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !c.hidden&&c.views.length>0})
+ const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !p.printify&&!c.hidden&&c.views.length>0})
  const total=eligible.length*Object.keys(countries).length
  for(const p of eligible){
   let card=next[p.id]||defaults(p),changed=false

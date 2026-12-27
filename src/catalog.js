@@ -1,10 +1,11 @@
 import {designs} from "./designs.js"
 import {deliveryPrices} from "./countries.js"
+import {printifyItems} from "./printifyCatalog.js"
 export const names=["Field Notes 01 - Elephants - A4","Field Notes 02 - Giraffe & Birds - A4","Field Notes 03 - Focus on the freedom - A4","Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 export const ids=["aa4faed6-d020-4f09-a968-ed0605e7d6df","201c3719-7a04-41d5-95fc-11751fb6b8be","81703245-7ec0-48d4-b6c5-66c831ef5003","a9c2b4d0-4290-4481-a37d-9fd8db5c3454","c4c59289-0991-432a-b0a5-a9e1db3bbc52"]
 export function products(list){
  return list.map(p=>{
-  const index=ids.includes(p.id)?ids.indexOf(p.id):names.indexOf(p.title)
+  const index=p.printify?-1:ids.includes(p.id)?ids.indexOf(p.id):names.indexOf(p.title)
   const phone=p.variants.some(v=>/iphone/i.test(v.title))
   const original=designs[index]?.[2]||(p.id==="1fce759e-cd87-4f8d-9d49-f9a1952bcb3b"?"artyy":null)
   return {...p,index,phone,original:original?"/photos/"+original+".jpg":null}
@@ -20,6 +21,7 @@ export function defaults(p){
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
 export function shopVariants(p,card){
+ if(p.printify)return p.variants
  const print=Number.isInteger(p.index)&&p.index>=0&&p.index<3||card?.views?.some(v=>v.kind==="Frame"&&card.views.some(w=>w.kind==="Print"))
  if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
  return [...p.variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
@@ -50,6 +52,7 @@ export function resolveProductView(p,view,variant){
  const custom=view.models?.[variant?.id];if(custom)return {src:imageFor(p,custom),exact:true}
  if(p.phone&&view.kind==="Mockup"){
   const exact=variantPhoto(p,variant);if(exact)return {src:exact,exact:true}
+  if(p.printify)return {src:imageFor(p,view.src),exact:false}
   return {src:p.original?imageFor(p,"original"):null,exact:false}
  }
  return {src:imageFor(p,view.src),exact:true}
@@ -65,9 +68,10 @@ export async function fetchShop({preview=false,editor=false}={}){
  const [store,settings]=await Promise.all([
   read("/api/gelato/products").catch(()=>null),read("/api/studio").catch(()=>null)
  ])
- if(!Array.isArray(store?.products))throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
- const items=products(store.products)
- if(settings?.cards&&typeof settings.revision==="string")return {items,...settings}
+ const imported=printifyItems(settings?.cards)
+ if(!Array.isArray(store?.products)&&!imported.length)throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
+ const items=products([...(store?.products||[]),...imported])
+ if(settings?.cards&&typeof settings.revision==="string")return {items,...settings,gelatoUnavailable:!Array.isArray(store?.products)}
  if(!preview)throw Error("Las fichas guardadas no están disponibles.")
  const visible=editor?items:items.filter(p=>previewIds.has(p.id))
  const cards=Object.fromEntries(visible.map(p=>{

@@ -3,6 +3,8 @@ import {validateFrame} from "../server/_private/frames.js"
 import {catalog} from "../server/lib/showcase.js"
 import {getGelatoApiKey,listStoreProducts} from "../server/lib/gelato.js"
 import {store} from "../server/lib/field.js"
+import {getPrintifyProduct} from "../server/_private/suppliers.js"
+import {validPrintifySnapshot} from "../src/printifyCatalog.js"
 
 async function gelato(url,body){
  const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})
@@ -87,14 +89,22 @@ export default async function checkout(req,res){
   const {cards,revision}=await catalog()
   const card=cards[productId]
   if(!validCountry(country))return res.status(400).end()
-  const provider=card?.providers?.[variantId]||"Gelato"
+  const isPrintify=!!card?.printify&&validPrintifySnapshot(card.printify,productId)
+  if(productId.startsWith("printify-")&&!isPrintify)return res.status(409).end()
+  const provider=isPrintify?"Printify":card?.providers?.[variantId]||"Gelato"
   if(frame!==undefined&&!["Black","White","Natural wood","Dark wood"].includes(frame))return res.status(400).end()
   if(variantId==="manual-a5"&&!frame)return res.status(409).end()
   const expected=card&&countryPrice(card,country,variantId,frame)
   if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==expected)return res.status(409).end()
-  const product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
-  const variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]
-    ?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
+  let product,variant
+  if(isPrintify){
+   if(frame||!card.printify.variants.some(v=>v.id===variantId))return res.status(409).end()
+   product=await getPrintifyProduct(card.printify.shop,card.printify.product)
+   variant=product.variants?.find(v=>String(v.id)===variantId&&v.is_enabled&&v.is_available!==false)
+  }else{
+   product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
+   variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
+  }
   if(!variant)return res.status(409).end()
   const frameProduct=card.frameRefs?.[variantId+"-"+frame]
   if(frame&&(card.hiddenFrames?.includes(frame)||provider==="Gelato"&&!await validateFrame(productId,variantId,frame,frameProduct)))return res.status(409).end()
@@ -112,7 +122,7 @@ export default async function checkout(req,res){
     body.set("success_url","https://alannavarro.vercel.app/#order-received")
     body.set("cancel_url","https://alannavarro.vercel.app/#shop")
   }
-  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(frame?{frame,frameProduct:frameProduct||"manual",printTitle:card.title}:{}),fulfillment:"manual"})){
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||"manual",printTitle:card.title}:{}),fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{

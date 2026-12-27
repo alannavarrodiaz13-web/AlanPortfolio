@@ -106,7 +106,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const [lastFormat,setLastFormat]=useState("Print")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
  const finish=colours.includes(picked)?picked:colours.includes(card.defaultFrame)?card.defaultFrame:colours[0]
- const framed=view.kind==="Frame"||variant?.id==="manual-a5"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame")
+ const framed=!p.printify&&(view.kind==="Frame"||variant?.id==="manual-a5"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame"))
  const frame=framed?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const [target,setTarget]=useState("")
@@ -125,7 +125,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
-  {card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={variant?.id==="manual-a5"} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
+  {!p.printify&&card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={variant?.id==="manual-a5"} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>{choose(e.target.value);if(e.target.value==="manual-a5"){const i=card.views.findIndex(v=>v.kind==="Frame");if(i>=0)selectView(i)}}}>
      {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
@@ -135,7 +135,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
     {deliveries.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{deliveries.map(({country:c})=><option key={c} value={c}>{countries[c]}</option>)}</select>}
     {active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>{config.mode==="test"?"Test from":"Buy from"} €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
-  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>Exact mockup unavailable; original artwork shown for {model}</small>}
+  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{p.printify?"General mockup shown":"Exact mockup unavailable; original artwork shown"} for {model}</small>}
  </article>
 }
 function Item({p,card,config}){
@@ -156,6 +156,7 @@ export default function Shop({onBack}){
   <div className="fn-heading"><h1>Shop</h1></div>
   {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
   {data?.preview&&<p role="status">Product previews · Checkout is temporarily unavailable.</p>}
+  {data?.gelatoUnavailable&&<p role="status">Some products are temporarily unavailable.</p>}
   <section className="fn-grid">{data&&data.items.map(p=>{
     const card=data.cards[p.id]||defaults(p)
     return !card.hidden&&<Item key={p.id} p={p} card={card} config={config}/>

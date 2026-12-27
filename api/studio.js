@@ -1,6 +1,6 @@
 import {manageGallery} from "../server/_private/gallery.js"
 import {frameOrders} from "../server/_private/orders.js"
-import {supplier} from "../server/_private/suppliers.js"
+import {supplier,getPrintifyProduct,printifySnapshot} from "../server/_private/suppliers.js"
 import {manageOriginal} from "../server/_private/originals.js"
 import {quote,frameRates} from "./checkout.js"
 import {editShop,publicShop} from '../server/lib/showcase.js'
@@ -42,6 +42,9 @@ export default async function handler(req,res){
  }
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
+ }
+ if(action==="printifyImport"){
+  try{const {shop,model}=req.body;const product=await getPrintifyProduct(shop,model);return res.json({product:printifySnapshot(shop,model,product)})}catch{return res.status(502).json({error:"No se pudo consultar el producto de Printify o no tiene variantes disponibles. Reintenta desde Studio."})}
  }
  if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
  if(action==="frameRates")return frameRates(req.body,res)

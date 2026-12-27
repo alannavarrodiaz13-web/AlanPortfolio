@@ -3,6 +3,7 @@ import {validCountry} from "../../src/countries.js"
 import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
+import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
 const prefix="showcase/versions/"
 async function latest(){
  let cursor,n=0
@@ -73,7 +74,7 @@ export async function editShop(body,res){
    return res.json({source:'photo:'+key})
   }
   const {cards,revision}=body
-  if(!cards||Array.isArray(cards)||typeof cards!=='object'||!Object.entries(cards).every(([k,c])=>validId(k)&&valid(c)))
+  if(!cards||Array.isArray(cards)||typeof cards!=='object'||!Object.entries(cards).every(([k,c])=>validId(k)&&valid(c)&&(k.startsWith("printify-")?validPrintifySnapshot(c.printify,k):!c.printify)))
    return res.status(400).json({error:'Revisa los nombres de las vistas y los campos de la ficha.'})
   const n=await latest(),current=await load(n)
   if(current.revision!==revision){

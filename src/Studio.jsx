@@ -4,6 +4,7 @@ import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {automatePrices} from "./autoPricing.js"
+import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
 import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
 import StoreEditor from "./StoreEditor"
@@ -161,6 +162,26 @@ export default function Studio({request}){
   setSupplierBusy(true)
   try{await verifyModel(provider,shop,nextModel)}finally{setSupplierBusy(false)}
  }
+ async function addPrintifyProduct(product,options={}){
+  const imported=await request({action:"printifyImport",shop,model:product})
+  const snapshot=imported.product,id=printifyCardId(snapshot.shop,snapshot.product)
+  let source
+  if(options.preview){const result=await request({action:"shopPhoto",data:options.preview.split(",")[1]});source=result.source}
+  const response=await fetch("/api/studio",{cache:"no-store"})
+  if(!response.ok)throw Error("No se pudieron consultar las fichas de Shop.")
+  const {cards,revision}=await response.json()
+  cards[id]=importPrintifyCard(snapshot,cards[id],{title:options.title,description:options.description,source})
+  await request({action:"shopSave",cards,revision})
+  return cards[id]
+ }
+ async function importExistingPrintify(){
+  if(!shop||!model||busy||supplierBusy||pricing)return
+  const label=models.find(m=>String(m.id)===model)?.name||"producto seleccionado"
+  if(!confirm("¿Añadir o actualizar "+label+" en el Shop de tu portfolio? Si es nuevo aparecerá como vista previa sin venta activa; no se publicará en KYSSD ni se hará un pedido."))return
+  B(true);notify("Importando el producto y sus mockups de Printify…")
+  try{const c=await addPrintifyProduct(model);notify(c.title+" añadido o actualizado en Shop. "+(c.sale?"Conserva su estado de venta.":"Configura precios de envío en Editar tienda antes de activar la compra."))}
+  catch(e){notify("No se pudo importar: "+e.message)}finally{B(false)}
+ }
  async function publish(){
   if(busy||pricing||supplierBusy)return
   if(requirements.length){notify(requirements.join(" "));return}
@@ -180,7 +201,16 @@ export default function Studio({request}){
    notify("Enviando el PNG al almacén privado…")
    await uploadPrivate(data,file,"image/png")
    notify("Creando el producto en "+provider+"…")
-   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop,positions:provider==="Printify"?printPositions:undefined});if(external){notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor. No se ha publicado ni cobrado nada.");return}track(result.id)
+   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop,positions:provider==="Printify"?printPositions:undefined})
+   if(external){
+    if(provider==="Printify"){
+     notify("Borrador creado en Printify. Añadiéndolo a Shop…")
+     try{await addPrintifyProduct(String(result.id),{title:productName.trim(),description:place,preview});notify("Creado en Printify y añadido a Shop como vista previa. Configura los precios antes de activar ventas.")}
+     catch(e){notify("Borrador creado en Printify, pero no se pudo añadir a Shop: "+e.message+". Actualiza los productos, elige el nuevo borrador y usa Importar a Shop.")}
+    }else notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor.")
+    return
+   }
+   track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",data:preview.split(",")[1]})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -258,9 +288,10 @@ export default function Studio({request}){
  {modelCheck.positions.map(p=><label key={p.id} className="printPositionChoice"><input type="checkbox" checked={printPositions.includes(p.id)} onChange={e=>setPrintPositions(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span><strong>{printPositionLabel(p.id)}</strong>{p.variants!==modelCheck.variants&&<small> · {p.variants}/{modelCheck.variants} variantes</small>}</span></label>)}
  <small>Marca delante, detrás o ambas si están disponibles. Se usará el mismo diseño en las caras elegidas; las demás quedarán sin el diseño anterior. Si la zona tiene varias imágenes, se sustituirán por tu diseño centrado. Revisa el encuadre y el coste en Printify antes de publicar; imprimir dos caras puede cambiar el coste.</small>
  </fieldset>}
- <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. No se añadirá a Shop ni se publicará en el canal conectado a esa tienda.</small>
+ <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. Al crearlo en Printify también se añadirá a Shop como vista previa sin venta activa. No se publicará en el canal conectado a esa tienda.</small>
  <button type="button" disabled={busy||supplierBusy} onClick={()=>connect(provider,shop,model)}>{supplierBusy?"Consultando Printify…":"Actualizar tiendas y productos"}</button>
  <p role="status" className="supplierStatus">{supplierNote}</p>
+ {provider==="Printify"&&<div className="studioPublishChecklist"><h3>Producto ya creado en Printify</h3><p>Selecciona arriba la tote u otro producto que quieras mostrar en este portfolio, aunque no tengas cargado su diseño.</p><button disabled={busy||supplierBusy||pricing||!shop||!model} onClick={importExistingPrintify}>Añadir o actualizar en Shop</button><small>Los productos importados por primera vez quedan visibles sin cobrar hasta que actives la venta. No se publica nada en la tienda externa.</small></div>}
  <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Abrir Printify para crear o revisar un producto base ↗</a></div>}
  <div className="studioPublishChecklist"><h3>Antes de publicar</h3>
  {requirements.length?<ul>{requirements.map(message=><li key={message}>{message}</li>)}</ul>:<p className="supplierReady">Todo listo para crear el producto.</p>}
