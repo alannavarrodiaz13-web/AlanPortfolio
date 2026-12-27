@@ -76,7 +76,7 @@ export async function estimateDelivery(query){
  const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:[{productUid:uid,quantities:[1]}]})
  return gelatoDelivery(freight,uid)
 }
-async function pricing(uids,country){
+export async function pricing(uids,country){
   const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
   const costs={}
   const queue=uids.slice()
@@ -89,7 +89,7 @@ async function pricing(uids,country){
     try{
      const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country="+country+"&currency=EUR")
      const price=rows.find(r=>r.country===country&&r.currency==="EUR"&&r.quantity===1)?.price
-     if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100),delivery:gelatoDelivery(freight,uid)}
+     if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100),uid,delivery:gelatoDelivery(freight,uid)}
     }catch{continue}
    }
   }

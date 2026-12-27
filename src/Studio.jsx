@@ -12,27 +12,37 @@ import {OrderTracking} from "./OrderTracking.jsx"
 import {shopImageData,shopImagePayload} from "./shopImage.js"
 import {useState,useRef,useEffect} from "react"
 import {designs,printedFooter,projectIdentity} from "./designs"
-import {printSizes as sizes,printMetrics,pngWithDensity} from "./printResolution.js"
+import GelatoSetup from "./GelatoSetup.jsx"
+import {areaKey} from "./gelatoTemplates.js"
+import {readPresets,savePresets,validLayout,presetTitle} from "./designPresets.js"
+import {printSizes as sizes,printMetrics,pngWithDensity,isPaperFormat,validCustomFormat} from "./printResolution.js"
 export default function Studio({request}){
  const gallery=useGallery();
  const loadOriginal=(file,p)=>{pick(-1);name(p.title);setProductName(p.title.slice(0,100));loc(p.location);reset();loadFile(file)}
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
+ const [custom,setCustom]=useState({width:300,height:400,paper:true}),[layoutMode,setLayoutMode]=useState("default"),[marginSide,setMarginSide]=useState(7.6),[marginTop,setMarginTop]=useState(6.6),[marginBottom,setMarginBottom]=useState(13.4)
+ const [presets,setPresets]=useState(readPresets),[presetName,setPresetName]=useState(""),[presetId,setPresetId]=useState("")
+ const [gelatoSelection,setGelatoSelection]=useState(null),[previewArea,setPreviewArea]=useState(null)
+ const layout=layoutMode==="custom"?{side:marginSide,top:marginTop,bottom:marginBottom}:undefined
+ const metricsOptions={custom,layout}
  const [productName,setProductName]=useState("Elephants"),[showFooter,setShowFooter]=useState(true)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
- const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
+ const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("native"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
  const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
  const [webCopy,copy]=useState(null)
  const [editing,edit]=useState(false)
  const [sourceLong,setSourceLong]=useState(0)
  const [sourcePixels,setSourcePixels]=useState(null)
  const fileInput=useRef(),projectInput=useRef()
+ function newFormat(f){size(f);setPreviewArea(null);setPresetId("")}
+ function resetLayout(){setLayoutMode("default");setMarginSide(7.6);setMarginTop(6.6);setMarginBottom(13.4);setPresetId("")}
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
   setProductName(previous=>previous.trim()?previous:(file.name||"Nuevo producto").replace(/\.[^.]+$/,"").slice(0,100));
   original.current=file;photo(URL.createObjectURL(file));F(file.name+" · "+(file.size/1e6).toFixed(2)+" MB")
  }
  function fresh(){
-  pick(-1);name("");setProductName("");setShowFooter(true);loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
+  pick(-1);name("");setProductName("");setShowFooter(true);loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);resetLayout();setPreviewArea(null);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
  }
  function download(blob,suffix,exportFormat=format){
   if(!blob){info("No hay memoria suficiente. Prueba con 300 ppp.");return}
@@ -40,21 +50,32 @@ export default function Studio({request}){
  }
  async function project(){
   const file=original.current||await fetch(src).then(r=>r.blob())
-  const meta=JSON.stringify({version:1,face,caption,caps,typeSize,title,productName,showFooter,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
+  const meta=JSON.stringify({version:1,custom,layoutMode,marginSide,marginTop,marginBottom,face,caption,caps,typeSize,title,productName,showFooter,place,year,format,vertical,x,y,zoom,light,contrast,sat,quality,fileLabel,type:file.type})
   download(new Blob([meta,"\n",file]),".fieldnotes")
  }
  async function openProject(file){
   try{
    const bytes=new Uint8Array(await file.slice(0,65536).arrayBuffer()),n=bytes.indexOf(10)
    const m=JSON.parse(new TextDecoder().decode(bytes.slice(0,n)))
-   if(n<1||m.version!==1||!Object.hasOwn(sizes,m.format)||!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(m.type)||![m.title,m.place,m.year,m.fileLabel].every(v=>typeof v==="string")||!["300","native"].includes(m.quality)||![m.x,m.y,m.zoom,m.light,m.sat,m.contrast].every(v=>Number.isFinite(v)&&v>=0&&v<=250)||m.zoom<100)throw Error()
-   const identity=projectIdentity(m);setProductName(identity.productName);setShowFooter(identity.showFooter);
-   const pic=file.slice(n+1,file.size,m.type);original.current=pic;photo(URL.createObjectURL(pic));pick(-1);name(m.title);loc(m.place);date(m.year);size(m.format);rotate(!!m.vertical);X(m.x);Y(m.y);Z(m.zoom);L(m.light);C(m.contrast);S(m.sat);Q(m.quality);F(m.fileLabel);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize>=60&&m.typeSize<=140?m.typeSize:100)
+   if(n<1||m.version!==1||!(Object.hasOwn(sizes,m.format)||m.format==="Custom"&&validCustomFormat(m.custom))||!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(m.type)||![m.title,m.place,m.year,m.fileLabel].every(v=>typeof v==="string")||!["300","native"].includes(m.quality)||![m.x,m.y,m.zoom,m.light,m.sat,m.contrast].every(v=>Number.isFinite(v)&&v>=0&&v<=250)||m.zoom<100)throw Error()
+   const identity=projectIdentity(m);resetLayout();setPreviewArea(null);if(validLayout(m)){setCustom(m.custom||custom);setLayoutMode(m.layoutMode);setMarginSide(m.marginSide);setMarginTop(m.marginTop);setMarginBottom(m.marginBottom)};setProductName(identity.productName);setShowFooter(identity.showFooter);
+   const pic=file.slice(n+1,file.size,m.type);original.current=pic;photo(URL.createObjectURL(pic));pick(-1);name(m.title);loc(m.place);date(m.year);size(m.format);if(validCustomFormat(m.custom))setCustom(m.custom);rotate(!!m.vertical);X(m.x);Y(m.y);Z(m.zoom);L(m.light);C(m.contrast);S(m.sat);Q(m.quality);F(m.fileLabel);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize>=60&&m.typeSize<=140?m.typeSize:100)
   }catch{info("No se pudo abrir este proyecto Field Notes.")}
  }
- const paper=format.startsWith("A")
+ const paper=isPaperFormat(format,custom)
+ function savePreset(){
+  const label=presetName.trim();if(!label){info("Escribe un nombre para tu plantilla.");return}
+  const entry={id:crypto.randomUUID(),name:label.slice(0,70),format,custom,vertical,showFooter,layoutMode,marginSide,marginTop,marginBottom,face,caption,caps,typeSize}
+  if(!validLayout(entry)||presets.length>=40){info("Revisa las medidas y márgenes; máximo 40 plantillas.");return}
+  const next=[...presets,entry];if(!savePresets(next)){info("No se pudo guardar la plantilla en este navegador.");return}
+  setPresets(next);setPresetId(entry.id);setPresetName("");info("Plantilla de diseño guardada. No contiene la foto.")
+ }
+ function usePreset(id){
+  const m=presets.find(p=>p.id===id);if(!m)return
+  pick(-1);setPresetId(m.id);setPreviewArea(null);size(m.format);if(validCustomFormat(m.custom))setCustom(m.custom);rotate(m.vertical);setShowFooter(m.showFooter);setLayoutMode(m.layoutMode);setMarginSide(m.marginSide);setMarginTop(m.marginTop);setMarginBottom(m.marginBottom);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize||100)
+ }
  function choose(i){
-  if(i<0)return;reset();original.current=null;F("Copia web");const [t,p,f,s]=designs[i];pick(i);name(t);setProductName(t.slice(0,100));setShowFooter(true);loc(p);photo("/photos/"+f+".jpg");size(s);rotate(i===2);X(50);Y(50);Z(100)
+  if(i<0)return;reset();resetLayout();setPreviewArea(null);original.current=null;F("Copia web");const [t,p,f,s]=designs[i];pick(i);name(t);setProductName(t.slice(0,100));setShowFooter(true);loc(p);photo("/photos/"+f+".jpg");size(s);rotate(i===2);X(50);Y(50);Z(100)
  }
  useEffect(()=>()=>{if(src.startsWith("blob:"))URL.revokeObjectURL(src)},[src])
  useEffect(()=>{
@@ -64,40 +85,42 @@ export default function Studio({request}){
   im.onload=()=>{
    if(!active)return
    setSourceLong(Math.max(im.width,im.height));setSourcePixels([im.width,im.height]);
-   function paint(c,preview,targetFormat=format){
-   const paper=targetFormat.startsWith("A"),bag=targetFormat==="Tote"
-   const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,quality)
+   function paint(c,preview,targetFormat=format,area=null){
+   const paper=area?area.finish!=="Other":isPaperFormat(targetFormat,custom),bag=targetFormat==="Tote"
+   const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,quality,{...metricsOptions,paper,area})
    const {w,h,bleed,a,b,W,H,scale,factor}=metrics
    const g=c.getContext("2d")
    const k=preview?1100/(Math.max(w,h)+2*bleed):factor
-   c.width=Math.round((w+2*bleed)*k);c.height=Math.round((h+2*bleed)*k)
+   const pixelsW=Math.round((w+2*bleed)*k),pixelsH=Math.round((h+2*bleed)*k);if(!preview&&pixelsW*pixelsH>120000000)throw Error("Archivo demasiado grande; usa 300 ppp o reduce el tamaño.")
+   c.width=pixelsW;c.height=pixelsH
    g.scale(k,k);g.translate(bleed,bleed)
    if(paper){g.fillStyle="#fffdf7";g.fillRect(-bleed,-bleed,w+2*bleed+1,h+2*bleed+1)}
    g.save();g.filter="brightness("+light+"%) contrast("+contrast+"%) saturate("+sat+"%)";g.beginPath();g.rect(a,b,W,H);g.clip();g.drawImage(im,a+(W-im.width*scale)*x/100,b+(H-im.height*scale)*y/100,im.width*scale,im.height*scale);g.restore()
    const footer=printedFooter({format:targetFormat,title,place,year,showFooter,caps})
    if(footer){
     g.fillStyle="#282d26"
-    const base=bag?h*.965:h*(vertical?.96:.947)
+    const base=bag?h*.965:h*(h>w?.96:.947)
     if(footer.title.trim()){g.font=W*.027*typeSize/100+"px "+face;g.fillText(footer.title,a,base,W*.51)}
     g.textAlign="right";g.font=W*.013+"px "+caption;g.fillText(footer.caption,w-a,base,W*.46)
    }
    return metrics
    }
-   const metrics=paint(canvas.current,true),dpi=Math.floor(metrics.effectiveDpi+1e-8)
-   render.current=(targetFormat=format)=>{const out=document.createElement("canvas");const m=paint(out,false,targetFormat);return {out,metrics:m}}
+   const metrics=paint(canvas.current,true,format,previewArea),dpi=Math.floor(metrics.effectiveDpi+1e-8)
+   render.current=(targetFormat=format,area=null,preview=false)=>{const out=document.createElement("canvas");const m=paint(out,preview,targetFormat,area);return {out,metrics:m}}
    info(im.width+" × "+im.height+" px de origen · "+metrics.width+" × "+metrics.height+" px de salida · "+dpi+" ppp efectivos en la foto"+(dpi<250?" · Usa el original o reduce el zoom para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
- },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
- const [notice,notify]=useState(""),[pending,setPending]=useState(()=>{try{return localStorage.getItem("studio.pendingPrice")||""}catch{return ""}})
+ },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize,custom,layoutMode,marginSide,marginTop,marginBottom,previewArea])
+ const [notice,notify]=useState(""),[pendingIds,setPendingIds]=useState(()=>{try{const raw=localStorage.getItem("studio.pendingPrice")||"";return raw.startsWith("[")?JSON.parse(raw):raw?[raw]:[]}catch{return []}})
+ const pending=pendingIds[0]||""
  const [priceNote,setPriceNote]=useState(""),[pricing,setPricing]=useState(false),[progress,setProgress]=useState(null),[retryPending,setRetryPending]=useState(0)
  const pricingRunning=useRef(false),busyRef=useRef(false)
  busyRef.current=busy
- function track(id){setPending(id);try{if(id)localStorage.setItem("studio.pendingPrice",id);else localStorage.removeItem("studio.pendingPrice")}catch{}}
+ function track(id){setPendingIds(prev=>{const next=id?[...new Set([...prev,id])]:prev.filter(v=>v!==pending);try{if(next.length)localStorage.setItem("studio.pendingPrice",JSON.stringify(next));else localStorage.removeItem("studio.pendingPrice")}catch{}return next})}
  async function runAutomatic(overwrite,onlyId=""){
   if(pricingRunning.current)return false
   pricingRunning.current=true;setPricing(true);setPriceNote("Consultando las fichas y tarifas de Gelato.");setProgress(null)
   try{
-   const data=await fetchShop({editor:true}),items=onlyId?data.items.filter(p=>p.id===onlyId):data.items
+   const data=await fetchShop({editor:true,request}),items=onlyId?data.items.filter(p=>p.id===onlyId):data.items
    if(onlyId&&!items.length)throw Error("Gelato aún no muestra el producto. Reintenta en unos minutos.")
    const result=await automatePrices({items,cards:data.cards,request,overwrite,onProgress:setProgress})
    if(result.applied)await request({action:"shopSave",cards:result.cards,revision:data.revision})
@@ -130,13 +153,14 @@ export default function Studio({request}){
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
  const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null),[printPositions,setPrintPositions]=useState([])
  const external=provider!=="Gelato"
- const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,ready,hasOriginal:!!original.current,sourceLong,productName,format,paper,pending})
+ const kind=paper?((format==="Custom"?custom.height>custom.width:vertical)?"portrait":"landscape"):format==="Custom"?"custom":format
+ const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,gelatoSelection,ready,hasOriginal:!!original.current,sourceLong,productName,format,paper,pending})
  async function verifyModel(nextProvider,nextShop,nextModel,previousPositions=[]){
   setModelCheck(null);setPrintPositions([])
   if(nextProvider!=="Printify"||!nextShop||!nextModel)return
   setSupplierNote("Comprobando las variantes y el área de impresión del modelo…")
   try{
-   const r=await request({action:"supplierList",provider:nextProvider,shop:nextShop,model:nextModel})
+   const r=await request({action:"supplierList",provider:nextProvider,shop:nextShop,model:nextModel,measurements:true})
    if(r.error||!r.model?.ok||!Array.isArray(r.model.positions)||!r.model.positions.length)throw Error(r.error||"Printify no confirmó la plantilla.")
    const checked={...r.model,shop:nextShop,model:nextModel,ok:true}
    setModelCheck(checked);setPrintPositions(validPrintPositions(checked,previousPositions)?previousPositions:r.model.defaultPositions)
@@ -144,7 +168,7 @@ export default function Studio({request}){
   }catch(e){setModelCheck({shop:nextShop,model:nextModel,ok:false,message:e.message});setSupplierNote("No se puede utilizar este modelo: "+e.message)}
  }
  async function connect(nextProvider,nextShop="",previousModel=""){
-  selectProvider(nextProvider);setModelCheck(null);setPrintPositions([]);notify("")
+  selectProvider(nextProvider);setPreviewArea(null);setGelatoSelection(null);setModelCheck(null);setPrintPositions([]);notify("")
   if(nextProvider==="Gelato"){selectShop("");selectModel("");setShops([]);setModels([]);setSupplierNote("");return}
   setSupplierBusy(true);setSupplierNote("Conectando con "+nextProvider+"…")
   try{
@@ -190,23 +214,36 @@ export default function Studio({request}){
   if(busy||pricing||supplierBusy)return
   if(requirements.length){notify(requirements.join(" "));return}
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
-  const kind=paper?(vertical?"portrait":"landscape"):format
-  const label=productName.trim()+" · "+(format==="Case"?"iPhone Case":format)
-  if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando el modelo seleccionado"+(provider==="Printify"?" · Impresión: "+printPositions.map(printPositionLabel).join(", "):"")+"? No se publicará en el canal de venta. Revisa el encuadre y los precios en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? La foto original y el proyecto quedan en tu dispositivo."))return
+  const label=(productName.trim()+" · "+(external?(format==="Case"?"iPhone Case":presetTitle(format,custom)):gelatoSelection.finish==="Frame"?"Frame":gelatoSelection.finish==="Print"?"Print":format==="Case"?"Case":presetTitle(format,custom))).slice(0,120)
+  if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando el modelo seleccionado"+(provider==="Printify"?" · Impresión: "+printPositions.map(printPositionLabel).join(", "):"")+"? No se publicará en el canal de venta. Revisa el encuadre y los precios en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? Se generarán archivos para "+gelatoSelection.variants.length+" variantes seleccionadas. La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
    notify("Preparando el archivo de impresión…")
-   const preview=displayCopy()
-   const {out,metrics}=render.current()
-   const raw=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
-   if(!raw)throw Error("Falta memoria para exportar.")
-   const file=await pngWithDensity(raw,metrics.factor)
-   const data=await request({action:"upload",provider,kind,title:label,size:file.size})
-   const {pathname}=data
-   notify("Enviando el PNG al almacén privado…")
-   await uploadPrivate(data,file,"image/png")
-   notify("Creando el producto en "+provider+"…")
-   const result=await request({action:"publish",kind,title:label,pathname,provider,model,shop,positions:provider==="Printify"?printPositions:undefined})
+   const preview=displayCopy(external?null:gelatoSelection.variants[0])
+   async function uploadArtwork(area=null){
+    const {out,metrics}=render.current(format,area)
+    if(out.width*out.height>120000000){out.width=1;throw Error("El área requiere demasiados píxeles. Selecciona 300 ppp o exporta en el ordenador.")}
+    const raw=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
+    if(!raw)throw Error("Falta memoria para exportar.")
+    const file=await pngWithDensity(raw,metrics.factor)
+    const data=await request({action:"upload",provider,kind,title:label,size:file.size})
+    await uploadPrivate(data,file,"image/png");return data.pathname
+   }
+   let result
+   if(external){
+    const pathname=await uploadArtwork()
+    notify("Creando el producto en "+provider+".")
+    result=await request({action:"publish",kind,title:label,pathname,provider,model,shop,positions:printPositions})
+   }else{
+    const files=[],paths=new Map()
+    for(const v of gelatoSelection.variants){
+     const key=areaKey(v)
+     if(!paths.has(key)){notify("Preparando archivo "+(paths.size+1)+" · "+v.width+" × "+v.height+" mm.");paths.set(key,await uploadArtwork(v))}
+     files.push({id:v.id,width:v.width,height:v.height,pathname:paths.get(key)})
+    }
+    notify("Creando en Gelato "+files.length+" variantes reales.")
+    result=await request({action:"publish",kind,title:label,provider,templateId:gelatoSelection.id,files})
+   }
    if(external){
     if(provider==="Printify"){
      notify("Borrador creado en Printify. Añadiéndolo a Shop…")
@@ -215,7 +252,6 @@ export default function Studio({request}){
     }else notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor.")
     return
    }
-   track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",...shopImagePayload(preview)})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -223,21 +259,23 @@ export default function Studio({request}){
     const {cards,revision}=await response.json()
     if(!cards[result.id]){
      const view=(kind,src)=>({kind,src,label:kind,models:{}})
-     const views=paper?[view("Print",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
-     cards[result.id]={title:productName.trim(),description:place,hidden:false,disabled:[],views,...(paper?{frameMode:"linked"}:{})}
+     const print=result.finish==="Print",frame=result.finish==="Frame";const views=print?[view("Print",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
+     cards[result.id]={title:productName.trim(),description:[place,frame?"Print + frame":print?"Print only":""].filter(Boolean).join(" · "),hidden:false,disabled:[],views,...(print?{frameMode:"linked"}:{})}
      await request({action:"shopSave",cards,revision})
     }
+    track(result.id)
     notify("Diseño enviado. Vista web reducida guardada.")
    }catch{notify("Gelato recibió el diseño. Revisa la vista reducida desde Editar tienda.")}
   }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
   finally{B(false)}
  }
- async function save(targetFormat=format){
+ async function save(targetFormat=format,area=null){
   B(true)
-  try{const {out,metrics}=render.current(typeof targetFormat==="string"?targetFormat:format);const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(await pngWithDensity(blob,metrics.factor),".png",typeof targetFormat==="string"?targetFormat:format)}
+  try{const {out,metrics}=render.current(typeof targetFormat==="string"?targetFormat:format,area);const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(await pngWithDensity(blob,metrics.factor),".png",typeof targetFormat==="string"?targetFormat:format)}
   catch{info("No se pudo exportar. Prueba con 300 ppp o en ordenador.")}finally{B(false)}
  }
- function displayCopy(){
+ function displayCopy(area=null){
+  if(area){const {out}=render.current(format,area,true);return shopImageData(out)}
   const target=document.createElement("canvas")
   target.width=canvas.current.width;target.height=canvas.current.height
   const ctx=target.getContext("2d")
@@ -246,7 +284,7 @@ export default function Studio({request}){
  }
  return <><div hidden={editing}><main className="fnStudio">
  <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a></header>
- <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas} className={!paper?"transparentDesign":undefined}/><small className="studioResolution">{msg}</small></section>
+ <section className="studioPreview"><div><strong>Vista previa</strong><small>{previewArea?previewArea.width+" × "+previewArea.height+" mm · Gelato":presetTitle(format,custom)} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas} className={!(previewArea?previewArea.finish!=="Other":paper)?"transparentDesign":undefined}/><small className="studioResolution">{msg}</small></section>
  <section className="studioWorkspace"><div className="studioPanel"><h2>Galería y tienda</h2>
  <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
@@ -257,10 +295,13 @@ export default function Studio({request}){
  <div className="studioPanel"><h2>Crear un diseño</h2>
  <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
- <h3>Foto y composición</h3><label>Plantilla<select value={id} onChange={e=>choose(+e.target.value)}>{id===-1&&<option value="-1">Personalizado</option>}{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}</select></label>
+ <h3>Foto y composición</h3><label>Plantilla de diseño<select value={presetId?"preset:"+presetId:String(id)} onChange={e=>{const v=e.target.value;if(v.startsWith("preset:"))usePreset(v.slice(7));else if(v==="-1"){pick(-1);setPresetId("");resetLayout()}else choose(+v)}}><option value="-1">Nuevo diseño sin plantilla</option>{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}{presets.map(p=><option key={p.id} value={"preset:"+p.id}>{p.name} · {presetTitle(p.format,p.custom)}</option>)}</select></label>
+ <small>La plantilla de diseño guarda composición y medidas; la plantilla del proveedor define los productos y variantes que se fabrican.</small>
  <label>Foto original · {fileLabel}<input ref={fileInput} type="file" accept="image/*" onChange={e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=""}}/></label>
- <label>Formato<select value={format} onChange={e=>size(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}</select></label>
- {paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>rotate(!!+e.target.value)}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
+ <label>Medidas del diseño<select value={format} onChange={e=>newFormat(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}<option value="Custom">Medidas personalizadas (mm)</option></select></label>
+ {format==="Custom"?<><label>Tipo de diseño<select value={custom.paper?"paper":"object"} onChange={e=>{setCustom(c=>({...c,paper:e.target.value==="paper"}));setPreviewArea(null)}}><option value="paper">Lámina / marco</option><option value="object">Área de impresión (taza, camiseta, etc.)</option></select></label><div className="studioActions">{[["width","Ancho (mm)"],["height","Alto (mm)"]].map(([k,label])=><label key={k}>{label}<input type="number" min="10" max="1500" step=".1" key={k+custom[k]} defaultValue={custom[k]} onBlur={e=>{const value=Number(e.target.value);if(value>=10&&value<=1500)setCustom(c=>({...c,[k]:value}));else e.target.value=custom[k];setPreviewArea(null)}}/></label>)}</div></>:paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>{rotate(!!+e.target.value);setPreviewArea(null)}}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
+ {previewArea&&<button type="button" onClick={()=>setPreviewArea(null)}>Volver a la vista del diseño (sin medidas del proveedor)</button>}
+ <details><summary>Márgenes de la composición</summary><label>Distribución<select value={layoutMode} onChange={e=>setLayoutMode(e.target.value)}><option value="default">Márgenes originales</option><option value="custom">Márgenes personalizados</option></select></label>{layoutMode==="custom"&&[[marginSide,setMarginSide,"Laterales"],[marginTop,setMarginTop,"Superior"],[marginBottom,setMarginBottom,"Inferior"]].map(([v,setter,label])=><label key={label}>{label} · {v}%<input type="range" min="0" max="35" step=".5" value={v} onChange={e=>setter(+e.target.value)}/></label>)}<small>Son los espacios del diseño, no la zona de corte de la imprenta. Deja espacio inferior si utilizas el texto.</small></details>
  <label>Nombre del producto (solo en la tienda)<input value={productName} maxLength={100} onChange={e=>setProductName(e.target.value)} placeholder="Ej. Butterfly I — Tote"/><small>Este nombre no aparece impreso.</small></label>
  {format!=="Case"&&<div className="studioFooterControls"><label className="printPositionChoice"><input type="checkbox" checked={showFooter} onChange={e=>setShowFooter(e.target.checked)}/><span>Mostrar texto en la parte inferior</span></label>
  <small>Desmarca para dejar la parte inferior completamente libre de título, lugar, año y firma. El tamaño y encuadre de la foto no cambian.</small>
@@ -276,22 +317,25 @@ export default function Studio({request}){
  <label>Estilo del título<select value={+caps} onChange={e=>setCaps(!!+e.target.value)}><option value="0">Tal como lo escribo</option><option value="1">MAYÚSCULAS</option></select></label>
  <label>Tamaño del título · {typeSize}%<input type="range" min="60" max="140" value={typeSize} onChange={e=>setTypeSize(+e.target.value)}/></label>
  </>}
+ <details><summary>Guardar esta composición como plantilla reutilizable</summary><label>Nombre de la plantilla<input value={presetName} maxLength={70} onChange={e=>setPresetName(e.target.value)} placeholder="Ej. Lámina 30 × 40 / tote / taza"/></label><button type="button" onClick={savePreset}>Guardar plantilla de diseño</button><small>La foto no se guarda en la plantilla. Para conservarla, guarda también el proyecto editable. Estas plantillas se guardan en este navegador.</small>{presetId&&<button type="button" onClick={()=>{if(confirm("¿Eliminar esta plantilla del navegador? Tus proyectos no cambian.")){const next=presets.filter(p=>p.id!==presetId);if(savePresets(next)){setPresets(next);setPresetId("")}}}}>Eliminar plantilla seleccionada</button>}</details>
  <h3>Guardar y exportar</h3><label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Sangrado: 4 mm extra por cada borde para que la imprenta pueda recortar sin dejar líneas blancas. No cambia el tamaño final.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto editable (.fieldnotes)</button><small>Guarda el diseño, todos sus ajustes y la imagen cargada en un archivo para volver a editarlo con Abrir proyecto. No publica ni cobra nada.</small><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  {paper&&ready&&sourcePixels&&<div className="studioPrintSizes"><h4>Calidad por tamaño de impresión</h4><small>Los ppp reales dependen del original y del zoom, aunque el PNG se exporte a 300 ppp o más. Descarga el archivo correspondiente a cada tamaño, en vez de ampliar el PNG de A4.</small>
- <table><thead><tr><th>Tamaño</th><th>PPP reales</th><th>Archivo</th></tr></thead><tbody>{["A5","A4","A3","A2"].map(f=>{const m=printMetrics(f,vertical,...sourcePixels,zoom,quality),dpi=Math.floor(m.effectiveDpi+1e-8);return <tr key={f}><th>{f}</th><td><strong className={dpi<150?"printDpiLow":dpi<250?"printDpiMedium":"printDpiGood"}>{dpi}</strong><small>{dpi<150?"Baja":dpi<250?"Aceptable":"Alta"}</small></td><td><button disabled={busy} onClick={()=>save(f)}>PNG · {f}</button><small>{m.width} × {m.height} px</small></td></tr>})}</tbody></table><small>Comprueba el encuadre y el sangrado en el editor de tu proveedor antes de publicar.</small></div>}
+ <table><thead><tr><th>Tamaño</th><th>PPP reales</th><th>Archivo</th></tr></thead><tbody>{[...new Set(["13 × 18 cm","A4","A3","A2",format])].filter(f=>isPaperFormat(f,custom)).map(f=>{const m=printMetrics(f,vertical,...sourcePixels,zoom,quality,metricsOptions),dpi=Math.floor(m.effectiveDpi+1e-8);return <tr key={f}><th>{f}</th><td><strong className={dpi<150?"printDpiLow":dpi<250?"printDpiMedium":"printDpiGood"}>{dpi}</strong><small>{dpi<150?"Baja":dpi<250?"Aceptable":"Alta"}</small></td><td><button disabled={busy} onClick={()=>save(f)}>PNG · {f}</button><small>{m.width} × {m.height} px</small></td></tr>})}</tbody></table><small>Comprueba el encuadre y el sangrado en el editor de tu proveedor antes de publicar.</small></div>}
+ {previewArea&&ready&&<button disabled={busy} onClick={()=>save(format,previewArea)}>Descargar PNG del área exacta de Gelato</button>}
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
- <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
+ <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Cambiar solo la imagen de una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
  </div><div className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
+ {!external&&<GelatoSetup request={request} disabled={busy||pricing} defaultKind={kind} selection={gelatoSelection} onChange={setGelatoSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}
  {external&&<div className="supplierSetup">
  {provider==="Printify"&&<label>Tienda de Printify<select disabled={busy||supplierBusy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select></label>}
  <label>Producto base<select disabled={busy||supplierBusy||provider==="Printify"&&!shop||!models.length} value={model} onChange={e=>chooseModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={String(m.id)}>{m.name}</option>)}</select></label>
- {provider==="Printify"&&modelCheck?.ok&&<fieldset className="printPositionSelect" disabled={busy||supplierBusy}><legend>¿Dónde quieres imprimir el diseño?</legend>
+ {provider==="Printify"&&modelCheck?.ok&&<><details><summary>Variantes y medidas de impresión reales · {modelCheck.variants}</summary>{modelCheck.measurements?.length?<div className="gelatoVariants">{modelCheck.measurements.map(v=><div className="gelatoVariant" key={v.id}><strong>{v.title}</strong>{v.areas.length?v.areas.map(a=><small key={a.position+"-"+a.width+"-"+a.height}>{printPositionLabel(a.position)} · {a.width} × {a.height} px de área</small>):<small>Medidas no disponibles.</small>}</div>)}</div>:<p>Printify no confirmó las medidas en píxeles. Comprueba el área en el editor de Printify.</p>}<small>Se copian las variantes activas del producto base y se conserva la posición del diseño del modelo. Si sus áreas tienen distintas proporciones revisa el resultado en Printify; estos píxeles no equivalen a dimensiones físicas confirmadas.</small></details><fieldset className="printPositionSelect" disabled={busy||supplierBusy}><legend>¿Dónde quieres imprimir el diseño?</legend>
  {modelCheck.positions.map(p=><label key={p.id} className="printPositionChoice"><input type="checkbox" checked={printPositions.includes(p.id)} onChange={e=>setPrintPositions(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span><strong>{printPositionLabel(p.id)}</strong>{p.variants!==modelCheck.variants&&<small> · {p.variants}/{modelCheck.variants} variantes</small>}</span></label>)}
  <small>Marca delante, detrás o ambas si están disponibles. Se usará el mismo diseño en las caras elegidas; las demás quedarán sin el diseño anterior. Si la zona tiene varias imágenes, se sustituirán por tu diseño centrado. Revisa el encuadre y el coste en Printify antes de publicar; imprimir dos caras puede cambiar el coste.</small>
- </fieldset>}
+ </fieldset></>}
  <small>Elige un producto del mismo formato que estás diseñando: funda, tote o lámina. Se copiarán sus variantes y precios en un borrador independiente. Al crearlo en Printify se añadirá a Shop con precios automáticos cuando haya tarifas, inicialmente sin venta activa. No se publicará en el canal conectado a esa tienda.</small>
  <button type="button" disabled={busy||supplierBusy} onClick={()=>connect(provider,shop,model)}>{supplierBusy?"Consultando Printify…":"Actualizar tiendas y productos"}</button>
  <p role="status" className="supplierStatus">{supplierNote}</p>
@@ -302,12 +346,12 @@ export default function Studio({request}){
  {!original.current&&<button type="button" disabled={busy||supplierBusy} onClick={()=>fileInput.current.click()}>Cargar JPG original</button>}
  </div>
  <button disabled={busy||pricing||supplierBusy||requirements.length>0} onClick={publish}>{busy?"Preparando producto…":external?"Crear borrador en "+provider:"Publicar en Gelato y Shop"}</button>
- <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Cuando Gelato active el producto, se calculan y publican automáticamente los precios verificados con 6 € de beneficio estimado. Mantén Studio abierto; si sales, continúa al volver."}</small>
+ <small>{external?"Se usa el producto base real de Printify, sus variantes y zonas. Revisa el encuadre en el proveedor.":"Se renderiza un PNG desde el original para cada área de impresión distinta de las variantes seleccionadas. Al activarse el producto, se calculan precios verificados para los 12 países. Los productos pendientes se procesan en cola; puedes crear otro."}</small>
  {(pending||pricing||priceNote)&&<div className="studioPublishChecklist">
  {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
- {pending&&<><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
+ {pending&&<><small>{pendingIds.length} producto(s) de Gelato pendientes de consultar.</small><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
  <p role="status">{priceNote}</p></div>}
- <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
+ <p role="status">{notice}</p><p><strong>¿Lámina y marco en una sola ficha?</strong> Crea la lámina sin marco y el producto con marco con el mismo diseño. En Editar tienda → Proveedores, vincula el segundo a la ficha de la lámina. Puede ser de Gelato o Printify; conserva sus variantes y calcula sus precios reales.</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
 
 function FrameOrders({request}){

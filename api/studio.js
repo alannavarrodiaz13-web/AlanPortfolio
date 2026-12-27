@@ -3,13 +3,14 @@ import {frameOrders} from "../server/_private/orders.js"
 import {trackingAdmin} from "../server/_private/tracking.js"
 import {supplier,getPrintifyProduct,printifySnapshot} from "../server/_private/suppliers.js"
 import {manageOriginal} from "../server/_private/originals.js"
-import {quote,frameRates} from "./checkout.js"
+import {quote,frameRates,pricing} from "./checkout.js"
 import {fetchPrintifyRates} from "../server/_private/printify-rates.js"
 import {validPrintifySnapshot} from "../src/printifyCatalog.js"
 import {editShop,publicShop,catalog} from '../server/lib/showcase.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {printUpload,printFileUrl} from '../server/_private/print-files.js'
 import owner from '../server/lib/owner.js'
+import {validTemplateId,templatePlan,selectedTemplateVariants,templateFiles,gelatoCreationPayload} from "../src/gelatoTemplates.js"
 import {templates,store} from '../server/lib/field.js'
 import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from '../server/lib/gelato.js'
 import {activateExistingPrint} from '../server/_private/gelato-activation.js'
@@ -51,6 +52,16 @@ export default async function handler(req,res){
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
  }
+ if(action==="gelatoTemplateInfo"||action==="gelatoTemplateRates"){
+  try{
+   const {templateId,ids}=req.body
+   if(!validTemplateId(templateId))throw Error('Introduce un ID de plantilla de Gelato válido.')
+   const plan=templatePlan(await getGelatoTemplate(templateId),templateId)
+   if(action==="gelatoTemplateInfo")return res.json(plan)
+   const selected=selectedTemplateVariants(plan,ids),costs=await pricing([...new Set(selected.map(v=>v.uid))],"ES")
+   return res.json({quotes:Object.fromEntries(selected.filter(v=>costs[v.uid]).map(v=>[v.id,costs[v.uid]]))})
+  }catch(e){return res.status(400).json({error:e.message.startsWith("Gelato template request")?"No se pudo consultar la plantilla en Gelato. Comprueba el ID y la conexión.":e.message})}
+ }
  if(action==="gelatoActivatePrint"){
   try{return res.json(await activateExistingPrint(req.body.productId,fetch,getGelatoApiKey(),req.body.finish||'Print'))}catch(e){return res.status(400).json({error:e.message})}
  }
@@ -74,7 +85,7 @@ export default async function handler(req,res){
    return res.json({state:item.publishingErrorCode||item.errors?.length?"error":item.status})
   }catch{return res.status(502).json({error:"No se pudo consultar el estado."})}
  }
- if(!Object.hasOwn(templates,kind)||typeof title!=="string"||!title.trim()||title.length>120)return res.status(400).json({error:"Revisa el formato y el título (máximo 120 caracteres)."})
+ if((!Object.hasOwn(templates,kind)&&kind!=="custom")||typeof title!=="string"||!title.trim()||title.length>120)return res.status(400).json({error:"Revisa el formato y el título (máximo 120 caracteres)."})
  try{
   const external=["Printful","Printify"].includes(req.body.provider)
   const products=external?[]:await listStoreProducts(store)
@@ -83,12 +94,24 @@ export default async function handler(req,res){
    const path="field/"+randomUUID()+".png"
    return res.json(await printUpload(path,req.body.size))
   }
+  if(action==="publish"&&!external&&req.body.templateId!==undefined){
+   const {templateId,files}=req.body
+   if(!validTemplateId(templateId))return res.status(400).json({error:"Plantilla no válida."})
+   const plan=templatePlan(await getGelatoTemplate(templateId),templateId),selected=templateFiles(plan,files)
+   const urls=new Map()
+   for(const v of selected)if(!urls.has(v.pathname))urls.set(v.pathname,await printFileUrl(v.pathname))
+   const response=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products:create-from-template",{method:"POST",headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},body:JSON.stringify(gelatoCreationPayload(plan,selected,title,urls))})
+   if(!response.ok)throw Error("Gelato "+response.status)
+   const product=await response.json();if(!validTemplateId(product.id))throw Error("Sin ID del producto")
+   return res.json({id:product.id,finish:selected[0].finish,variants:selected.length})
+  }
   if(action!=="publish"||typeof pathname!=="string"||!/^field\/[a-f0-9-]{36}\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
   if(external){
    const presignedUrl=await printFileUrl(pathname,3600)
    const result=await supplier(req.body,presignedUrl)
    return res.status(result.error?400:200).json(result)
   }
+  if(!Object.hasOwn(templates,kind))return res.status(400).json({error:"Selecciona una plantilla real de Gelato."})
   const templateId=templates[kind],template=await getGelatoTemplate(templateId)
   const variants=template.variants
   if(!variants.length||(kind!=="Case"&&variants.length!==1)||variants.some(v=>v.imagePlaceholders.length!==1))throw Error()

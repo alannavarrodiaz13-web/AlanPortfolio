@@ -25,7 +25,7 @@ export function printifySnapshot(shop,product,p){
 // A tote can have front/back placeholders, including empty or multilayer areas.
 const printablePlaceholder=p=>p&&typeof p.position==="string"&&p.position.trim()&&p.position.length<=80&&!/embroider/i.test(p.position+" "+(p.decoration_method||""))
 export function printifyTemplate(p){
- const variants=(p.variants||[]).filter(v=>v.is_enabled).map(({id,price,is_enabled})=>({id,price,is_enabled}))
+ const variants=(p.variants||[]).filter(v=>v.is_enabled&&v.is_available!==false).map(({id,price,is_enabled})=>({id,price,is_enabled}))
  if(!variants.length)throw Error("El producto base no tiene variantes activadas.")
  const enabled=new Set(variants.map(v=>v.id))
  const areas=(p.print_areas||[]).filter(a=>Array.isArray(a.variant_ids)&&a.variant_ids.some(id=>enabled.has(id))).map(a=>({...a,variant_ids:a.variant_ids.filter(id=>enabled.has(id)),placeholders:(a.placeholders||[]).filter(printablePlaceholder)})).filter(a=>a.placeholders.length)
@@ -51,7 +51,16 @@ export function printifyAreas(template,selected,imageId){
   return [{variant_ids:a.variant_ids,placeholders,...printDetails}]
  })
 }
-export async function supplier({provider,shop,model,title,positions},fileUrl){
+export function printifyMeasurements(product,catalog,template){
+ const enabled=new Set(template.variants.map(v=>v.id))
+ return (product.variants||[]).filter(v=>enabled.has(v.id)).map(v=>{
+  const provider=catalog?.variants?.find(x=>x.id===v.id)
+  const positions=template.areas.filter(a=>a.variant_ids.includes(v.id)).flatMap(a=>a.placeholders.map(p=>p.position))
+  const areas=(provider?.placeholders||[]).filter(p=>positions.includes(p.position)&&Number.isSafeInteger(p.width)&&Number.isSafeInteger(p.height)&&p.width>0&&p.height>0).map(p=>({position:p.position,width:p.width,height:p.height}))
+  return {id:v.id,title:String(v.title||v.id).slice(0,200),areas}
+ })
+}
+export async function supplier({provider,shop,model,title,positions,measurements},fileUrl){
  if(!Object.hasOwn(providers,provider))throw Error()
  const [origin,variable]=providers[provider],token=process.env[variable]
  if(!token)return {error:"Falta "+variable+" en Vercel."}
@@ -77,7 +86,14 @@ export async function supplier({provider,shop,model,title,positions},fileUrl){
   let template
   try{template=printifyTemplate(p)}catch(e){return {error:e.message}}
   const {variants}=template
-  if(!fileUrl)return {model:{id:String(p.id),name:p.title,variants:variants.length,positions:template.positions,groups:template.groups,defaultPositions:template.defaultPositions,ok:true}}
+  if(!fileUrl){
+   const info={id:String(p.id),name:p.title,variants:variants.length,positions:template.positions,groups:template.groups,defaultPositions:template.defaultPositions,ok:true}
+   if(measurements===true&&Number.isSafeInteger(p.blueprint_id)&&Number.isSafeInteger(p.print_provider_id)){
+    const dimensions=await call("/catalog/blueprints/"+p.blueprint_id+"/print_providers/"+p.print_provider_id+"/variants.json").catch(()=>null)
+    info.measurements=printifyMeasurements(p,dimensions,template)
+   }
+   return {model:info}
+  }
   // Validate the selection before any upload to Printify.
   try{printifyAreas(template,positions,"pending")}catch(e){return {error:e.message}}
   const image=await call("/uploads/images.json",{file_name:"photograph.png",url:fileUrl})

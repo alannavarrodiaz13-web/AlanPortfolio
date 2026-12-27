@@ -1,12 +1,21 @@
-export const printSizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
+export const printSizes={A5:[210,148],"13 × 18 cm":[180,130],A4:[297,210],"20 × 30 cm":[300,200],"30 × 40 cm":[400,300],"30 × 45 cm":[450,300],A3:[420,297],"40 × 50 cm":[500,400],"40 × 60 cm":[600,400],A2:[594,420],"50 × 70 cm":[700,500],"60 × 90 cm":[900,600],Tote:[240,260],Case:[100,205.33]}
+export const validCustomFormat=c=>!!c&&[c.width,c.height].every(n=>Number.isFinite(n)&&n>=10&&n<=1500)&&typeof c.paper==='boolean'
+export const isPaperFormat=(format,custom)=>format==='Custom'?!!custom?.paper:Object.hasOwn(printSizes,format)&&!['Case','Tote'].includes(format)
 
-// Match the Field Notes layout. DPI of the actual photograph depends on
-// its cropped footprint, not just the dimensions of the exported canvas.
-export function printMetrics(format,vertical,pixelsWide,pixelsHigh,zoom=100,quality="300"){
- const paper=format.startsWith("A"),bag=format==="Tote",phone=format==="Case"
- let [w,h]=printSizes[format];if(paper&&vertical)[w,h]=[h,w]
- const bleed=paper?4:0
- const a=paper?w*(vertical?.081:.076):0,b=paper?h*(vertical?.04:.066):0,W=w-2*a,H=h*(phone?1:bag?.90:vertical?.889:.80)
+// Exact supplier areas already include the dimensions of the placeholder: do
+// not add a second bleed or rotate them. The original photograph is rendered
+// independently at each area, preserving the actual crop detail.
+export function printMetrics(format,vertical,pixelsWide,pixelsHigh,zoom=100,quality="300",options={}){
+ const paper=options.paper??isPaperFormat(format,options.custom),bag=format==="Tote",phone=format==="Case"
+ const exact=options.area
+ let [w,h]=exact?[exact.width,exact.height]:format==='Custom'&&validCustomFormat(options.custom)?[options.custom.width,options.custom.height]:printSizes[format]
+ const isVertical=exact?h>w:format==='Custom'?h>w:vertical
+ if(!exact&&paper&&format!=='Custom'&&vertical)[w,h]=[h,w]
+ const bleed=exact?0:paper?4:0
+ const layout=options.layout
+ const a=layout?w*layout.side/100:paper?w*(isVertical?.081:.076):0
+ const b=layout?h*layout.top/100:paper?h*(isVertical?.04:.066):0
+ const W=w-2*a,H=layout?h-b-h*layout.bottom/100:h*(phone?1:bag?.90:paper?isVertical?.889:.80:1)
  const scale=Math.max(W/pixelsWide,H/pixelsHigh)*zoom/100
  const sourceDpi=25.4/scale
  const factor=Math.max(phone?15:300/25.4,quality==="native"?1/scale:0)
