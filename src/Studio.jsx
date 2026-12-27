@@ -10,7 +10,7 @@ import "./studio.css"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
 import {designs,printedFooter,projectIdentity} from "./designs"
-const sizes={A5:[210,148],A4:[297,210],A3:[420,297],A2:[594,420],Tote:[240,260],Case:[100,205.33]}
+import {printSizes as sizes,printMetrics,pngWithDensity} from "./printResolution.js"
 export default function Studio({request}){
  const gallery=useGallery();
  const loadOriginal=(file,p)=>{pick(-1);name(p.title);setProductName(p.title.slice(0,100));loc(p.location);reset();loadFile(file)}
@@ -22,6 +22,7 @@ export default function Studio({request}){
  const [webCopy,copy]=useState(null)
  const [editing,edit]=useState(false)
  const [sourceLong,setSourceLong]=useState(0)
+ const [sourcePixels,setSourcePixels]=useState(null)
  const fileInput=useRef(),projectInput=useRef()
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
@@ -31,9 +32,9 @@ export default function Studio({request}){
  function fresh(){
   pick(-1);name("");setProductName("");setShowFooter(true);loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
  }
- function download(blob,suffix){
+ function download(blob,suffix,exportFormat=format){
   if(!blob){info("No hay memoria suficiente. Prueba con 300 ppp.");return}
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(productName.trim()||title.trim()||"Field Notes")+"-"+format+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(productName.trim()||title.trim()||"Field Notes")+"-"+exportFormat+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }
  async function project(){
   const file=original.current||await fetch(src).then(r=>r.blob())
@@ -55,38 +56,34 @@ export default function Studio({request}){
  }
  useEffect(()=>()=>{if(src.startsWith("blob:"))URL.revokeObjectURL(src)},[src])
  useEffect(()=>{
-  if(!src){setSourceLong(0);canvas.current.width=1;canvas.current.height=1;return}
+  if(!src){setSourceLong(0);setSourcePixels(null);canvas.current.width=1;canvas.current.height=1;return}
   let active=true;const im=new Image();set(false);info("Preparando…")
   im.onerror=()=>{if(active)info("Prueba con un JPEG o PNG.")}
   im.onload=()=>{
    if(!active)return
-   setSourceLong(Math.max(im.width,im.height));
-   const bag=format==="Tote",phone=format==="Case"
-   let [w,h]=sizes[format];if(paper&&vertical)[w,h]=[h,w]
-   const bleed=paper?4:0
-   function paint(c,preview){
+   setSourceLong(Math.max(im.width,im.height));setSourcePixels([im.width,im.height]);
+   function paint(c,preview,targetFormat=format){
+   const paper=targetFormat.startsWith("A"),bag=targetFormat==="Tote"
+   const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,quality)
+   const {w,h,bleed,a,b,W,H,scale,factor}=metrics
    const g=c.getContext("2d")
    const k=preview?1100/(Math.max(w,h)+2*bleed):factor
    c.width=Math.round((w+2*bleed)*k);c.height=Math.round((h+2*bleed)*k)
    g.scale(k,k);g.translate(bleed,bleed)
    if(paper){g.fillStyle="#fffdf7";g.fillRect(-bleed,-bleed,w+2*bleed+1,h+2*bleed+1)}
-   const a=paper?w*(vertical?.081:.076):0,b=paper?h*(vertical?.04:.066):0,W=w-2*a,H=h*(phone?1:bag?.90:vertical?.889:.80)
-   const scale=Math.max(W/im.width,H/im.height)*zoom/100
    g.save();g.filter="brightness("+light+"%) contrast("+contrast+"%) saturate("+sat+"%)";g.beginPath();g.rect(a,b,W,H);g.clip();g.drawImage(im,a+(W-im.width*scale)*x/100,b+(H-im.height*scale)*y/100,im.width*scale,im.height*scale);g.restore()
-   const footer=printedFooter({format,title,place,year,showFooter,caps})
+   const footer=printedFooter({format:targetFormat,title,place,year,showFooter,caps})
    if(footer){
     g.fillStyle="#282d26"
     const base=bag?h*.965:h*(vertical?.96:.947)
     if(footer.title.trim()){g.font=W*.027*typeSize/100+"px "+face;g.fillText(footer.title,a,base,W*.51)}
     g.textAlign="right";g.font=W*.013+"px "+caption;g.fillText(footer.caption,w-a,base,W*.46)
    }
-   return scale
+   return metrics
    }
-   const scale=paint(canvas.current,true),dpi=Math.floor(25.4/scale)
-   const factor=Math.max(phone?15:300/25.4,quality==="native"?1/scale:0)
-   const width=Math.round((w+2*bleed)*factor),height=Math.round((h+2*bleed)*factor)
-   render.current=()=>{const out=document.createElement("canvas");paint(out,false);return out}
-   info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
+   const metrics=paint(canvas.current,true),dpi=Math.floor(metrics.effectiveDpi+1e-8)
+   render.current=(targetFormat=format)=>{const out=document.createElement("canvas");const m=paint(out,false,targetFormat);return {out,metrics:m}}
+   info(im.width+" × "+im.height+" px de origen · "+metrics.width+" × "+metrics.height+" px de salida · "+dpi+" ppp efectivos en la foto"+(dpi<250?" · Usa el original o reduce el zoom para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
  const [notice,notify]=useState(""),[pending,setPending]=useState(()=>{try{return localStorage.getItem("studio.pendingPrice")||""}catch{return ""}})
@@ -198,9 +195,10 @@ export default function Studio({request}){
   try{
    notify("Preparando el archivo de impresión…")
    const preview=displayCopy()
-   const out=render.current()
-   const file=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
-   if(!file)throw Error("Falta memoria para exportar.")
+   const {out,metrics}=render.current()
+   const raw=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
+   if(!raw)throw Error("Falta memoria para exportar.")
+   const file=await pngWithDensity(raw,metrics.factor)
    const data=await request({action:"upload",provider,kind,title:label,size:file.size})
    const {pathname}=data
    notify("Enviando el PNG al almacén privado…")
@@ -232,9 +230,9 @@ export default function Studio({request}){
   }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
   finally{B(false)}
  }
- async function save(){
+ async function save(targetFormat=format){
   B(true)
-  try{const out=render.current();const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(blob,".png")}
+  try{const {out,metrics}=render.current(typeof targetFormat==="string"?targetFormat:format);const blob=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1;download(await pngWithDensity(blob,metrics.factor),".png",typeof targetFormat==="string"?targetFormat:format)}
   catch{info("No se pudo exportar. Prueba con 300 ppp o en ordenador.")}finally{B(false)}
  }
  function displayCopy(){
@@ -278,6 +276,8 @@ export default function Studio({request}){
  <h3>Guardar y exportar</h3><label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Sangrado: 4 mm extra por cada borde para que la imprenta pueda recortar sin dejar líneas blancas. No cambia el tamaño final.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto editable (.fieldnotes)</button><small>Guarda el diseño, todos sus ajustes y la imagen cargada en un archivo para volver a editarlo con Abrir proyecto. No publica ni cobra nada.</small><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
+ {paper&&ready&&sourcePixels&&<div className="studioPrintSizes"><h4>Calidad por tamaño de impresión</h4><small>Los ppp reales dependen del original y del zoom, aunque el PNG se exporte a 300 ppp o más. Descarga el archivo correspondiente a cada tamaño, en vez de ampliar el PNG de A4.</small>
+ <table><thead><tr><th>Tamaño</th><th>PPP reales</th><th>Archivo</th></tr></thead><tbody>{["A5","A4","A3","A2"].map(f=>{const m=printMetrics(f,vertical,...sourcePixels,zoom,quality),dpi=Math.floor(m.effectiveDpi+1e-8);return <tr key={f}><th>{f}</th><td><strong className={dpi<150?"printDpiLow":dpi<250?"printDpiMedium":"printDpiGood"}>{dpi}</strong><small>{dpi<150?"Baja":dpi<250?"Aceptable":"Alta"}</small></td><td><button disabled={busy} onClick={()=>save(f)}>PNG · {f}</button><small>{m.width} × {m.height} px</small></td></tr>})}</tbody></table><small>Comprueba el encuadre y el sangrado en el editor de tu proveedor antes de publicar.</small></div>}
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
