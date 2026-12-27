@@ -2,7 +2,7 @@ import PhotoPurchase,{Download} from "./PhotoPurchase"
 import Arrow from "./Arrow";
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { inFolder } from "./data";
-import {featuredIds} from "./galleryCollections.js";
+import {featuredIds,featuredDescription} from "./galleryCollections.js";
 import Shop from "./Shop";
 import Atlas from "./Atlas";
 import "./App.css";
@@ -57,26 +57,6 @@ useEffect(()=>{
  document.addEventListener("pointerdown",outside,true);window.addEventListener("keydown",escape,true);
  return ()=>{document.removeEventListener("pointerdown",outside,true);window.removeEventListener("keydown",escape,true)};
 },[worksOpen]);
-
-const featuredDescriptions = {
-  "Giraffe & Birds":
-    "One of my favourite photographs from the trip, capturing a giraffe in profile with three birds adding movement to the scene.",
-
-  "Ostrich":
-    "An ostrich standing alone in the open Serengeti, surrounded by a simple landscape that lets its shape stand out.",
-
-  "Leopard":
-    "The animal I most wanted to see in Tanzania, photographed sleeping peacefully among the branches of a tree.",
-
-  "Cheetah":
-    "A mother cheetah looking back towards us while her cubs were feeding, creating a brief moment of eye contact.",
-
-  "Giraffe":
-    "A close portrait of a giraffe with its long neck disappearing from the frame and soft light falling across its face.",
-
-  "Elephants":
-    "A family of elephants moving together through the Serengeti, capturing the quiet connection and scale of the group.",
-};
 
 const featuredProjects = featuredIds(data).map(id=>projects.find(p=>p.id===id)).filter(Boolean);
 
@@ -275,7 +255,7 @@ return ( <div onClickCapture={e=>{
 
                   {worksFilter === "FEATURED" && (
                     <p>
-                      {data.photos.some(p=>p.id===project.id)?project.story:(featuredDescriptions[project.title]||project.story)}
+                      {featuredDescription(data,project)}
                     </p>
                   )}
 

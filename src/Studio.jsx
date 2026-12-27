@@ -2,7 +2,9 @@ import Originals from "./Originals"
 import GalleryEditor from "./GalleryEditor.jsx"
 import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
-import {fonts} from "./catalog.js"
+import {fonts,fetchShop} from "./catalog.js"
+import {automatePrices} from "./autoPricing.js"
+import "./studio.css"
 import StoreEditor from "./StoreEditor"
 import {useState,useRef,useEffect} from "react"
 import {designs} from "./designs"
@@ -15,6 +17,7 @@ export default function Studio({request}){
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("300"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
  const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
  const [webCopy,copy]=useState(null)
+ const [editing,edit]=useState(false)
  const [sourceLong,setSourceLong]=useState(0)
  const fileInput=useRef(),projectInput=useRef()
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
@@ -80,21 +83,44 @@ export default function Studio({request}){
    info(im.width+" × "+im.height+" px de origen · "+width+" × "+height+" px de salida · "+dpi+" ppp efectivos"+(dpi<250?" · Usa el original para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize])
- const [notice,notify]=useState(""),[pending,track]=useState("")
+ const [notice,notify]=useState(""),[pending,setPending]=useState(()=>{try{return localStorage.getItem("studio.pendingPrice")||""}catch{return ""}})
+ const [priceNote,setPriceNote]=useState(""),[pricing,setPricing]=useState(false),[progress,setProgress]=useState(null),[retryPending,setRetryPending]=useState(0)
+ const pricingRunning=useRef(false),busyRef=useRef(false)
+ busyRef.current=busy
+ function track(id){setPending(id);try{if(id)localStorage.setItem("studio.pendingPrice",id);else localStorage.removeItem("studio.pendingPrice")}catch{}}
+ async function runAutomatic(overwrite,onlyId=""){
+  if(pricingRunning.current)return false
+  pricingRunning.current=true;setPricing(true);setPriceNote("Consultando las fichas y tarifas de Gelato.");setProgress(null)
+  try{
+   const data=await fetchShop({editor:true}),items=onlyId?data.items.filter(p=>p.id===onlyId):data.items
+   if(onlyId&&!items.length)throw Error("Gelato aún no muestra el producto. Reintenta en unos minutos.")
+   const result=await automatePrices({items,cards:data.cards,request,overwrite,onProgress:setProgress})
+   if(result.applied)await request({action:"shopSave",cards:result.cards,revision:data.revision})
+   const message=result.applied+" precios publicados · "+result.unverified+" tarifas no verificadas (sin cambios)"+(result.failed?" · "+result.failed+" consultas fallidas":"")
+   setPriceNote(message+(result.unverified?". Revisa los casos pendientes en Editar tienda.":"."))
+   return !!result.applied||!result.unverified&&!result.failed
+  }catch(e){setPriceNote("No se pudieron publicar los precios: "+e.message);return false}
+  finally{pricingRunning.current=false;setPricing(false);setProgress(null)}
+ }
  useEffect(()=>{
-  if(!pending)return
-  let active=true,n=0
+  if(!pending||editing)return
+  let active=true,n=0,inFlight=false
   const timer=setInterval(async()=>{
+   if(!active||busyRef.current||pricingRunning.current||inFlight)return
+   inFlight=true
    try{
     const {state}=await request({action:"status",id:pending})
     if(!active)return
-    if(state==="active"){notify("Publicado en Gelato. Shop se actualizará en unos minutos.");track("")}
-    else if(/error|fail/i.test(state)){notify("Gelato no pudo procesarlo. Abre la tienda para revisar el diseño.");track("")}
+    if(state==="active"){
+     clearInterval(timer);notify("Producto activo en Gelato. Calculando precios para los países disponibles.")
+     if(await runAutomatic(false,pending)){track("");notify("Producto activo. Precios verificados publicados en Shop; revisa las variantes sin tarifa.")}
+     else notify("El producto está activo. Usa Reintentar precios pendientes para terminar.")
+    }else if(/error|fail/i.test(state)){notify("Gelato no pudo procesarlo. Abre la tienda para revisar el diseño.");track("")}
    }catch{}
-   if(++n>=24)clearInterval(timer)
+   finally{inFlight=false;if(++n>=24){clearInterval(timer);if(active)notify("Gelato sigue procesando el producto. Puedes reintentar más tarde.")}}
   },15000)
   return ()=>{active=false;clearInterval(timer)}
- },[pending,request])
+ },[pending,request,editing,retryPending])
  const [provider,selectProvider]=useState("Gelato"),[shop,selectShop]=useState(""),[model,selectModel]=useState("")
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
  const external=provider!=="Gelato"
@@ -112,7 +138,7 @@ export default function Studio({request}){
   }catch(e){notify(e.message)}finally{B(false)}
  }
  async function publish(){
-  if(!title.trim()||!ready||busy)return
+  if(!title.trim()||!ready||busy||pricing||(!external&&pending))return
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
   const kind=paper?(vertical?"portrait":"landscape"):format
   const label=title.trim()+" · "+(format==="Case"?"iPhone Case":format)
@@ -158,26 +184,23 @@ export default function Studio({request}){
   ctx.fillStyle="#fff";ctx.fillRect(0,0,target.width,target.height);ctx.drawImage(canvas.current,0,0)
   return target.toDataURL("image/jpeg",.82)
  }
- const [editing,edit]=useState(false)
- return <><div hidden={editing}><main className="fnStudio"><style>{`
- .fnStudio{min-height:100svh;background:#f8f7f2;color:#25382e;padding:5vw;display:grid;grid-template-columns:1fr minmax(290px,32%);gap:4vw;font:14px Arial}
- .fnStudio section:first-child{position:sticky;top:2vh;align-self:start;max-height:96vh}.fnStudio section{display:grid;align-content:center;gap:12px;min-width:0}
- .fnStudio canvas{max-width:92%;max-height:72vh;box-shadow:0 12px 36px #30261029}
- .fnStudio label{display:grid;gap:5px;font:12px Arial}
- .fnStudio input,.fnStudio select,.fnStudio button{width:100%;min-width:0;border:1px solid #d5d7cf;background:white;border-radius:12px;padding:9px;color:inherit;font:15px Arial;accent-color:#324b3a}
- .fnStudio button{background:#263c30;color:white;padding:15px;cursor:pointer}
- .fnStudio h1{font:42px Georgia;margin:0}
- @media(max-width:740px){.fnStudio{grid-template-columns:100%}.fnStudio section:first-child{position:static}.fnStudio canvas{max-height:38vh}}
- `}</style>
- <section style={{background:"#e6e3da",justifyItems:"center",padding:"25px 0"}}><canvas ref={canvas}/><small style={{maxWidth:"90%"}}>{msg}</small></section>
- <section><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1>
+ return <><div hidden={editing}><main className="fnStudio">
+ <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a></header>
+ <section className="studioPreview"><div><strong>Vista previa</strong><small>{format} · {vertical&&paper?"Vertical":" "}{title||"Sin título"}</small></div><canvas ref={canvas}/><small className="studioResolution">{msg}</small></section>
+ <section className="studioWorkspace"><div className="studioPanel"><h2>Galería y tienda</h2>
  <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
  <FrameOrders request={request}/>
- <button onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
- <div style={{display:"flex",gap:8}}><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
+ <button disabled={pricing} onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
+ <div className="studioPricing"><h3>Precios automáticos · +6 €</h3><p>Consulta fabricación y envío de Gelato en los 12 países configurados y establece el precio con un beneficio estimado de 6 € por venta. Conserva los productos pausados y los precios si no hay tarifas verificadas.</p>
+ <button disabled={busy||pricing} onClick={()=>{if(confirm("¿Recalcular los precios de Gelato de todos los países con un beneficio estimado de 6 €? Se reemplazarán los importes verificados, excepto productos pausados en cuanto a su estado de venta. No se modificarán proveedores externos ni tarifas no verificadas."))runAutomatic(true)}}>{pricing?"Calculando precios…":"Actualizar precios de todos los países"}</button>
+ {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
+ {pending&&<><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
+ <p role="status">{priceNote}</p><small>Estimación con IVA del 21 % y comisión Stripe del 1,5 % + 0,25 €. Los costes reales pueden variar. Puedes ajustar cada precio en Editar tienda.</small></div></div>
+ <div className="studioPanel"><h2>Crear un diseño</h2>
+ <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
- <label>Plantilla<select value={id} onChange={e=>choose(+e.target.value)}>{id===-1&&<option value="-1">Personalizado</option>}{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}</select></label>
+ <h3>Foto y composición</h3><label>Plantilla<select value={id} onChange={e=>choose(+e.target.value)}>{id===-1&&<option value="-1">Personalizado</option>}{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}</select></label>
  <label>Foto original · {fileLabel}<input ref={fileInput} type="file" accept="image/*" onChange={e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=""}}/></label>
  <label>Formato<select value={format} onChange={e=>size(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}</select></label>
  {paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>rotate(!!+e.target.value)}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
@@ -185,27 +208,27 @@ export default function Studio({request}){
  {[[x,X,"Horizontal"],[y,Y,"Vertical"],[zoom,Z,"Zoom"]].map(([v,s,t],i)=><label key={t}>{t}<input type="range" min={i===2?100:0} max={i===2?250:100} value={v} onChange={e=>s(+e.target.value)}/></label>)}
  {[[light,L,"Luz"],[contrast,C,"Contraste"],[sat,S,"Saturación"]].map(([v,s,t])=><label key={t}>{t} · {v}%<input type="range" min="0" max="200" value={v} onChange={e=>s(+e.target.value)}/></label>)}
  <button onClick={reset}>Restablecer encuadre y color</button>
- {format!=="Case"&&<>
+ {format!=="Case"&&<><h3>Tipografía</h3>
  <label>Fuente del título impreso<select value={face} onChange={e=>setFace(e.target.value)}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
  <label>Fuente del lugar, año y firma<select value={caption} onChange={e=>setCaption(e.target.value)}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
  <label>Estilo del título<select value={+caps} onChange={e=>setCaps(!!+e.target.value)}><option value="0">Tal como lo escribo</option><option value="1">MAYÚSCULAS</option></select></label>
  <label>Tamaño del título · {typeSize}%<input type="range" min="60" max="140" value={typeSize} onChange={e=>setTypeSize(+e.target.value)}/></label>
  </>}
- <label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
- <small>{paper?"Incluye 4 mm de sangrado por lado.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
- <button disabled={!ready} onClick={project}>Guardar proyecto con original</button><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
+ <h3>Guardar y exportar</h3><label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
+ <small>{paper?"Sangrado: 4 mm extra por cada borde para que la imprenta pueda recortar sin dejar líneas blancas. No cambia el tamaño final.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
+ <button disabled={!ready} onClick={project}>Guardar proyecto editable (.fieldnotes)</button><small>Guarda el diseño, todos sus ajustes y la imagen cargada en un archivo para volver a editarlo con Abrir proyecto. No publica ni cobra nada.</small><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
- <button disabled={!ready||busy} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
+ <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Usar vista reducida en una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
- <hr/><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
+ </div><div className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
  {external&&<>
- {provider==="Printify"&&<label>Tienda<select disabled={busy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+ {provider==="Printify"&&<label>Tienda de Printify (p. ej. KYSSD)<select disabled={busy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
  <label>Producto base<select disabled={busy} value={model} onChange={e=>selectModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
- <small>Usa un modelo del mismo formato, con una sola imagen. Se copiarán sus variantes y precios. Revisa el resultado en el proveedor antes de vender. No se añade automáticamente a Shop.</small>
+ <small>Elige la tienda (puede ser KYSSD) y un producto base del mismo formato, con una sola imagen. Printify crea una copia dentro de esa tienda, con sus variantes y precios. Revisa el resultado en Printify: no se conecta automáticamente con este Shop ni publica en tu canal de venta. Los precios automáticos solo están disponibles para Gelato.</small>
  <button disabled={busy} onClick={()=>connect(provider)}>Actualizar conexión</button></>}
- <button disabled={busy||!ready||!original.current||sourceLong<2400||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
- <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Define los precios en Editar tienda."}</small>
- <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button onClick={()=>location.reload()}>Cerrar sesión</button></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
+ <button disabled={busy||pricing||(!external&&!!pending)||!ready||!original.current||sourceLong<2400||!title.trim()||(external?!model:paper&&format!=="A4")} onClick={publish}>{external?"Crear en "+provider:"Publicar en Gelato y Shop"}</button>
+ <small>{external?"Se envía el PNG al proveedor elegido.":paper&&format!=="A4"?"Para publicar esta lámina elige A4. Las demás medidas solo admiten exportación hasta tener su plantilla en Gelato.":"Cuando Gelato active el producto, se calculan y publican automáticamente los precios verificados con 6 € de beneficio estimado. Mantén Studio abierto; si sales, continúa al volver."}</small>
+ <p role="status">{notice}</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
 
 function FrameOrders({request}){

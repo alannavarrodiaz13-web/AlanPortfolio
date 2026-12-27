@@ -1,4 +1,4 @@
-import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView} from "./catalog.js"
+import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants} from "./catalog.js"
 import Gallery from "./Gallery";
 import {countries,deliveryPrices} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
@@ -96,13 +96,10 @@ export function Options({digitalId,accepted,frame,country,productId,variantId,co
 }
 
 export const finishes={"Black":"#21201f","White":"#faf9f4","Natural wood":"#c89e70","Dark wood":"#503727"}
-export function shopVariants(p){
- if(p.index<0||p.index>2||!Number.isInteger(p.index)||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
- return [...p.variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
-}
+export {shopVariants}
 
 export function ProductCard({p,card,config,choice,choose,position,select,editor=false}){
- const options=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
+ const options=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const variant=preferredVariant(p,card,options,choice,editor)
  const view=card.views[position]||card.views[0]
  const [picked,setFinish]=useState("")
@@ -128,8 +125,9 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
+  {card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={variant?.id==="manual-a5"} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
-    {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>choose(e.target.value)}>
+    {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>{choose(e.target.value);if(e.target.value==="manual-a5"){const i=card.views.findIndex(v=>v.kind==="Frame");if(i>=0)selectView(i)}}}>
      {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
     </select>}
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
@@ -142,7 +140,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
 }
 function Item({p,card,config}){
  const [choice,choose]=useState(""),[pos,set]=useState(0)
- return <ProductCard p={p} card={card} config={config} choice={choice} choose={id=>{choose(id);set(0)}} position={pos} select={set}/>
+ return <ProductCard p={p} card={card} config={config} choice={choice} choose={choose} position={pos} select={set}/>
 }
 export default function Shop({onBack}){
  const [data,set]=useState(null),[config,configure]=useState(null)

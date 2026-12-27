@@ -3,6 +3,7 @@ import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,variantPhoto} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
+import {automatePrices} from "./autoPricing.js"
 
 async function photoData(file){
  const img=await createImageBitmap(file)
@@ -62,7 +63,7 @@ export default function StoreEditor({request,close,webCopy}){
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]
- const enabled=shopVariants(p).filter(v=>!card.disabled.includes(v.id))
+ const enabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
@@ -84,33 +85,19 @@ export default function StoreEditor({request,close,webCopy}){
   }catch(e){notify("No se pudo subir la foto. "+e.message)}finally{lock(false)}
  }
  async function quoteAll(){
-  if(!confirm("¿Calcular precios para las variantes visibles sin precio de toda la tienda? Revisa el borrador antes de publicarlo."))return
+  if(!confirm("¿Calcular precios para las variantes visibles sin precio de todos los países? Revisa el borrador antes de publicarlo."))return
   lock(true)
-  const next={...draft}
-  let total=0,missing=0
   try{
-   for(const item of data.items){
-    const c=next[item.id]||data.cards[item.id]||defaults(item)
-    const needed=item.variants.filter(v=>!c.providers?.[v.id]&&!c.disabled.includes(v.id)&&!c.prices?.[v.id])
-    if(c.hidden||!needed.length)continue
-    notify("Calculando "+c.title+"…")
-    const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}))
-    const prices={...c.prices}
-    for(const v of needed){
-     const q=quotes[v.id]
-     if(q){prices[v.id]=suggested(q.base,q.shipping);total++}else missing++
-    }
-    if(Object.keys(prices).length){next[item.id]={...c,prices};update({...next})}
-   }
-   notify(total+" precios nuevos · "+missing+" sin tarifa. Revisa antes de publicar.")
-  }finally{lock(false)}
+   const result=await automatePrices({items:data.items,cards:{...data.cards,...draft},request,onProgress:p=>notify("Calculando "+p.step+"/"+p.total+" · "+p.title+" · "+p.country),onProduct:(id,card)=>update(previous=>({...previous,[id]:card}))})
+   notify(result.applied+" precios nuevos · "+result.unverified+" no verificados. Revisa antes de publicar.")
+  }catch(e){notify(e.message)}finally{lock(false)}
  }
  async function reducePrices(){
-  if(!confirm("¿Revisar todas las tarifas actuales de España y rebajar únicamente los precios que mantienen un margen estimado mínimo de 5 €? Solo se prepara un borrador."))return
+  if(!confirm("¿Revisar todas las tarifas actuales de España y rebajar únicamente los precios que mantienen un margen estimado mínimo de 6 €? Solo se prepara un borrador."))return
   lock(true);const next={...draft};let count=0,min=Infinity,max=0,unverified=0
   try{for(const item of data.items){const c=next[item.id]||data.cards[item.id]||defaults(item);if(c.hidden||!c.sale)continue;notify("Consultando "+c.title+"…");const prices={...c.prices},frameES={...c.frameES};const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}));const {rates}=Object.keys(frameES).length?await request({action:"frameRates",productId:item.id}).catch(()=>({rates:{}})):{rates:{}};let changed=false
-   const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,500),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
-   for(const v of shopVariants(item)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,quotes[v.id]);for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
+   const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,600),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
+   for(const v of shopVariants(item,c)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,quotes[v.id]);for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
    if(changed){next[item.id]={...c,prices,frameES};update({...next})}
   }notify(count+" precios rebajados"+(count?" · ahorro "+euros(min)+" a "+euros(max):"")+" · "+unverified+" tarifas no verificadas, conservadas. Revisa antes de publicar.")}finally{lock(false)}
  }
@@ -181,8 +168,8 @@ export default function StoreEditor({request,close,webCopy}){
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
-    <details><summary>Precios masivos (solo borrador)</summary><button onClick={quoteAll}>Calcular precios que faltan · toda la tienda · +6 €</button>
-    <button onClick={reducePrices}>Rebajar precios de España · margen estimado mínimo 5 €</button></details>
+    <details><summary>Precios masivos (solo borrador)</summary><button onClick={quoteAll}>Completar precios de todos los países · +6 €</button>
+    <button onClick={reducePrices}>Rebajar precios de España · margen estimado mínimo 6 €</button></details>
     {card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{
@@ -216,9 +203,9 @@ export default function StoreEditor({request,close,webCopy}){
      <p>Sube una imagen real de este modelo y diseño (Gelato, Printify u otro proveedor). Si Gelato ofrece una imagen propia de la variante, se elige automáticamente. Los demás modelos no se modifican.</p>
      <a target="_blank" rel="noreferrer" href={"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id}>Abrir este producto en Gelato</a>
     </>}
-    <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p).length}</summary>
+    <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p,card).length}</summary>
      <p>Para añadir otro tamaño, créalo en Gelato y vuelve a abrir el editor.</p>
-     {shopVariants(p).map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
+     {shopVariants(p,card).map(v=><label key={v.id}><input type="checkbox" checked={!card.disabled.includes(v.id)} disabled={enabled.length===1&&enabled[0].id===v.id} onChange={e=>change({disabled:e.target.checked?card.disabled.filter(id=>id!==v.id):[...card.disabled,v.id]})}/> {labelOf(v)}</label>)}
     </details>
     <button onClick={()=>{if(confirm("¿Recuperar los valores iniciales de esta ficha?")){change(defaults(p));select(0);choose("")}}}>Restablecer ficha</button>
     <button disabled={!draft[p.id]} onClick={()=>{const next={...draft};delete next[p.id];update(next);select(0);choose("");notify("")}}>Descartar cambios de esta ficha</button>

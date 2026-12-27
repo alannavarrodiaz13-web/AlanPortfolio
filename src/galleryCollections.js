@@ -34,6 +34,20 @@ export function newCollection(data,parent,value){
 }
 
 const defaultTitles=["Giraffe & Birds","Ostrich","Leopard","Cheetah","Giraffe","Elephants"]
+const defaultFeaturedDescriptions={
+ "Giraffe & Birds":"One of my favourite photographs from the trip, capturing a giraffe in profile with three birds adding movement to the scene.",
+ "Ostrich":"An ostrich standing alone in the open Serengeti, surrounded by a simple landscape that lets its shape stand out.",
+ "Leopard":"The animal I most wanted to see in Tanzania, photographed sleeping peacefully among the branches of a tree.",
+ "Cheetah":"A mother cheetah looking back towards us while her cubs were feeding, creating a brief moment of eye contact.",
+ "Giraffe":"A close portrait of a giraffe with its long neck disappearing from the frame and soft light falling across its face.",
+ "Elephants":"A family of elephants moving together through the Serengeti, capturing the quiet connection and scale of the group."
+}
+export const featuredDescriptionLimit=350
+export function featuredDescription(data,p){
+ if(!p)return ""
+ if(Object.hasOwn(data.featuredDescriptions||{},p.id))return data.featuredDescriptions[p.id]
+ return (data.photos?.some(x=>x.id===p.id)?p.story:defaultFeaturedDescriptions[p.title]||p.story)||""
+}
 export function featuredIds(data={}){
  return Array.isArray(data.featured)?data.featured:defaultTitles.map(t=>baseProjects.find(p=>p.title.toLowerCase()===t.toLowerCase())?.id).filter(Boolean)
 }
@@ -41,6 +55,12 @@ export function validateFeatured(data,ids){
  const available=new Set(mergePhotos(baseProjects,data.photos).map(p=>p.id))
  if(!Array.isArray(ids)||ids.length>250||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||!available.has(id)))throw Error("Revisa la selección de fotografías destacadas.")
  return [...ids]
+}
+export function validateFeaturedDescriptions(data,ids,value){
+ const allowed=new Set(ids.map(String))
+ if(value===undefined)return Object.fromEntries(Object.entries(data.featuredDescriptions||{}).filter(([id])=>allowed.has(id)))
+ if(!value||typeof value!=="object"||Array.isArray(value)||Object.entries(value).some(([id,description])=>!allowed.has(id)||typeof description!=="string"||description.length>featuredDescriptionLimit))throw Error("Revisa las descripciones breves de Featured.")
+ return Object.fromEntries(Object.entries(value).map(([id,description])=>[id,description.trim()]))
 }
 
 // Deletes only organization, never JPGs, license records, prices or existing downloads.

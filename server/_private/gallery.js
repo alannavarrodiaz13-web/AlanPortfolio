@@ -1,7 +1,7 @@
 import * as r2 from "./r2.js"
 import {randomUUID,randomInt,createHash} from "node:crypto"
 import {projects as builtIn} from "../../src/data.js"
-import {galleryDestinations,newCollection,newDestination,validCoordinates,canonicalFolder,mergePhotos,validateFeatured,removeGalleryCollection} from "../../src/galleryCollections.js"
+import {galleryDestinations,newCollection,newDestination,validCoordinates,canonicalFolder,mergePhotos,validateFeatured,validateFeaturedDescriptions,removeGalleryCollection} from "../../src/galleryCollections.js"
 import {jpegInfo} from "../../src/jpeg.js"
 const path="gallery/catalog.json",uuid=/^[a-f0-9-]{36}$/
 const license=id=>"gallery/licenses/"+id+".json"
@@ -22,7 +22,7 @@ export function publicPhoto(id,metadata,data={},previous=null,image=previewUrl(i
   date:clean(metadata?.date,40),camera:clean(metadata?.camera,120),lens:clean(metadata?.lens,120),...(Object.keys(settings).length?{settings}:{}),
   ...(previous?.path?{path:previous.path}:{}),...(previous?.albums?{albums:previous.albums}:{}),...(previous?.width?{width:previous.width,height:previous.height}:{})}
 }
-const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{},removedBuiltIn:[],featured:null})
+const empty=()=>({revision:"",photos:[],prices:{},collections:[],places:[],versions:{},removedBuiltIn:[],featured:null,featuredDescriptions:{}})
 async function load(forWrite=false){
  if(!r2.enabled())return {data:empty(),tag:null}
  const {data:stored,tag,bytes}=await r2.jsonRecord(path,forWrite)
@@ -49,7 +49,7 @@ async function update(data,tag){
  }
  return next
 }
-const publicCatalog=({photos,prices,revision,collections,places,removedBuiltIn,featured})=>({photos,prices,revision,collections,places,removedBuiltIn,featured})
+const publicCatalog=({photos,prices,revision,collections,places,removedBuiltIn,featured,featuredDescriptions})=>({photos,prices,revision,collections,places,removedBuiltIn,featured,featuredDescriptions})
 export async function serveGallery(req,res){
  if(req.query.preview!==undefined){
   const id=Number(req.query.preview),v=req.query.v
@@ -147,7 +147,10 @@ export async function manageGallery(body){
   return publicCatalog(await update({...data,collections:[...data.collections,collection]},tag))
  }
  if(action==="galleryRemoveCollection")return publicCatalog(await update(removeGalleryCollection(data,builtIn,body.name,body.kind,body.moveTo),tag))
- if(action==="galleryFeatured")return publicCatalog(await update({...data,featured:validateFeatured(data,body.ids)},tag))
+ if(action==="galleryFeatured"){
+  const featured=validateFeatured(data,body.ids)
+  return publicCatalog(await update({...data,featured,featuredDescriptions:validateFeaturedDescriptions(data,featured,body.descriptions)},tag))
+ }
  const previous=validId(id)?findIn(data,id):null
  if(action==="galleryPrice"){
   if(!validPrice(price)||!previous)throw Error("Revisa el precio.")

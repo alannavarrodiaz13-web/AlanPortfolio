@@ -19,6 +19,11 @@ export function defaults(p){
  return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]+" · Museum-quality matte paper":i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag · Natural cotton":p.variants.length===1?p.variants[0].title:"",hidden:false,disabled:[],views}
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
+export function shopVariants(p,card){
+ const print=Number.isInteger(p.index)&&p.index>=0&&p.index<3||card?.views?.some(v=>v.kind==="Frame"&&card.views.some(w=>w.kind==="Print"))
+ if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
+ return [...p.variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
+}
 export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
  if(chosen)return chosen

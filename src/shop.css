@@ -93,6 +93,11 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .photoMenu .frameInquiry:hover{opacity:1}
 .print-checkout .fullPagePay{float:none;display:block;margin:12px auto;font:12px Inter,sans-serif;background:transparent;color:inherit;text-decoration:underline;text-underline-offset:3px;border:none;cursor:pointer}
 .print-checkout:not([open]){display:none!important}
+.printPurchaseChoice{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px;font:12px Inter,sans-serif;color:#52605b}
+.printPurchaseChoice span{width:100%;font-size:11px}
+.printPurchaseChoice button{border:1px solid #d5dad6;color:#4e5e56;background:transparent;border-radius:20px;padding:7px 12px;font:inherit;cursor:pointer}
+.printPurchaseChoice button[aria-pressed=true]{color:#fff;background:#293e35;border-color:#293e35}
+.printPurchaseChoice button:disabled{opacity:.45;cursor:default}
 .photoBuy{position:relative;display:flow-root;isolation:isolate;width:min(100%,460px)}
 .photoMenu{display:flow-root;overflow-anchor:none;position:relative}
 .photoMenu .print-options{position:relative;min-width:0}

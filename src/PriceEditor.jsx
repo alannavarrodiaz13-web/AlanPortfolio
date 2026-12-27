@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {readAutoQuotes} from "./autoPricing.js";
 import {shopVariants,finishes} from "./Shop";
 import {euros,labelOf} from "./catalog.js";
 import {countries,countryPrice} from "./countries.js";
@@ -13,10 +14,10 @@ function PriceInput({amount,onSave}){
  return <div className="priceAdjust"><label>Precio final (€, envío incluido)<input inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} placeholder="Sin venta"/></label><button type="button" onClick={()=>onSave(toCents(value))}>Guardar precio en borrador</button>{amount!==undefined&&<button type="button" onClick={()=>onSave(null)}>Desactivar este precio</button>}</div>;
 }
 export default function PriceEditor({p,card,change,request,busy,lock,notify,mode,preferred}){
- const visible=shopVariants(p).filter(v=>!card.disabled.includes(v.id));
+ const visible=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id));
  const framed=card.views.some(v=>v.kind==="Frame");
  const [selected,select]=useState(preferred||""),[country,setCountry]=useState("ES"),[chosenFrame,setFrame]=useState("");
- const [rates,setRates]=useState({}),[manual,setManual]=useState({}),[fees,setFees]=useState(estimates),[goal,setGoal]=useState(5),[status,setStatus]=useState("");
+ const [rates,setRates]=useState(()=>readAutoQuotes(p.id)),[manual,setManual]=useState({}),[fees,setFees]=useState(estimates),[goal,setGoal]=useState(6),[status,setStatus]=useState("");
  const variant=visible.find(v=>v.id===selected)||visible[0];
  if(!variant)return <p>No hay variantes visibles para configurar.</p>;
  const id=variant.id,frame=id==="manual-a5"?(chosenFrame||"Black"):framed?chosenFrame:"";

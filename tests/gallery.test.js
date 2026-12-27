@@ -5,7 +5,7 @@ import {jpegInfo} from "../src/jpeg.js"
 import {publicPhoto,validPrice,manageGallery,serveGallery,gallery,findPhoto} from "../server/_private/gallery.js"
 import {delivery,master,manageOriginal} from "../server/_private/originals.js"
 import {countries,countryPrice,validCountry} from "../src/countries.js"
-import {mergePhotos,galleryDestinations,featuredIds} from "../src/galleryCollections.js"
+import {mergePhotos,galleryDestinations,featuredIds,featuredDescription} from "../src/galleryCollections.js"
 import {projects as builtIn} from "../src/data.js"
 import {suggested} from "../src/catalog.js"
 function jpeg(w,h,n=100){
@@ -115,8 +115,13 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.equal(res.data.places[0].name,"Costa Rica")
  assert.equal(res.data.versions,undefined)
  assert.equal((await delivery(session)).size,12000)
- const featured=await manageGallery({action:"galleryFeatured",ids:[token.id,1],revision:relocated.revision})
+ const featured=await manageGallery({action:"galleryFeatured",ids:[token.id,1],descriptions:{[token.id]:"Short featured description",1:""},revision:relocated.revision})
  assert.deepEqual(featuredIds(featured),[token.id,1])
+ assert.equal(featuredDescription(featured,await findPhoto(token.id)),"Short featured description")
+ assert.equal(featuredDescription(featured,await findPhoto(1)),"")
+ assert.equal((await findPhoto(1)).story,"Updated description")
+ await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1],descriptions:{[token.id]:"Not featured"},revision:featured.revision}))
+ await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1],descriptions:{1:"x".repeat(351)},revision:featured.revision}))
  await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1,1],revision:featured.revision}),/selección/)
  await assert.rejects(manageGallery({action:"galleryFeatured",ids:[1999999999],revision:featured.revision}),/selección/)
  await assert.rejects(manageGallery({action:"galleryRemoveCollection",name:"Costa Rica",kind:"destination",revision:featured.revision}),/conservar/)
@@ -128,6 +133,6 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.ok(!galleryDestinations(removedBuiltIn).flatMap(d=>d.folders).includes("Garraf"));assert.equal((await findPhoto(token.id)).location,"Barcelona")
  assert.equal(mergePhotos(builtIn,removedBuiltIn.photos).length,50)
  assert.equal((await delivery(session)).size,12000)
- const cleared=await manageGallery({action:"galleryFeatured",ids:[],revision:removedBuiltIn.revision});assert.deepEqual(featuredIds(cleared),[])
+ const cleared=await manageGallery({action:"galleryFeatured",ids:[],revision:removedBuiltIn.revision});assert.deepEqual(featuredIds(cleared),[]);assert.deepEqual(cleared.featuredDescriptions,{})
  await serveGallery({query:{gallery:"1"}},res);assert.deepEqual(res.data.featured,[]);assert.ok(res.data.removedBuiltIn.includes("GARRAF"));assert.equal(res.data.versions,undefined)
 })
