@@ -22,7 +22,7 @@ export default async function handler(req,res){
  const key=req.headers.authorization?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
  if(!key||createHash("sha256").update(key).digest("hex")!==owner)return res.status(401).json({error:"Acceso privado"})
  const {action,title,kind,pathname}=req.body||{}
- if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection","galleryDestination","galleryMovePin","galleryUploadStatus","galleryCheck","galleryRemoveCollection","galleryFeatured"].includes(action)){
+ if(["galleryPrepare","galleryReplacePrepare","galleryPublish","galleryPrice","galleryEdit","galleryCollection","galleryDestination","galleryMovePin","galleryUploadStatus","galleryCheck","galleryRemoveCollection","galleryFeatured","galleryOrder"].includes(action)){
   try{return res.json(await manageGallery(req.body))}catch(e){return res.status(e.message==="R2_LIMIT"||["R2 409","R2 412"].includes(e.message)?409:400).json({error:e.message==="R2_LIMIT"?"Límite de 9 GB en R2.":e.message==="R2_CATALOG_FORMAT"?"El catalogo guardado tiene un formato incompatible. No se ha modificado.":e.message==="R2_RECORD_CHANGED"?"El catalogo ha cambiado durante la lectura. Reintenta.":e.message.startsWith("R2 ")?"El almacén no confirmó el cambio. Actualiza y reintenta.":e.message})}
  }
  if(["paidOrders","saveTracking"].includes(action)){
@@ -63,7 +63,7 @@ export default async function handler(req,res){
  if(action==="printifyRates"){
   try{const id=req.body.productId;if(typeof id!=="string"||!/^printify-[\w-]{1,91}$/.test(id))return res.status(400).json({error:"Producto de Printify no válido."});const {cards}=await catalog();const snapshot=cards[id]?.printify;if(!validPrintifySnapshot(snapshot,id))return res.status(404).json({error:"Importa este producto en Shop primero."});return res.json(await fetchPrintifyRates(snapshot))}catch(e){return res.status(502).json({error:"No se pudieron consultar las tarifas de Printify. Revisa la conexión y vuelve a intentarlo."})}
  }
- if(action==="shopPhoto"||action==="shopSave")return editShop(req.body,res)
+ if(action==="shopPhoto"||action==="shopSave"||action==="shopOrder")return editShop(req.body,res)
  if(action==="frameRates")return frameRates(req.body,res)
  if(action==="quote")return quote(req.body.productId,res,req.body.country,req.body.variantId)
  if(action==="open")return res.json({ok:true})

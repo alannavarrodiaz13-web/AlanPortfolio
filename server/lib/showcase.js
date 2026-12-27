@@ -3,6 +3,7 @@ import {validCountry} from "../../src/countries.js"
 import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
+import {validOrder} from "../../src/displayOrder.js"
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
 import {validPrintLinks,linkedPrintifyRef,linkedFinish,hasLinkedFinish} from "../../src/linkedPrints.js"
 const prefix="showcase/versions/"
@@ -33,7 +34,7 @@ async function load(n){
  const result=await get(path,{access:'private',useCache:false})
  if(!result&&n)throw Error('MissingVersion')
  const data=result?await new Response(result.stream).json():{revision:'',cards:{}}
- return {...data,cards:normalizePaperCards(data.cards)}
+ return {...data,cards:normalizePaperCards(data.cards),order:validShopOrder(data.order)?data.order:[]}
 }
 const id=/^[\w-]{1,100}$/
 export async function catalog(){return load(await latest())}
@@ -56,6 +57,7 @@ export async function publicShop(req,res){
  }catch(e){const code=e?.constructor?.name||'Error';console.error('Catalog',code);return res.status(503).json({error:'No se pudo leer la tienda.',code})}
 }
 const validId=s=>typeof s==='string'&&id.test(s)&&!Object.hasOwn(Object.prototype,s)
+export const validShopOrder=order=>validOrder(order,validId,1000)
 const short=s=>typeof s==='string'&&s.length<=200
 const source=s=>typeof s==='string'&&/^(original|gelato:\d{1,4}|(?:photo|png):[a-f0-9-]{36})$/.test(s)
 const frameColours=["Black","White","Natural wood","Dark wood"]
@@ -107,7 +109,7 @@ export function validShopPng(bytes){
  }
  return false
 }
-export async function editShop(body,res){
+export async function editShop(body,res,{latestVersion=latest,loadVersion=load,storeVersion=put}={}){
  try{
   if(body.action==='shopPhoto'){
    if(typeof body.data!=='string'||body.data.length>1300000)throw Error()
@@ -121,16 +123,20 @@ export async function editShop(body,res){
    else await put(path,bytes,{access:'private',contentType:type,addRandomSuffix:false})
    return res.json({source:(png?'png:':'photo:')+key})
   }
-  const {revision}=body,cards=normalizePaperCards(body.cards)
-  const invalid=shopCardError(cards)
+  const ordering=body.action==='shopOrder',revision=body.revision
+  if(ordering&&!validShopOrder(body.order))return res.status(400).json({error:'Revisa el orden de los productos.'})
+  const editedCards=ordering?null:normalizePaperCards(body.cards)
+  const invalid=ordering?null:shopCardError(editedCards)
   if(invalid)return res.status(400).json({error:invalid})
-  const n=await latest(),current=await load(n)
+  const n=await latestVersion(),current=await loadVersion(n)
+  const cards=ordering?current.cards:editedCards
+  const order=ordering?body.order:current.order
   if(current.revision!==revision){
-   if(JSON.stringify(current.cards)===JSON.stringify(cards))return res.json(current)
+   if(JSON.stringify(ordering?current.order:current.cards)===JSON.stringify(ordering?order:cards))return res.json(current)
    return res.status(409).json({error:"Ya hay otra versión publicada. Revisa los cambios antes de volver a guardar.",conflict:true})
   }
-  const next={revision:randomUUID(),cards}
-  await put(prefix+(n+1)+".json",Buffer.from(JSON.stringify(next)),{access:"private",contentType:"application/json",addRandomSuffix:false,allowOverwrite:false})
+  const next={revision:randomUUID(),cards,order}
+  await storeVersion(prefix+(n+1)+".json",Buffer.from(JSON.stringify(next)),{access:"private",contentType:"application/json",addRandomSuffix:false,allowOverwrite:false})
   return res.json(next)
  }catch(e){
   const code=e?.constructor?.name||"Error"

@@ -135,4 +135,13 @@ test("publish private high resolution and public reduced JPEG; old paid price re
  assert.equal((await delivery(session)).size,12000)
  const cleared=await manageGallery({action:"galleryFeatured",ids:[],revision:removedBuiltIn.revision});assert.deepEqual(featuredIds(cleared),[]);assert.deepEqual(cleared.featuredDescriptions,{})
  await serveGallery({query:{gallery:"1"}},res);assert.deepEqual(res.data.featured,[]);assert.ok(res.data.removedBuiltIn.includes("GARRAF"));assert.equal(res.data.versions,undefined)
+ const initialOrder=mergePhotos(builtIn,cleared.photos).map(p=>p.id),ids=[token.id,...initialOrder.filter(id=>id!==token.id)]
+ await assert.rejects(manageGallery({action:"galleryOrder",ids:[1,1],revision:cleared.revision}),/orden/)
+ await assert.rejects(manageGallery({action:"galleryOrder",ids,revision:"stale"}))
+ const ordered=await manageGallery({action:"galleryOrder",ids,revision:cleared.revision})
+ assert.deepEqual(ordered.photoOrder,ids)
+ assert.deepEqual(ordered.photos,cleared.photos);assert.deepEqual(ordered.prices,cleared.prices);assert.deepEqual(ordered.featured,[])
+ await serveGallery({query:{gallery:"1"}},res);assert.deepEqual(res.data.photoOrder,ids)
+ const repriced=await manageGallery({action:"galleryPrice",id:token.id,price:1595,revision:ordered.revision})
+ assert.deepEqual(repriced.photoOrder,ids);assert.equal(repriced.prices[token.id],1595)
 })

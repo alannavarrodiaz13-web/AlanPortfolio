@@ -3,6 +3,8 @@ import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
+import OrderPanel from "./OrderPanel.jsx"
+import {orderItems} from "./displayOrder.js"
 import {shopImageData,shopImagePayload} from "./shopImage.js"
 import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./autoPricing.js"
 import {addPrintLinks,removePrintLinks,linkedPrints,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds,hasLinkedFinish,basePrintHidden,purchaseVariants,isGelatoFinish} from "./linkedPrints.js"
@@ -26,7 +28,7 @@ async function photoData(file){
 const draftKey="studio.shop.draft.v2"
 export default function StoreEditor({request,close,webCopy}){
  const [data,set]=useState(null),[draft,update]=useState({}),[id,pick]=useState("")
- const [section,setSection]=useState("details")
+ const [section,setSection]=useState("details"),[orderDirty,setOrderDirty]=useState(false)
  const [pos,select]=useState(0),[choice,choose]=useState(""),[busy,lock]=useState(false),[msg,notify]=useState("")
  const dirty=Object.keys(draft).length>0
  const [attempt,retry]=useState(0)
@@ -62,7 +64,7 @@ export default function StoreEditor({request,close,webCopy}){
   window.addEventListener("beforeunload",warn)
   return ()=>window.removeEventListener("beforeunload",warn)
  },[dirty])
- function leave(){if(!dirty||confirm("¿Volver a Studio dejando el borrador sin publicar?"))close()}
+ function leave(){if(orderDirty&&!confirm("Tienes un orden sin guardar. Si sales, se perdera ese cambio de orden."))return;if(!dirty||confirm("Volver a Studio dejando el borrador sin publicar?"))close()}
  const reconnect=<button onClick={()=>{notify("Conectando…");retry(n=>n+1)}}>Reintentar conexión</button>
  const p=data?.items.find(i=>i.id===id)||data?.items[0]
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
@@ -201,6 +203,14 @@ export default function StoreEditor({request,close,webCopy}){
    change({views:views.map((v,i)=>i===pos||(["Frame","Print"].includes(view.kind)&&["Frame","Print"].includes(v.kind))?{...v,src:source}:v)})
   }catch(e){notify(e.message)}finally{lock(false)}
  }
+ async function saveOrder(order,revision){
+  lock(true)
+  try{const saved=await request({action:'shopOrder',order,revision});set(prev=>({...prev,...saved,items:orderItems(prev.items,saved.order)}));notify('Orden del Shop publicado. Los borradores de fichas se conservan.')}
+  finally{lock(false)}
+ }
+ const linkedSources=linkedProductIds(data.cards)
+ const orderProducts=data.items.map(item=>{const c=data.cards[item.id]||defaults(item),first=c.views?.[0];return {...item,title:c.title,image:first?.src?imageFor(item,first.src):item.photos?.[0],visible:!c.hidden&&!linkedSources.has(item.id)&&(item.printify||item.status===undefined||item.status==='active'&&item.variants.some(v=>v.connectionStatus==='connected'))}})
+ const orderScopes=[{value:'',label:'Productos visibles',contains:item=>item.visible}]
  const supplier=p.printify?"Printify":"Gelato",supplierUrl=p.printify?"https://printify.com/app/":"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,supplier+" "+(i+1)])]
  const automatic=p.phone&&view.kind==="Mockup"?resolveProductView(p,{...view,models:{}},variant):null
@@ -221,6 +231,7 @@ export default function StoreEditor({request,close,webCopy}){
    {data.preview?reconnect:<button className="publishShop" disabled={busy||!dirty} onClick={()=>publish(false)}>Publicar cambios{dirty?" ("+Object.keys(draft).length+")":""}</button>}
    {!data.preview&&<button disabled={busy||!draft[p.id]} onClick={()=>publish(true)}>Publicar solo esta ficha</button>}
    <span role="status">{msg||(dirty?"Borrador sin publicar":"")}</span></header>
+  {!data.preview&&<details className="shopOrderPanel"><summary>Ordenar productos del Shop</summary><OrderPanel items={orderProducts} order={data.order} revision={data.revision} scopes={orderScopes} disabled={busy} onSave={saveOrder} onDirty={setOrderDirty} saveLabel="Publicar orden del Shop"/></details>}
   <fieldset disabled={busy} className="editorGrid">
    <div className="editorPreview">
     <label>Producto<select value={p.id} onChange={e=>{pick(e.target.value);select(0);choose("");notify("")}}>

@@ -1,4 +1,5 @@
 import {destinations as builtIn,projects as baseProjects} from "./data.js"
+import {validOrder} from "./displayOrder.js"
 
 export const canonicalFolder=name=>typeof name==="string"&&name.toLowerCase()==="costa brava"?"Roses":name
 export const collectionKey=name=>typeof name==="string"?canonicalFolder(name).trim().toUpperCase():""
@@ -89,4 +90,10 @@ export function removeGalleryCollection(data,base,name,kind,moveTo){
   if(relocate||albums?.length!==p.albums?.length)edited.set(p.id,{...p,...(relocate?{location:target}:{}),...(albums?{albums}:{})})
  }
  return {...next,photos:[...edited.values()]}
+}
+
+export function validatePhotoOrder(data,ids){
+ const available=new Set(mergePhotos(baseProjects,data.photos).map(p=>p.id))
+ if(!validOrder(ids,id=>Number.isSafeInteger(id)&&available.has(id))||ids.length!==available.size)throw Error("Revisa el orden: deben estar todas las fotografias actuales una sola vez.")
+ return [...ids]
 }

@@ -1,4 +1,6 @@
 import {useState} from "react"
+import OrderPanel from "./OrderPanel.jsx"
+import {inFolder} from "./data.js"
 import {canonicalFolder,collectionRemovalPlan,featuredIds,featuredDescription,featuredDescriptionLimit} from "./galleryCollections.js"
 
 export default function GalleryOrganization({gallery,request,afterSave,locked}){
@@ -8,6 +10,11 @@ export default function GalleryOrganization({gallery,request,afterSave,locked}){
  const [draft,setDraft]=useState(null),[candidate,pick]=useState("")
  const [descriptions,setDescriptions]=useState({})
  const canSave=!busy&&!locked&&gallery.loaded&&!error
+ const photoScopes=[{value:"",label:"Todas las fotos",contains:()=>true},...destinations.flatMap(d=>d.folders.map(f=>({value:"folder:"+f,label:d.name===f?d.name+" (general)":d.name+" / "+f,contains:p=>inFolder(p,f)})))]
+ async function saveOrder(ids,revision){
+  setBusy(true)
+  try{await request({action:"galleryOrder",ids,revision});const updated=await refresh();afterSave(updated,revision)}finally{setBusy(false)}
+ }
  const entries=destinations.flatMap(d=>[{name:d.name,kind:"destination",label:d.name+" (destino y subcolecciones)"},...d.folders.filter(f=>f!==d.name).map(f=>({name:f,kind:"folder",label:d.name+" / "+f}))])
  const entry=entries.find(e=>e.kind+":"+e.name===selection)
  let plan=null,problem=""
@@ -28,6 +35,9 @@ export default function GalleryOrganization({gallery,request,afterSave,locked}){
  }
  const swap=(i,delta)=>{const copy=[...ids];[copy[i],copy[i+delta]]=[copy[i+delta],copy[i]];setDraft(copy)}
  return <fieldset disabled={busy} className="galleryOrganization" style={{display:"grid",gap:10,minWidth:0,border:0,padding:0}}>
+  <details><summary>Ordenar fotos de la galería</summary>
+   <OrderPanel items={projects.map(p=>({...p,subtitle:p.location}))} order={data.photoOrder} revision={data.revision} scopes={photoScopes} disabled={!canSave} onSave={saveOrder} saveLabel="Publicar orden de las fotos"/>
+  </details>
   <details><summary>Organizar y eliminar destinos o colecciones</summary>
    <div style={{display:"grid",gap:10,paddingTop:10}}>
     <p>Eliminar una colección quita su nombre de Works y, si es un destino, también su pin del mapa. Las fotos y los JPG privados no se borran.</p>
