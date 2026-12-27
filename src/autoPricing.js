@@ -1,6 +1,7 @@
 import {countries,countryPrice} from "./countries.js"
 import {targetPrice,pricePatch,estimates} from "./priceMath.js"
 import {defaults,shopVariants} from "./catalog.js"
+import {isLinkedPrint,collectLinkedQuotes,linkedProductIds} from './linkedPrints.js'
 
 export const automaticMargin=600
 const frameColours=["Black","White","Natural wood","Dark wood"]
@@ -17,7 +18,7 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
  for(const v of variants){
   if(card.disabled.includes(v.id))continue
   if(card.providers?.[v.id]&&card.providers[v.id]!=="Gelato"){kept++;continue}
-  const choices=[...(v.id==="manual-a5"?[]:[""]),...(hasFrame?frameColours.filter(f=>!card.hiddenFrames?.includes(f)):[])]
+  const choices=[...(v.id==="manual-a5"?[]:[""]),...(hasFrame&&!isLinkedPrint(v.id)?frameColours.filter(f=>!card.hiddenFrames?.includes(f)):[])]
   for(const frame of choices){
    const old=countryPrice(next,country,v.id,frame)
    if(old&&!overwrite){kept++;continue}
@@ -44,7 +45,7 @@ export async function consultGelatoProduct({p,card,variants=shopVariants(p,card)
  for(const country of destinations){
   onProgress({step:++step,total:destinations.length,country})
   const consult=async(action,field)=>{try{return (await request({action,productId:p.id,country}))[field]||{}}catch{failed++;return {}}}
-  const [prints,frames]=await Promise.all([needPrint?consult('quote','quotes'):Promise.resolve({}),needFrame?consult('frameRates','rates'):Promise.resolve({})])
+  const [printsResult,frames]=await Promise.all([needPrint?collectLinkedQuotes(request,p.id,card,country):Promise.resolve({quotes:{},failed:0}),needFrame?consult('frameRates','rates'):Promise.resolve({})]);const prints=printsResult.quotes;failed+=printsResult.failed
   rates[country]={prints,frames};saveQuotes(p.id,country,prints,frames);onRates({...rates})
   const result=applyCountryQuotes(next,visible,country,prints,frames,true,{margin,fees})
   unverified+=result.unverified
@@ -77,7 +78,8 @@ export function applyPrintifyQuotes(card,variants,rates,{overwrite=false,margin=
 }
 export async function automatePrices({items,cards,request,overwrite=false,onProgress=()=>{},onProduct=()=>{}}){
  const next={...cards};let applied=0,unverified=0,kept=0,failed=0,step=0
- const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !c.hidden&&c.views.length>0})
+ const linkedSources=linkedProductIds(cards)
+ const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !linkedSources.has(p.id)&&!c.hidden&&c.views.length>0})
  const total=eligible.length*Object.keys(countries).length
  for(const p of eligible){
   let card=next[p.id]||defaults(p),changed=false
@@ -93,10 +95,10 @@ export async function automatePrices({items,cards,request,overwrite=false,onProg
    onProgress({step:++step,total,title:card.title,country,applied,unverified})
    const forGelato=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato"))
    const needPrint=forGelato.some(v=>v.id!=="manual-a5"&&(overwrite||!countryPrice(card,country,v.id)))
-   const needFrame=hasFrame&&forGelato.some(v=>frameColours.some(f=>!card.hiddenFrames?.includes(f)&&(overwrite||!countryPrice(card,country,v.id,f))))
+   const needFrame=hasFrame&&forGelato.some(v=>!isLinkedPrint(v.id)&&frameColours.some(f=>!card.hiddenFrames?.includes(f)&&(overwrite||!countryPrice(card,country,v.id,f))))
    if(!needPrint&&!needFrame)continue
    const consult=async action=>{try{return await request({action,productId:p.id,country})}catch{failed++;return {}}}
-   const [q,f]=await Promise.all([needPrint?consult("quote"):Promise.resolve({}),needFrame?consult("frameRates"):Promise.resolve({})])
+   const [q,f]=await Promise.all([needPrint?collectLinkedQuotes(request,p.id,card,country):Promise.resolve({failed:0}),needFrame?consult("frameRates"):Promise.resolve({})]);failed+=q.failed
    const quotes=q.quotes||{},rates=f.rates||{}
    if(needPrint||needFrame)saveQuotes(p.id,country,needPrint?quotes:undefined,needFrame?rates:undefined)
    const result=applyCountryQuotes(card,variants,country,quotes,rates,overwrite)

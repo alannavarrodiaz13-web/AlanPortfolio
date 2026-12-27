@@ -4,6 +4,7 @@ import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
+import {validPrintLinks} from "../../src/linkedPrints.js"
 const prefix="showcase/versions/"
 async function latest(){
  let cursor,n=0
@@ -68,6 +69,7 @@ export function shopCardError(cards){
  for(const [k,c] of Object.entries(cards)){
   const title=typeof c?.title==="string"&&c.title.trim()?c.title.slice(0,100):"Ficha "+k.slice(0,100)
   if(!validId(k)||!valid(c))return title+": revisa los precios, nombres de vistas y campos de la ficha."
+  if(!validPrintLinks(c.printLinks,k)||Object.keys(c.printLinks||{}).length&&(!c.views.some(v=>v.kind==='Print')||k.startsWith('printify-')))return title+": referencia de impresión vinculada no válida."
   if(k.startsWith("printify-")?!validPrintifySnapshot(c.printify,k):!!c.printify)return title+": referencia de Printify no válida."
  }
  return null

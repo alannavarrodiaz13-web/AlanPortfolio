@@ -3,7 +3,9 @@ import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
-import {automatePrices} from "./autoPricing.js"
+import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./autoPricing.js"
+import {addPrintLinks,removePrintLinks,linkedPrints,linkedId,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds} from "./linkedPrints.js"
+import {countries} from "./countries.js"
 
 async function photoData(file){
  const img=await createImageBitmap(file)
@@ -29,7 +31,7 @@ export default function StoreEditor({request,close,webCopy}){
  useEffect(()=>{
   let active=true
   fetch("/api/checkout").then(r=>r.json()).then(c=>setMode(c.mode)).catch(()=>{})
-  fetchShop({preview:true,editor:true}).then(result=>{
+  fetchShop({preview:true,editor:true,request}).then(result=>{
    if(!active)return
    set(result);notify("");select(0);choose("")
    if(result.preview)return
@@ -67,6 +69,31 @@ export default function StoreEditor({request,close,webCopy}){
  const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
+ async function refreshGelato(){
+  lock(true);notify('Buscando productos nuevos de Gelato…')
+  try{const latest=await fetchShop({preview:true,editor:true,request});if(latest.preview)throw Error('No se pudo consultar la lista completa.')
+   set({...data,items:latest.items});notify('Productos actualizados. Se conservan tus cambios.')
+  }catch(e){notify(e.message)}finally{lock(false)}
+ }
+ async function connectPrint(source,label){
+  if(source.status!=="active"){notify('El producto todavía no está activo en Gelato. Revisa su publicación.');return}
+  const eligible={...source,variants:source.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))}
+  if(!eligible.variants.length){notify('Gelato no confirma variantes conectadas de lámina sin marco.');return}
+  let next={...card,printLinks:addPrintLinks(card,eligible,label)},applied=0,failed=0
+  const added=linkedVariants(next).filter(v=>!linkedPrints(card)[v.id]);if(!added.length){notify('Este producto ya está vinculado.');return}
+  update({...draft,[p.id]:next});lock(true)
+  try{
+   const destinations=Object.keys(countries)
+   for(const [i,country] of destinations.entries()){
+    notify('Consultando '+(i+1)+'/'+destinations.length+' · '+countries[country])
+    try{const result=await request({action:'quote',productId:source.id,country});const quotes=Object.fromEntries(eligible.variants.filter(v=>result.quotes?.[v.id]).map(v=>[linkedId(v.id),result.quotes[v.id]]))
+     const priced=applyCountryQuotes(next,added,country,quotes,{},false);next=priced.card;applied+=priced.applied;saveQuotes(p.id,country,{...readAutoQuotes(p.id)[country]?.prints,...quotes},undefined)
+    }catch{failed++}
+   }
+   if(card.sale===undefined)delete next.sale;else next.sale=card.sale
+   update({...draft,[p.id]:next});choose(added[0].id);select(Math.max(0,views.findIndex(v=>v.kind==='Print')));notify('Vinculado · '+applied+' precios calculados'+(failed?' · '+failed+' países sin consulta confirmada':'')+'. Revisa y pulsa Publicar cambios.')
+  }finally{lock(false)}
+ }
  function changeView(patch){change({views:views.map((v,i)=>i===pos?{...v,...patch}:v)})}
  function assign(src,one){
   if(!one)return changeView({src})
@@ -96,8 +123,8 @@ export default function StoreEditor({request,close,webCopy}){
   if(!confirm("¿Revisar todas las tarifas actuales de España y rebajar únicamente los precios que mantienen un margen estimado mínimo de 6 €? Solo se prepara un borrador."))return
   lock(true);const next={...draft};let count=0,min=Infinity,max=0,unverified=0
   try{for(const item of data.items){const c=next[item.id]||data.cards[item.id]||defaults(item);if(item.printify||c.hidden||!c.sale)continue;notify("Consultando "+c.title+"…");const prices={...c.prices},frameES={...c.frameES};const {quotes}=await request({action:"quote",productId:item.id}).catch(()=>({quotes:{}}));const {rates}=Object.keys(frameES).length?await request({action:"frameRates",productId:item.id}).catch(()=>({rates:{}})):{rates:{}};let changed=false
-   const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,600),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
-   for(const v of shopVariants(item,c)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,quotes[v.id]);for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
+   const linkedQuotes=Object.keys(c.printLinks||{}).length?(await collectLinkedQuotes(request,item.id,c,'ES')).quotes:{};const lower=(values,key,q)=>{if(!values[key])return;if(!q){unverified++;return}const n=suggested(q.base,q.shipping,600),diff=values[key]-n;if(diff>0){values[key]=n;min=Math.min(min,diff);max=Math.max(max,diff);count++;changed=true}}
+   for(const v of shopVariants(item,c)){if(c.disabled.includes(v.id)||c.providers?.[v.id]&&c.providers[v.id]!=="Gelato")continue;lower(prices,v.id,isLinkedPrint(v.id)?linkedQuotes[v.id]:quotes[v.id]);if(isLinkedPrint(v.id))continue;for(const n of Object.keys(finishes)){const key=v.id+"-"+n;lower(frameES,key,rates[key]?.uid===c.frameRefs?.[key]?rates[key]:null)}}
    if(changed){next[item.id]={...c,prices,frameES};update({...next})}
   }notify(count+" precios rebajados"+(count?" · ahorro "+euros(min)+" a "+euros(max):"")+" · "+unverified+" tarifas no verificadas, conservadas. Revisa antes de publicar.")}finally{lock(false)}
  }
@@ -155,6 +182,7 @@ export default function StoreEditor({request,close,webCopy}){
     <label>Producto<select value={p.id} onChange={e=>{pick(e.target.value);select(0);choose("");notify("")}}>
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
+    <button onClick={refreshGelato}>Actualizar productos de Gelato</button>
     <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy)select(i)}} choice={variant?.id||choice} choose={choose} editor/></div></div>
     <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
@@ -184,7 +212,8 @@ export default function StoreEditor({request,close,webCopy}){
      })}
      <label>Color inicial<select value={card.defaultFrame||"Black"} onChange={e=>change({defaultFrame:e.target.value})}>{Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name)).map(name=><option key={name}>{name}</option>)}</select></label>
     </details>}
-    <PriceEditor key={p.id} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
+    {!p.printify&&card.views.some(v=>v.kind==='Print')&&<LinkedPrintEditor key={p.id} {...{p,card,busy}} items={data.items} cards={{...data.cards,...draft}} onLink={connectPrint} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra de Gelato.'))change(removePrintLinks(card,id))}}/>}
+    <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <h2>Vistas</h2>
     <div className="sourceList">{views.map((v,i)=><button key={i} aria-pressed={pos===i} onClick={()=>select(i)}>{i+1} · {v.label}</button>)}
     <button disabled={views.length>=30} onClick={()=>{change({views:[...views,newView("Mockup","gelato:0","View "+(views.length+1))]});select(views.length)}}>+ Añadir</button></div>
@@ -215,4 +244,19 @@ export default function StoreEditor({request,close,webCopy}){
    </div>}
   </fieldset>
  </main>
+}
+
+function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove}){
+ const linked=Object.entries(linkedPrints(card)),used=linkedProductIds(Object.fromEntries(Object.entries(cards).filter(([id])=>id!==p.id)))
+ const candidates=items.filter(i=>i.id!==p.id&&!i.phone&&!i.printify&&!used.has(i.id)&&!linked.some(([,l])=>l.productId===i.id)&&i.variants.some(v=>v.productUid?.startsWith('flat_')||/\bA[2345]\b|\d+\s*x\s*\d+(?:\.\d+)?\s*cm/i.test(v.title)))
+ const suggested=p.id==='81703245-7ec0-48d4-b6c5-66c831ef5003'?candidates.find(i=>i.id==='9c5a6d42-8091-4860-b6e8-8903bc039260'):null
+ const [selected,select]=useState(suggested?.id||''),[label,setLabel]=useState(suggested?'Matte paper · 200 gsm':'')
+ const source=candidates.find(i=>i.id===selected),available=source?.variants.filter(v=>v.connectionStatus==='connected'&&v.productUid?.startsWith('flat_'))||[]
+ const groups=[...new Set(linked.map(([,l])=>l.productId))]
+ return <section className="priceBox pricingStudio"><h2>Vincular otra lámina a esta ficha</h2><p>El cliente verá una sola ficha. Las nuevas opciones de papel se añaden a Print; Frame conserva sus propias variantes y precios. No se crea ni se borra ningún producto en Gelato.</p>
+ {groups.map(id=><div key={id}><strong>{items.find(i=>i.id===id)?.title||'Producto vinculado'}</strong><p>{linked.filter(([,l])=>l.productId===id).map(([,l])=>l.title).join(' · ')}</p><button disabled={busy} onClick={()=>onRemove(id)}>Desvincular de esta ficha</button></div>)}
+ <label>Producto Gelato para Print<select value={source?.id||''} onChange={e=>{select(e.target.value);const item=candidates.find(i=>i.id===e.target.value);setLabel(item?.title||'')}}><option value="">Selecciona otra lámina</option>{candidates.map(i=><option key={i.id} value={i.id}>{i.title}{i.status!=='active'?' · Pendiente en Gelato':''}{!i.photos.length?' · Sin mockup':''}</option>)}</select></label>
+ <label>Nombre del papel en la tienda<input maxLength={70} value={label} onChange={e=>setLabel(e.target.value)} placeholder="Matte paper · 200 gsm"/></label>
+ {source&&<p>{source.status==='active'?available.length+' variantes de lámina conectadas.':'El producto aún no está activo en Gelato o no se pudo comprobar su estado.'}{!source.photos.length?' No tiene mockup: se utilizará el diseño de la ficha como referencia.':''}</p>}
+ <button disabled={busy||!source||source.status!=='active'||!available.length||!label.trim()} onClick={()=>{onLink(source,label);select('');setLabel('')}}>Vincular y calcular precios · +6 €</button><small>Los precios solo se aplican si Gelato confirma fabricación y envío; revisa el borrador y publícalo. El producto vinculado no aparecerá como una segunda ficha pública.</small></section>
 }

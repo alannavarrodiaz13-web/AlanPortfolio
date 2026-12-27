@@ -1,4 +1,5 @@
 import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants} from "./catalog.js"
+import {isLinkedPrint,linkedProductIds} from './linkedPrints.js'
 import Gallery from "./Gallery";
 import {countries,deliveryPrices} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
@@ -101,14 +102,16 @@ export const finishes={"Black":"#21201f","White":"#faf9f4","Natural wood":"#c89e
 export {shopVariants}
 
 export function ProductCard({p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd}){
- const options=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
- const variant=preferredVariant(p,card,options,choice,editor)
+ const allOptions=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const view=card.views[position]||card.views[0]
  const [picked,setFinish]=useState("")
  const [lastFormat,setLastFormat]=useState("Print")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
  const finish=colours.includes(picked)?picked:colours.includes(card.defaultFrame)?card.defaultFrame:colours[0]
- const framed=!p.printify&&(view.kind==="Frame"||variant?.id==="manual-a5"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame"))
+ const chosen=preferredVariant(p,card,allOptions,choice,editor)
+ const framed=!p.printify&&(view.kind==="Frame"||chosen?.id==="manual-a5"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame"))
+ const options=framed?allOptions.filter(v=>!isLinkedPrint(v.id)):allOptions
+ const variant=preferredVariant(p,card,options,choice,editor)
  const frame=framed?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const [target,setTarget]=useState("")
@@ -130,7 +133,7 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   {!p.printify&&card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={variant?.id==="manual-a5"} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>{choose(e.target.value);if(e.target.value==="manual-a5"){const i=card.views.findIndex(v=>v.kind==="Frame");if(i>=0)selectView(i)}}}>
-     {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
+    {options.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{!framed&&Object.keys(card.printLinks||{}).length&&!isLinkedPrint(v.id)&&v.id!=="manual-a5"?" · Original paper":""}{p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
     </select>}
     {framed&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
@@ -168,7 +171,7 @@ export default function Shop({onBack}){
   {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
   {data?.preview&&<p role="status">Product previews · Checkout is temporarily unavailable.</p>}
   {data?.gelatoUnavailable&&<p role="status">Some products are temporarily unavailable.</p>}
-  <section className="fn-grid">{data&&data.items.map(p=>{
+  <section className="fn-grid">{data&&data.items.filter(p=>!linkedProductIds(data.cards).has(p.id)).map(p=>{
     const card=data.cards[p.id]||defaults(p)
     return !card.hidden&&<Item key={p.id} p={p} card={card} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>
   })}</section>

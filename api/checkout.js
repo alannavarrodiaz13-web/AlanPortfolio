@@ -6,6 +6,7 @@ import {store} from "../server/lib/field.js"
 import {getPrintifyProduct} from "../server/_private/suppliers.js"
 import {validPrintifySnapshot} from "../src/printifyCatalog.js"
 import {validCart,cartAmount,validLine} from '../src/cart.js'
+import {isLinkedPrint,linkedSupplierVariant} from '../src/linkedPrints.js'
 
 async function gelato(url,body){
  const response=await fetch(url,{headers:{"X-API-KEY":getGelatoApiKey(),"Content-Type":"application/json"},signal:AbortSignal.timeout(8500),...(body?{method:"POST",body:JSON.stringify(body)}:{})})
@@ -86,12 +87,16 @@ export async function resolveLine(line,country,cards,getProduct,listProducts,che
  if(expected===undefined||amount!==expected)return null
  const isPrintify=!!card?.printify&&validPrintifySnapshot(card.printify,productId)
  if(productId.startsWith('printify-')&&!isPrintify)return null
- const provider=isPrintify?'Printify':card.providers?.[variantId]||'Gelato'
- let product,variant
+ const linked=isLinkedPrint(variantId)
+ const provider=linked?'Gelato':isPrintify?'Printify':card.providers?.[variantId]||'Gelato'
+ let product,variant,link
  if(isPrintify){
   if(frame||!card.printify.variants.some(v=>v.id===variantId))return null
   product=await getProduct(card.printify.shop,card.printify.product)
   variant=product.variants?.find(v=>String(v.id)===variantId&&v.is_enabled&&v.is_available!==false)
+ }else if(linked){
+  const found=linkedSupplierVariant(card,variantId,frame,await listProducts());if(!found)return null
+  ;({product,variant,ref:link}=found)
  }else{
   product=(await listProducts()).find(p=>p.id===productId&&p.status==='active')
   variant=variantId==='manual-a5'&&product&&card.providers?.[variantId]?{title:'A5 · 14.8 × 21 cm · Framed'}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==='connected')
@@ -99,8 +104,8 @@ export async function resolveLine(line,country,cards,getProduct,listProducts,che
  if(!variant)return null
  const frameProduct=card.frameRefs?.[variantId+'-'+frame]
  if(frame&&provider==='Gelato'&&!await checkFrame(productId,variantId,frame,frameProduct))return null
- const title=(card.title+' · '+(variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
- return {amount,quantity,title,metadata:{productId,variantId,country,provider,...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
+ const title=(card.title+' · '+(link?.title||variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
+ return {amount,quantity,title,metadata:{productId,variantId,country,provider,...(link?{gelatoProduct:link.productId,gelatoVariant:link.variantId}:{}),...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
 }
 const stripeHeaders=key=>({Authorization:'Bearer '+key,'Stripe-Version':'2024-06-20'})
 export default async function checkout(req,res){
@@ -134,7 +139,7 @@ export default async function checkout(req,res){
     const root='line_items['+i+']',m=l.metadata
     body.set(root+'[price_data][currency]','eur');body.set(root+'[price_data][unit_amount]',String(l.amount));body.set(root+'[price_data][product_data][name]',l.title);body.set(root+'[quantity]',String(l.quantity))
     // Keep immutable supplier identifiers and paid quantities visible to the owner.
-    const compact=JSON.stringify([m.productId,m.variantId,m.provider,m.frame||'',m.frameProduct||'',m.printifyShop||'',m.printifyProduct||'',l.quantity,l.amount])
+    const compact=JSON.stringify([m.gelatoProduct||m.productId,m.gelatoVariant||m.variantId,m.provider,m.frame||'',m.frameProduct||'',m.printifyShop||'',m.printifyProduct||'',l.quantity,l.amount])
     if(compact.length>500)return res.status(409).end()
     body.set('metadata[cart'+i+']',compact);body.set('metadata[cartTitle'+i+']',l.title)
     for(const [k,v] of Object.entries(m))body.set(root+'[price_data][product_data][metadata]['+k+']',v)
@@ -152,16 +157,19 @@ export default async function checkout(req,res){
   if(!validCountry(country))return res.status(400).end()
   const isPrintify=!!card?.printify&&validPrintifySnapshot(card.printify,productId)
   if(productId.startsWith("printify-")&&!isPrintify)return res.status(409).end()
-  const provider=isPrintify?"Printify":card?.providers?.[variantId]||"Gelato"
+  const linked=isLinkedPrint(variantId),provider=linked?"Gelato":isPrintify?"Printify":card?.providers?.[variantId]||"Gelato"
   if(frame!==undefined&&!["Black","White","Natural wood","Dark wood"].includes(frame))return res.status(400).end()
   if(variantId==="manual-a5"&&!frame)return res.status(409).end()
   const expected=card&&countryPrice(card,country,variantId,frame)
   if(!card?.sale||card.hidden||card.disabled.includes(variantId)||!Number.isSafeInteger(amount)||amount<100||amount>100000||amount!==expected)return res.status(409).end()
-  let product,variant
+  let product,variant,link
   if(isPrintify){
    if(frame||!card.printify.variants.some(v=>v.id===variantId))return res.status(409).end()
    product=await getPrintifyProduct(card.printify.shop,card.printify.product)
    variant=product.variants?.find(v=>String(v.id)===variantId&&v.is_enabled&&v.is_available!==false)
+  }else if(linked){
+   const found=linkedSupplierVariant(card,variantId,frame,await listStoreProducts(store));if(!found)return res.status(409).end()
+   ;({product,variant,ref:link}=found)
   }else{
    product=(await listStoreProducts(store)).find(p=>p.id===productId&&p.status==="active")
    variant=variantId==="manual-a5"&&product&&card.providers?.[variantId]?{title:"A5 · 14.8 × 21 cm · Framed"}:product?.variants.find(v=>v.id===variantId&&v.connectionStatus==="connected")
@@ -169,7 +177,7 @@ export default async function checkout(req,res){
   if(!variant)return res.status(409).end()
   const frameProduct=card.frameRefs?.[variantId+"-"+frame]
   if(frame&&(card.hiddenFrames?.includes(frame)||provider==="Gelato"&&!await validateFrame(productId,variantId,frame,frameProduct)))return res.status(409).end()
-  const title=card.title+" · "+(variant.title||product.title)+(frame?" · "+frame+" frame":"")
+  const title=card.title+" · "+(link?.title||variant.title||product.title)+(frame?" · "+frame+" frame":"")
   const body=new URLSearchParams({
     mode:"payment",ui_mode:"embedded",redirect_on_completion:"never",
     "payment_method_types[0]":"card","shipping_address_collection[allowed_countries][0]":country,
@@ -183,7 +191,7 @@ export default async function checkout(req,res){
     body.set("success_url","https://alannavarro.vercel.app/#order-received")
     body.set("cancel_url","https://alannavarro.vercel.app/#shop")
   }
-  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||"manual",printTitle:card.title}:{}),fulfillment:"manual"})){
+  for(const [k,v] of Object.entries({productId,variantId,revision,country,provider,...(link?{gelatoProduct:link.productId,gelatoVariant:link.variantId}:{}),...(isPrintify?{printifyProduct:card.printify.product,printifyShop:card.printify.shop}:{}),...(frame?{frame,frameProduct:frameProduct||"manual",printTitle:card.title}:{}),fulfillment:"manual"})){
     body.set("metadata["+k+"]",v);body.set("payment_intent_data[metadata]["+k+"]",v)
   }
   const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{

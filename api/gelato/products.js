@@ -1,10 +1,8 @@
 import {listStoreProducts,getGelatoApiKey} from "../../server/lib/gelato.js"
 import {store} from "../../server/lib/field.js"
-export default async function handler(req,res){
- if(req.method!=="GET")return res.status(405).end()
- try{
+export async function gelatoStoreItems(editor=false){
   const list=await listStoreProducts(store)
-  const products=await Promise.all(list.filter(p=>p.status==="active"&&p.variants.some(v=>v.connectionStatus==="connected")).map(async p=>{
+  const products=await Promise.all(list.filter(p=>editor||p.status==="active"&&p.variants?.some(v=>v.connectionStatus==="connected")).map(async p=>{
    let photos=[],images=[],details=[]
    try{
     const r=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+encodeURIComponent(p.id),{headers:{"X-API-KEY":getGelatoApiKey()},signal:AbortSignal.timeout(4500)})
@@ -16,13 +14,22 @@ export default async function handler(req,res){
     }
    }catch{}
    if(!photos.length&&p.previewUrl?.startsWith("https://"))photos=[p.previewUrl]
-   return {id:p.id,title:p.title,image:photos[0],photos,variants:p.variants.filter(v=>v.connectionStatus==="connected").map(v=>{
-    const d=details.find(x=>x.id===v.id)
+   const candidates=(p.variants||[]).length?p.variants:details
+   return {id:p.id,title:p.title,image:photos[0],photos,...(editor?{status:p.status}:{}),variants:candidates.filter(v=>editor||v.connectionStatus==="connected"||p.variants?.some(x=>x.id===v.id&&x.connectionStatus==="connected")).map(v=>{
+    const d=details.find(x=>x.id===v.id),listed=p.variants?.find(x=>x.id===v.id)
     const photo=images.find(i=>i.variantId===v.id||i.variantIds?.includes(v.id)||i.productVariantIds?.includes(v.id))?.fileUrl||d?.previewUrl||v.previewUrl
-    return {id:v.id,title:v.title||p.title,photo:photo?.startsWith("https://")?photo:null}
+    return {id:v.id,title:v.title||listed?.title||p.title,photo:photo?.startsWith("https://")?photo:null,...(editor?{connectionStatus:v.connectionStatus||listed?.connectionStatus,productUid:d?.productUid||v.productUid||listed?.productUid||null}:{})}
    })}
   }))
+  // Active products without a provider mockup can be shown if the owner
+  // adds their own image. Defaults keep these products hidden in Shop.
+  return editor?products:products.filter(p=>p.variants.length)
+}
+export default async function handler(req,res){
+ if(req.method!=="GET")return res.status(405).end()
+ try{
+  const products=await gelatoStoreItems()
   res.setHeader("Cache-Control","public, max-age=0, s-maxage=20")
-  res.json({products:products.filter(p=>p.image)})
+  res.json({products})
  }catch{res.status(502).json({error:"Store temporarily unavailable"})}
 }

@@ -4,6 +4,7 @@ import {shopVariants,finishes} from "./Shop";
 import {euros,labelOf} from "./catalog.js";
 import {countries,countryPrice} from "./countries.js";
 import {estimates,priceBreakdown,targetPrice,pricePatch} from "./priceMath.js";
+import {isLinkedPrint,collectLinkedQuotes} from './linkedPrints.js';
 
 const countryName=code=>new Intl.DisplayNames(["es"],{type:"region"}).of(code)||countries[code];
 const frameNames={Black:"Negro",White:"Blanco","Natural wood":"Madera natural","Dark wood":"Madera oscura"};
@@ -28,14 +29,14 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
  },[p.id]);
  const variant=visible.find(v=>v.id===selected)||visible[0];
  const selectedId=variant?.id;
- const selectedFrame=selectedId==='manual-a5'?(chosenFrame||'Black'):framed?chosenFrame:'';
+ const selectedFrame=isLinkedPrint(selectedId)?'':selectedId==='manual-a5'?(chosenFrame||'Black'):framed?chosenFrame:'';
  const selectedProvider=p.printify?'Printify':card.providers?.[selectedId]||(selectedId==='manual-a5'?'Pendiente':'Gelato');
  const selectedBucket=selectedFrame?'frames':'prints';
- const cached=!!rates[country]?.[selectedBucket]&&Object.keys(rates[country][selectedBucket]).length>0;
+ const cached=!!rates[country]?.[selectedBucket]&&(isLinkedPrint(selectedId)?!!rates[country][selectedBucket][selectedId]:Object.keys(rates[country][selectedBucket]).length>0);
  useEffect(()=>{
   if(loadingAll||p.printify||!selectedId||!['Gelato','Pendiente'].includes(selectedProvider)||cached)return;
   let active=true;const key=country+'|'+selectedBucket;setLoadingGelato(key);setStatus('Consultando tarifas de '+countryName(country)+'.');
-  requestRef.current({action:selectedBucket==='frames'?'frameRates':'quote',productId:p.id,country}).then(result=>{
+  (selectedBucket==='frames'?requestRef.current({action:'frameRates',productId:p.id,country}):collectLinkedQuotes(requestRef.current,p.id,card,country)).then(result=>{
    if(!active)return;const entries=result[selectedBucket==='frames'?'rates':'quotes']||{};
    saveQuotes(p.id,country,selectedBucket==='prints'?entries:undefined,selectedBucket==='frames'?entries:undefined);
    setRates(prev=>({...prev,[country]:{...prev[country],[selectedBucket]:entries}}));setStatus(Object.keys(entries).length?'Tarifas de '+countryName(country)+' consultadas.':'No hay tarifa disponible para '+countryName(country)+'.');
@@ -43,7 +44,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   return()=>{active=false;setLoadingGelato('')};
  },[p.id,p.printify,country,selectedBucket,selectedProvider,selectedId,cached]);
  if(!variant)return <p>No hay variantes visibles para configurar.</p>;
- const id=variant.id,frame=id==="manual-a5"?(chosenFrame||"Black"):framed?chosenFrame:"";
+ const id=variant.id,frame=isLinkedPrint(id)?'':id==="manual-a5"?(chosenFrame||"Black"):framed?chosenFrame:"";
  const provider=p.printify?"Printify":card.providers?.[id]||(id==="manual-a5"?"Pendiente":"Gelato");
  const external=!['Gelato','Pendiente'].includes(provider);
  const frameKey=frame?id+"-"+frame:id;
@@ -69,7 +70,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   const destination=country,type=bucket;
   lock(true);setStatus("Consultando Gelato para "+countryName(destination)+"…");
   try{
-   const result=await request({action:type==="frames"?"frameRates":"quote",productId:p.id,country:destination});
+   const result=type==="frames"?await request({action:"frameRates",productId:p.id,country:destination}):await collectLinkedQuotes(request,p.id,card,destination);
    const entries=result[type==="frames"?"rates":"quotes"]||{};
    saveQuotes(p.id,destination,type==='prints'?entries:undefined,type==='frames'?entries:undefined);
    setRates(prev=>({...prev,[destination]:{...prev[destination],[type]:entries}}));
@@ -114,7 +115,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   if(!confirm("¿Aplicar el beneficio objetivo a todas las variantes con tarifa verificada de "+countryName(country)+"? Solo cambia el borrador."))return;
   let next={...card},count=0;
   for(const v of visible)for(const f of frame?Object.keys(finishes):[""]){
-   if(v.id==="manual-a5"&&!f)continue;
+   if(v.id==="manual-a5"&&!f||isLinkedPrint(v.id)&&f)continue;
    const q=quoteFor(country,v.id,f);if(!q||q.manual)continue;
    const price=targetPrice(q.base,q.shipping,Math.round(goal*100),fees);if(!price)continue;
    next={...next,...pricePatch(next,country,v.id,f,price)};
@@ -132,8 +133,8 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   <p role="status" aria-live="polite">{status}</p>
   <div className="pricingSelects"><label>País de entrega<select value={country} onChange={e=>{setCountry(e.target.value);setStatus("")}}>{Object.keys(countries).map(c=><option key={c} value={c}>{countryName(c)}</option>)}</select></label>
   <label>Tamaño / modelo<select value={id} onChange={e=>{select(e.target.value);setStatus("")}}>{visible.map(v=><option key={v.id} value={v.id}>{labelOf(v)}</option>)}</select></label>
-  {(framed||id==="manual-a5")&&<label>Acabado<select value={frame} onChange={e=>{setFrame(e.target.value);setStatus("")}}>{id!=="manual-a5"&&<option value="">Sin marco</option>}{Object.keys(finishes).map(f=><option key={f} value={f}>{frameNames[f]}{card.hiddenFrames?.includes(f)?" (oculto)":""}</option>)}</select></label>}
-  <label>Proveedor<select disabled={p.printify} value={p.printify?"Printify":card.providers?.[id]||""} onChange={e=>changeProvider(e.target.value)}><option value="">{id==="manual-a5"?"Pendiente":"Gelato"}</option>{(id==="manual-a5"||card.providers?.[id]==="Gelato")&&<option value="Gelato">Gelato</option>}<option>Printify</option>{card.providers?.[id]==="Printful"&&<option>Printful</option>}</select></label></div>
+  {!isLinkedPrint(id)&&(framed||id==="manual-a5")&&<label>Acabado<select value={frame} onChange={e=>{setFrame(e.target.value);setStatus("")}}>{id!=="manual-a5"&&<option value="">Sin marco</option>}{Object.keys(finishes).map(f=><option key={f} value={f}>{frameNames[f]}{card.hiddenFrames?.includes(f)?" (oculto)":""}</option>)}</select></label>}
+  <label>Proveedor<select disabled={p.printify||isLinkedPrint(id)} value={p.printify?"Printify":card.providers?.[id]||""} onChange={e=>changeProvider(e.target.value)}><option value="">{id==="manual-a5"?"Pendiente":"Gelato"}</option>{(id==="manual-a5"||card.providers?.[id]==="Gelato")&&<option value="Gelato">Gelato</option>}<option>Printify</option>{card.providers?.[id]==="Printful"&&<option>Printful</option>}</select></label></div>
   {external?<details open={!p.printify}><summary>{p.printify?"Introducir costes manualmente (opcional)":"Costes del proveedor"}</summary><div className="pricingSelects"><p>Introduce los costes confirmados por {provider} para {countryName(country)}; solo se usan para calcular aquí, no se publican ni se guardan en la tienda.</p>{[["base","Coste del producto (€)"],["shipping","Envío (€)"]].map(([k,label])=><label key={k}>{label}<input type="number" min="0" step=".01" value={manual[manualKey]?.[k]??""} onChange={e=>setManual(prev=>({...prev,[manualKey]:{...prev[manualKey],[k]:e.target.value}}))}/></label>)}</div></details>:<button type="button" disabled={busy||!!loadingGelato} onClick={consult}>Consultar {frame?"marcos":"costes y envío"} · {countryName(country)}</button>}
   {frameMismatch&&!external&&<p role="alert">La referencia de Gelato para este país difiere de la guardada. No se aplica automáticamente para evitar cambiar el marco de otros países.</p>}
   {!external&&frame&&!verifiedFrame&&<p>Sin referencia de marco verificada: consulta Gelato antes de activar la venta.</p>}

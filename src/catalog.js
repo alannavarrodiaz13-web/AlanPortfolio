@@ -1,6 +1,7 @@
 import {designs} from "./designs.js"
 import {deliveryPrices} from "./countries.js"
 import {printifyItems} from "./printifyCatalog.js"
+import {linkedVariants} from "./linkedPrints.js"
 export const names=["Field Notes 01 - Elephants - A4","Field Notes 02 - Giraffe & Birds - A4","Field Notes 03 - Focus on the freedom - A4","Butterfly I · Tote","Just here · iPhone 16 Pro Max"]
 export const ids=["aa4faed6-d020-4f09-a968-ed0605e7d6df","201c3719-7a04-41d5-95fc-11751fb6b8be","81703245-7ec0-48d4-b6c5-66c831ef5003","a9c2b4d0-4290-4481-a37d-9fd8db5c3454","c4c59289-0991-432a-b0a5-a9e1db3bbc52"]
 // Newest iPhone generation first; standard, Mini, Plus, Pro, Pro Max
@@ -31,16 +32,18 @@ export function defaults(p){
  const i=p.index,print=i>=0&&i<3
  const views=print?["Print","Frame","Photograph"].map(k=>newView(k,"original")):
  p.photos.slice(0,p.phone?1:6).map((_,n)=>newView("Mockup","gelato:"+n,p.phone?"Mockup":"View "+(n+1)))
+ if(!views.length)views.push(newView("Mockup","gelato:0"))
  if(!print&&p.original)views.push(newView("Photograph","original"),newView("Detail","original"))
- return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]+" · Museum-quality matte paper":i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag · Natural cotton":p.variants.length===1?p.variants[0].title:"",hidden:false,disabled:[],views}
+ return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]+" · Museum-quality matte paper":i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag · Natural cotton":p.variants.length===1?p.variants[0].title:"",hidden:!p.photos.length&&!print,disabled:[],views}
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
 export function shopVariants(p,card){
  if(p.phone||p.variants.some(v=>/iphone/i.test(v.title)))return orderedVariants(p.variants)
  if(p.printify)return p.variants
  const print=Number.isInteger(p.index)&&p.index>=0&&p.index<3||card?.views?.some(v=>v.kind==="Frame"&&card.views.some(w=>w.kind==="Print"))
- if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return p.variants
- return [...p.variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
+ const variants=[...p.variants,...linkedVariants(card)]
+ if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return variants
+ return [...variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
 }
 export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
@@ -83,18 +86,19 @@ export function resolveProductView(p,view,variant){
 }
 // Only previously public products can appear without their visibility settings.
 const previewIds=new Set([...ids.slice(0,4),"418c3ec7-b309-4126-910c-c6fe1081f8e9","7bd0a03c-7853-4d3d-b90c-01e9c4c24ae0","1fce759e-cd87-4f8d-9d49-f9a1952bcb3b"])
-export async function fetchShop({preview=false,editor=false}={}){
+export async function fetchShop({preview=false,editor=false,request}={}){
  async function read(url){
   const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)})
   if(!r.ok)throw Error("Servicio no disponible")
   return r.json()
  }
- const [store,settings]=await Promise.all([
-  read("/api/gelato/products").catch(()=>null),read("/api/studio").catch(()=>null)
+ const [store,settings,privateStore]=await Promise.all([
+  read("/api/gelato/products").catch(()=>null),read("/api/studio").catch(()=>null),editor&&request?request({action:"gelatoEditorProducts"}).catch(()=>null):null
  ])
  const imported=printifyItems(settings?.cards)
- if(!Array.isArray(store?.products)&&!imported.length)throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
- const items=products([...(store?.products||[]),...imported])
+ if(!Array.isArray(store?.products)&&!Array.isArray(privateStore?.products)&&!imported.length)throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
+ const gelatoItems=Array.isArray(privateStore?.products)?privateStore.products:store?.products||[]
+ const items=products([...gelatoItems,...imported])
  if(settings?.cards&&typeof settings.revision==="string")return {items,...settings,gelatoUnavailable:!Array.isArray(store?.products)}
  if(!preview)throw Error("Las fichas guardadas no están disponibles.")
  const visible=editor?items:items.filter(p=>previewIds.has(p.id))
