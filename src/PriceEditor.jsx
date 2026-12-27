@@ -16,7 +16,7 @@ function PriceInput({amount,onSave}){
 }
 export default function PriceEditor({p,card,change,request,busy,lock,notify,mode,preferred}){
  const visible=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id));
- const framed=!p.printify&&card.views.some(v=>v.kind==="Frame");
+ const framed=!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame");
  const [selected,select]=useState(preferred||""),[country,setCountry]=useState("ES"),[chosenFrame,setFrame]=useState("");
  const [rates,setRates]=useState(()=>readAutoQuotes(p.id)),[manual,setManual]=useState({}),[fees,setFees]=useState(estimates),[goal,setGoal]=useState(6),[status,setStatus]=useState("");
  const [loadingPrintify,setLoadingPrintify]=useState(false);

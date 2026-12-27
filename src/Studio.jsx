@@ -221,8 +221,8 @@ export default function Studio({request}){
     const {cards,revision}=await response.json()
     if(!cards[result.id]){
      const view=(kind,src)=>({kind,src,label:kind,models:{}})
-     const views=paper?[view("Print",source),view("Frame",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
-     cards[result.id]={title:productName.trim(),description:place,hidden:false,disabled:[],views}
+     const views=paper?[view("Print",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
+     cards[result.id]={title:productName.trim(),description:place,hidden:false,disabled:[],views,...(paper?{frameMode:"linked"}:{})}
      await request({action:"shopSave",cards,revision})
     }
     notify("Diseño enviado. Vista web reducida guardada.")

@@ -4,8 +4,18 @@ import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
-import {validPrintLinks,linkedPrintifyRef,linkedFinish} from "../../src/linkedPrints.js"
+import {validPrintLinks,linkedPrintifyRef,linkedFinish,hasLinkedFinish} from "../../src/linkedPrints.js"
 const prefix="showcase/versions/"
+// Correct the legacy Leopard card whose Frame view was automatically generated.
+// Keep older intentionally framed cards intact; existing prices are retained.
+export function normalizePaperCards(cards){
+ if(!cards||typeof cards!=="object"||Array.isArray(cards))return cards
+ return Object.fromEntries(Object.entries(cards).map(([id,c])=>{
+  if(!c||!Array.isArray(c.views)||!c.views.some(v=>v.kind==="Print"))return [id,c]
+  if(c.frameMode!=="linked"&&id!=="48c6cdda-c306-47bf-915f-1bfebe1a0aba")return [id,c]
+  return [id,{...c,frameMode:"linked",views:hasLinkedFinish(c,"Frame")?c.views:c.views.filter(v=>v.kind!=="Frame")}]
+ }))
+}
 async function latest(){
  let cursor,n=0
  do{
@@ -22,7 +32,8 @@ async function load(n){
  const path=n?prefix+n+".json":"showcase/catalog.json"
  const result=await get(path,{access:'private',useCache:false})
  if(!result&&n)throw Error('MissingVersion')
- return result?await new Response(result.stream).json():{revision:'',cards:{}}
+ const data=result?await new Response(result.stream).json():{revision:'',cards:{}}
+ return {...data,cards:normalizePaperCards(data.cards)}
 }
 const id=/^[\w-]{1,100}$/
 export async function catalog(){return load(await latest())}
@@ -62,7 +73,7 @@ function valid(c){
  (c.defaultPrint===undefined||c.defaultPrint===""||validId(c.defaultPrint)&&c.defaultPrint!=="manual-a5")&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
- (c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
+ (c.frameMode===undefined||c.frameMode==="linked")&&(c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
  Array.isArray(c.disabled)&&c.disabled.every(validId)&&Array.isArray(c.views)&&c.views.length>0&&c.views.length<=30&&
  c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&
  typeof v.models==='object'&&v.models&&!Array.isArray(v.models)&&Object.entries(v.models).every(([k,s])=>validId(k)&&source(s)))
@@ -93,7 +104,7 @@ export async function editShop(body,res){
    else await put(path,bytes,{access:'private',contentType:'image/jpeg',addRandomSuffix:false})
    return res.json({source:'photo:'+key})
   }
-  const {cards,revision}=body
+  const {revision}=body,cards=normalizePaperCards(body.cards)
   const invalid=shopCardError(cards)
   if(invalid)return res.status(400).json({error:invalid})
   const n=await latest(),current=await load(n)

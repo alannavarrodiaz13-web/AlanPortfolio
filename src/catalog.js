@@ -42,7 +42,7 @@ export function shopVariants(p,card){
  if(p.printify)return p.variants
  const print=Number.isInteger(p.index)&&p.index>=0&&p.index<3||card?.views?.some(v=>v.kind==="Frame"&&card.views.some(w=>w.kind==="Print"))
  const variants=[...p.variants,...linkedVariants(card)]
- if(!print||p.variants.some(v=>/\bA5\b/i.test(v.title)))return variants
+ if(!print||card?.frameMode==="linked"||p.variants.some(v=>/\bA5\b/i.test(v.title)))return variants
  return [...variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
 }
 // Recognise equivalent paper sizes even when suppliers use different titles.

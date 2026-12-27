@@ -7,6 +7,7 @@ export const linkedProvider=(card,id)=>linkedPrints(card)[id]?.provider||'Gelato
 export const linkedFinish=(card,id)=>linkedPrints(card)[id]?.finish||'Print'
 export const hasLinkedFinish=(card,finish)=>Object.keys(linkedPrints(card)).some(id=>linkedFinish(card,id)===finish)
 export function basePrintHidden(card,finish,id){
+ if(finish==="Frame"&&card?.frameMode==="linked")return true
  if(!hasLinkedFinish(card,finish))return false
  const list=card?.[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']
  if(id&&Array.isArray(list))return !list.includes(id)
@@ -41,7 +42,9 @@ export function addPrintLinks(card,product,label,finish='Print',makeId=()=>globa
 export function removePrintLinks(card,productId){
  const removed=new Set(Object.entries(linkedPrints(card)).filter(([,l])=>l.productId===productId).map(([id])=>id))
  const clean=m=>Object.fromEntries(Object.entries(m||{}).filter(([id])=>!removed.has(id)))
- return {...(removed.has(card.defaultPrint)?{defaultPrint:""}:{}),printLinks:clean(linkedPrints(card)),prices:clean(card.prices),uk:clean(card.uk),international:Object.fromEntries(Object.entries(card.international||{}).map(([c,m])=>[c,clean(m)])),disabled:(card.disabled||[]).filter(id=>!removed.has(id))}
+ const printLinks=clean(linkedPrints(card))
+ const views=card.frameMode==="linked"&&!hasLinkedFinish({printLinks},"Frame")&&card.views?.some(v=>v.kind==="Print")?card.views.filter(v=>v.kind!=="Frame"):card.views
+ return {...(views?{views}:{}),...(removed.has(card.defaultPrint)?{defaultPrint:""}:{}),printLinks,prices:clean(card.prices),uk:clean(card.uk),international:Object.fromEntries(Object.entries(card.international||{}).map(([c,m])=>[c,clean(m)])),disabled:(card.disabled||[]).filter(id=>!removed.has(id))}
 }
 export async function collectLinkedQuotes(request,productId,card,country,printifyCache=new Map()){
  const links=Object.entries(linkedPrints(card)),sources=[...new Set([productId,...links.filter(([id])=>linkedProvider(card,id)==='Gelato').map(([,l])=>l.productId)])]

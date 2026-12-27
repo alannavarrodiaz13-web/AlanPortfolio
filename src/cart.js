@@ -17,6 +17,7 @@ export function addLine(lines,line){
 }
 export function cartAmount(card,country,line){
  if(!card?.sale||card.hidden||card.disabled?.includes(line.variantId)||line.frame&&card.hiddenFrames?.includes(line.frame))return undefined
+ if(line.frame&&Array.isArray(card.views)&&!card.views.some(v=>v.kind==="Frame"))return undefined
  if(line.variantId==='manual-a5'&&!line.frame||card.printify&&line.frame)return undefined
  if(isLinkedPrint(line.variantId)&&(!card.printLinks?.[line.variantId]||line.frame))return undefined
  if(!isLinkedPrint(line.variantId)&&basePrintHidden(card,line.frame?'Frame':'Print',line.variantId))return undefined

@@ -39,7 +39,7 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
 // Existing prices and sale state survive failures, missing rates and disabled variants.
 export async function consultGelatoProduct({p,card,variants=shopVariants(p,card),request,apply=false,margin=automaticMargin,fees=estimates,onProgress=()=>{},onRates=()=>{}}){
  const visible=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==='Gelato'))
- const needPrint=visible.some(v=>v.id!=='manual-a5'),needFrame=visible.length>0&&card.views.some(v=>v.kind==='Frame')&&frameColours.some(f=>!card.hiddenFrames?.includes(f))
+ const needPrint=visible.some(v=>v.id!=='manual-a5'),needFrame=visible.length>0&&card.frameMode!=='linked'&&card.views.some(v=>v.kind==='Frame')&&frameColours.some(f=>!card.hiddenFrames?.includes(f))
  let next={...card},applied=0,unverified=0,failed=0,step=0;const rates={...readAutoQuotes(p.id)}
  const destinations=Object.keys(countries),printifyCache=new Map()
  for(const country of destinations){
@@ -96,7 +96,7 @@ export async function automatePrices({items,cards,request,overwrite=false,onProg
    onProgress({step:++step,total,title:card.title,country,applied,unverified})
    const forGelato=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato"))
    const needPrint=forGelato.some(v=>v.id!=="manual-a5"&&(overwrite||!countryPrice(card,country,v.id)))
-   const needFrame=hasFrame&&forGelato.some(v=>!isLinkedPrint(v.id)&&frameColours.some(f=>!card.hiddenFrames?.includes(f)&&(overwrite||!countryPrice(card,country,v.id,f))))
+   const needFrame=hasFrame&&card.frameMode!=="linked"&&forGelato.some(v=>!isLinkedPrint(v.id)&&frameColours.some(f=>!card.hiddenFrames?.includes(f)&&(overwrite||!countryPrice(card,country,v.id,f))))
    if(!needPrint&&!needFrame)continue
    const consult=async action=>{try{return await request({action,productId:p.id,country})}catch{failed++;return {}}}
    const [q,f]=await Promise.all([needPrint?collectLinkedQuotes(request,p.id,card,country,printifyCache):Promise.resolve({failed:0}),needFrame?consult("frameRates"):Promise.resolve({})]);failed+=q.failed
