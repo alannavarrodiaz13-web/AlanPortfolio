@@ -56,6 +56,13 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
   </details>
   {current&&<button type="button" disabled={disabled||working} onClick={()=>consult(current)}>Actualizar plantilla</button>}
   <p role="status">{note}</p>
+  {!working&&!plan&&current&&note.includes('sin variantes')&&<div className="fnGuide">
+   <strong>{current===frameId?'Marco · POSTERSSSS':options.find(o=>o.id===current)?.name} · Revisa la plantilla</strong>
+   <ol><li><a href={current===frameId?'https://dashboard.gelato.com/e-commerce-product-wizard/edit-product-template/7f541e2a-eaa9-42cd-b847-401ddcab822f/39478bb0-9881-4749-a178-4577c914a87f':'https://dashboard.gelato.com/templates/list'} target="_blank" rel="noopener noreferrer">Abrir en Gelato ↗</a></li>
+   <li>Comprueba las medidas y que cada variante tenga una capa de imagen para la foto. Guarda los cambios en Gelato.</li>
+   <li>Vuelve aquí y pulsa Actualizar plantilla. Si usas otra plantilla, añade su ID arriba.</li></ol>
+   <small>Tu diseño sigue aquí. No se ha creado ningún producto.</small>
+  </div>
   {plan&&<><h3>2 · Variantes y precios</h3><p><strong>{plan.name}</strong> · {ids.length} seleccionadas · {new Set(selected.map(areaKey)).size} archivos de impresión.</p>
   {plan.variants.length===1&&<p role="alert">Esta plantilla contiene una sola variante. Para crear varios tamaños, prepara una plantilla que los incluya en Gelato. No se inventan tamaños.</p>}
   {plan.id===frameId&&<small>POSTERSSSS · A4, 30 × 45 y 60 × 90 cm · blanco, madera natural, madera oscura o negro · montado o sin montar. Comprueba las combinaciones disponibles abajo.</small>}
