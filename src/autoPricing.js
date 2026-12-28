@@ -1,5 +1,5 @@
 import {countries,countryPrice} from "./countries.js"
-import {targetPrice,pricePatch,estimates} from "./priceMath.js"
+import {targetPrice,recommendedPrice,pricePatch,estimates} from "./priceMath.js"
 import {defaults,shopVariants} from "./catalog.js"
 import {isLinkedPrint,collectLinkedQuotes,linkedProductIds,basePrintHidden} from './linkedPrints.js'
 
@@ -15,6 +15,7 @@ export function saveQuotes(id,country,quotes,rates){try{const old=readAutoQuotes
 export function applyCountryQuotes(card,variants,country,quotes={},rates={},overwrite=false,{margin=automaticMargin,fees=estimates}={}){
  let next={...card},applied=0,unverified=0,kept=0
  const hasFrame=card.views.some(v=>v.kind==="Frame")
+ const peers=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato")).flatMap(v=>[quotes[v.id],...(!isLinkedPrint(v.id)&&hasFrame?frameColours.filter(f=>!card.hiddenFrames?.includes(f)).map(f=>{const key=v.id+"-"+f,q=rates[key];return !card.frameRefs?.[key]||card.frameRefs[key]===q?.uid?q:null}):[])])
  for(const v of variants){
   if(card.disabled.includes(v.id))continue
   if(card.providers?.[v.id]&&card.providers[v.id]!=="Gelato"){kept++;continue}
@@ -24,7 +25,7 @@ export function applyCountryQuotes(card,variants,country,quotes={},rates={},over
    if(old&&!overwrite){kept++;continue}
    const key=frame?v.id+"-"+frame:v.id,q=frame?rates[key]:quotes[key]
    if(!validRate(q)||frame&&(!q.uid||typeof q.uid!=="string"||next.frameRefs?.[key]&&next.frameRefs[key]!==q.uid)){unverified++;continue}
-   const amount=targetPrice(q.base,q.shipping,margin,fees)
+   const amount=recommendedPrice(q,country,margin,fees,peers)
    if(!amount){unverified++;continue}
    next={...next,...pricePatch(next,country,v.id,frame,amount)}
    if(frame){next.frameRefs={...next.frameRefs,[key]:q.uid};if(v.id==="manual-a5")next.providers={...next.providers,[v.id]:"Gelato"}}
