@@ -243,7 +243,7 @@ export default function StoreEditor({request,close,webCopy}){
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
     <button onClick={refreshGelato}>Actualizar productos de Gelato</button>
-    <div className="site"><div className="fn-grid"><ProductCard key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy){select(i);setSection("views")}}} choice={variant?.id||choice} choose={choose} editor/></div></div>
+    <div className="site"><div className="fn-grid"><ProductCard catalog={{items:data.items,cards:{...data.cards,...draft}}} key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy){select(i);setSection("views")}}} choice={variant?.id||choice} choose={choose} editor/></div></div>
     <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
    {data.preview?<div className="editorControls"><h1>Productos de Gelato</h1>
