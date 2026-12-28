@@ -102,6 +102,25 @@ export function variantPhoto(p,v){
  const same=x=>x?.split("?")[0]===v.photo.split("?")[0]
  return p.variants.some(other=>other.id!==v.id&&same(other.photo))?null:v.photo
 }
+// Resolve the selected supplier variant against its own public views.
+export function linkedPreview(data,card,variant,kind){
+ const link=card?.printLinks?.[variant?.id]
+ if(!link||!data||!['Print','Frame','Photograph'].includes(kind))return null
+ const finish=link.finish||'Print'
+ if(kind!=='Photograph'&&kind!==finish)return null
+ const source=data.cards?.[link.productId]
+ const item=data.items?.find(i=>i.id===link.productId)
+ const views=source?.views||[]
+ const local=v=>/^(photo|png):/.test(v?.src)
+ const target=(kind==='Photograph'&&views.find(v=>v.kind==='Photograph'))||
+  views.find(v=>v.kind===finish&&local(v))||views.find(v=>v.kind==='Detail'&&local(v))||
+  views.find(v=>v.kind===finish)||views.find(v=>v.kind==='Mockup')
+ const ref=target?.models?.[link.variantId]||target?.src
+ const model=item?.variants?.find(v=>v.id===link.variantId)
+ const src=ref&&/^(photo|png):/.test(ref)?imageFor({},ref):
+  item&&(model?.photo||(ref&&imageFor(item,ref))||item.photos?.[0])
+ return src?{src,photograph:target?.kind==='Photograph',title:source?.title||item?.title}:null
+}
 export function resolveProductView(p,view,variant){
  const custom=view.models?.[variant?.id];if(custom)return {src:imageFor(p,custom),exact:true}
  if(p.phone&&view.kind==="Mockup"){
