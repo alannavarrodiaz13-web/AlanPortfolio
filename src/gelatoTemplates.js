@@ -1,7 +1,10 @@
 export const gelatoTemplateIds={Tote:"73145ae0-3aed-4378-a4cf-4b18ff66d06d",Case:"d76e2124-f80c-4a80-95a8-322e694aea1b",landscape:"4a349e1c-166f-499b-8a1f-41d564d549e7",portrait:"3fab31ab-0030-4a1f-8708-5b14078c1d2a"}
 export const validTemplateId=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
 export function templatePlan(t,id){
- if(!validTemplateId(id)||t.id!==id||!Array.isArray(t.variants)||!t.variants.length||t.variants.length>250)throw Error('Plantilla no disponible o sin variantes compatibles.')
+ if(!validTemplateId(id))throw Error('ID de plantilla inválido.')
+ if(!t||t.id!==id)throw Error('Gelato no confirmó el ID de esta plantilla. '+(validTemplateId(t?.id)?'Referencia devuelta: '+t.id:'Comprueba Copy Template ID en Gelato.'))
+ if(!Array.isArray(t.variants)||!t.variants.length)throw Error('Gelato devolvió la plantilla sin variantes. Revisa las zonas de imagen y las variantes en Templates.')
+ if(t.variants.length>250)throw Error('Gelato devolvió '+t.variants.length+' variantes. El máximo por plantilla es 250.')
  const variants=t.variants.map(v=>{
   const p=v.imagePlaceholders?.[0]
   const valid=validTemplateId(v.id)&&typeof v.productUid==='string'&&v.productUid.length<=500&&v.imagePlaceholders?.length===1&&typeof p?.name==='string'&&p.name.length>0&&p.name.length<=200&&[p.width,p.height].every(n=>Number.isFinite(n)&&n>=10&&n<=1500)
