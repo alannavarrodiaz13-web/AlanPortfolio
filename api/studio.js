@@ -17,6 +17,7 @@ import {activateExistingPrint} from '../server/_private/gelato-activation.js'
 import {gelatoStoreItems} from './gelato/products.js'
 import {record,saveRecord} from '../server/_private/r2.js'
 import {makeModel,modelSlots} from '../src/gelatoModels.js'
+import {gelatoTemplateLibrary,registerGelatoTemplate} from '../server/_private/gelato-template-library.js'
 
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
@@ -53,6 +54,12 @@ export default async function handler(req,res){
  }
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
+ }
+ if(action==='gelatoTemplateLibrary'||action==='gelatoRegisterTemplate'){
+  try{
+   if(action==='gelatoRegisterTemplate')return res.json({template:await registerGelatoTemplate(req.body.templateId)})
+   return res.json(await gelatoTemplateLibrary())
+  }catch(e){return res.status(e.status===404?404:502).json({error:action==='gelatoRegisterTemplate'?(e.status===404?'La plantilla no existe en Gelato.':e.message.startsWith('Gelato template request')?'Gelato no pudo verificar la plantilla. Revisa el ID y la conexión.':e.message):'No se pudo actualizar la biblioteca de Gelato. Reintenta.'})}
  }
  if(action==='gelatoModels'||action==='saveGelatoModel'){
   const path=slot=>'studio/gelato-models/'+slot+'.json'

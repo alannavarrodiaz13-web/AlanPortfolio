@@ -1,63 +1,74 @@
 import {useEffect,useRef,useState} from 'react'
-import {gelatoTemplateIds,selectedTemplateVariants,validTemplateId,areaKey} from './gelatoTemplates.js'
-import {readGelatoTemplates,saveGelatoTemplates} from './designPresets.js'
+import {selectedTemplateVariants,validTemplateId,areaKey} from './gelatoTemplates.js'
 import {recommendedPrice} from './priceMath.js'
 import {printMetrics} from './printResolution.js'
-import {modelSlot,restoreModel,standardSizes,makeModel} from './gelatoModels.js'
-const paperId='ca5213e0-dbf1-4093-a10d-ce3d83ca9331'
-const frameId='e8960e3b-3de3-4d8c-8695-8522b7f9c6db'
-const builtIns=[{id:paperId,name:'Lámina · Semi-Glossy Paper Poster · Horizontal'},{id:frameId,name:'Marco de madera · Semi-Glossy · 4 acabados'},...Object.entries(gelatoTemplateIds).map(([kind,id])=>({id,name:({landscape:'Lámina museo · A4 horizontal',portrait:'Lámina museo · vertical',Tote:'Tote · Classic Tote Bag',Case:'Funda · Tough Case'})[kind]}))]
-const eur=n=>Number.isFinite(n)?(n/100).toFixed(2)+' €':'—'
-export default function GelatoSetup({request,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions}){
- const [saved,setSaved]=useState(readGelatoTemplates),[chosen,setChosen]=useState(null),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
- const seq=useRef(0)
- const options=[...builtIns,...saved.filter(s=>!builtIns.some(b=>b.id===s.id)),...(plan&&!builtIns.some(b=>b.id===plan.id)&&!saved.some(b=>b.id===plan.id)?[{id:plan.id,name:plan.name}]:[])]
- const [models,setModels]=useState(null),[modelNote,message]=useState('Cargando tus modelos de Gelato…')
- const [saving,setSaving]=useState(false)
- const [resetKey,refresh]=useState(0)
- const [comparison,setComparison]=useState([])
+import {variantSlot,restoreModel,defaultTemplateVariants,makeModel,templateIdFromInput} from './gelatoModels.js'
+const eur=n=>Number.isFinite(n)?(n/100).toFixed(2)+' €':'-'
+export default function GelatoSetup({request,active,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions}){
+ const [chosen,setChosen]=useState(null),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[loadedRevision,setLoadedRevision]=useState(''),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
+ const seq=useRef(0),libraryBusy=useRef(false),syncTime=useRef(0)
+ const [library,setLibrary]=useState(null),[syncing,setSyncing]=useState(false),[libraryError,setLibraryError]=useState(''),[modelNote,message]=useState('')
+ const [saving,setSaving]=useState(false),[comparison,setComparison]=useState([])
+ const options=library?.templates||[],models=library?.models||{}
  const verticalPaper=defaultKind==='portrait'||vertical
  const paperSlot=verticalPaper?'PrintVertical':'Print',frameSlot=verticalPaper?'FrameVertical':'Frame'
- const buttons=[[paperSlot,'Lámina',verticalPaper?gelatoTemplateIds.portrait:paperId],[frameSlot,'Marco',frameId],['Tote','Tote',gelatoTemplateIds.Tote],['Case','Funda',gelatoTemplateIds.Case]]
+ const buttons=[[paperSlot,'Lámina'],[frameSlot,'Marco'],['Tote','Tote'],['Case','Funda']]
  const initial=defaultKind==='landscape'||defaultKind==='portrait'?paperSlot:defaultKind
- const active=buttons.find(([slot])=>slot===(chosen??initial))
- const current=models===null?'':active?(models[active[0]]?.id||active[2]):chosen||''
- useEffect(()=>{let alive=true
-  request({action:'gelatoModels'}).then(r=>{if(alive){setModels(r.models||{});message('')}}).catch(()=>{if(alive){setModels({});message('No se pudieron leer tus preferencias. Se muestran las plantillas iniciales.')}})
-  return()=>{alive=false}
- },[])
+ const activeButton=buttons.find(([slot])=>slot===(chosen??initial))
+ const category=activeButton?.[0]
+ const candidates=category?options.filter(t=>t.slots.includes(category)&&t.compatible>0):[]
+ const preferred=candidates.find(t=>t.id===models[category]?.id)
+ const current=category?(preferred?.id||(candidates.length===1?candidates[0].id:'')):(options.some(t=>t.id===chosen)?chosen:'')
+ const revision=options.find(t=>t.id===current)?.revision||''
  const [filter,setFilter]=useState('')
  const matches=v=>!filter||v.title.toLowerCase().includes(filter.trim().toLowerCase())
- const sameDirection=v=>vertical?v.height>=v.width:v.width>=v.height
- // Read-only lookup. Invalidate previous selection immediately so an old template
- // cannot be published while a new one is being fetched.
- async function consult(id){
-  setFilter("");const n=++seq.current;onChange(null);onArea(null);setPlan(null);setIds([]);setRates({});setNote('')
-  if(!validTemplateId(id)){setWorking(false);setNote('Introduce el ID de una plantilla de Gelato.');return}
+ function optionName(t){return t.name+(options.filter(o=>o.name===t.name).length>1?' · '+t.id.slice(0,8):'')+(t.compatible?'':' · revisar diseño')}
+ async function syncLibrary(){
+  if(libraryBusy.current)return
+  libraryBusy.current=true;setSyncing(true);setLibraryError('')
+  try{
+   const next=await request({action:'gelatoTemplateLibrary'})
+   if(!Array.isArray(next.templates))throw Error('Gelato no devolvió la biblioteca.')
+   setLibrary(next);syncTime.current=Date.now();return next
+  }catch(e){setLibraryError(e.message||'No se pudo consultar la biblioteca.')}
+  finally{libraryBusy.current=false;setSyncing(false)}
+ }
+ const autoSync=useRef(null)
+ autoSync.current=()=>{if(active&&!disabled&&!working&&!saving&&Date.now()-syncTime.current>2000)syncLibrary()}
+ useEffect(()=>{
+  if(!active)return
+  autoSync.current()
+  const resume=()=>{if(document.visibilityState==='visible')autoSync.current()}
+  window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume)
+  const timer=setInterval(resume,120000)
+  return()=>{clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume)}
+ },[active,disabled])
+ // A changed or removed template invalidates the previously loaded variants.
+ async function consult(id,desiredSlot=category){
+  setFilter('');const n=++seq.current;onChange(null);onArea(null);setPlan(null);setLoadedRevision('');setIds([]);setRates({});setNote('')
+  if(!validTemplateId(id)){setWorking(false);return}
   setWorking(true);setNote('Consultando la plantilla real en Gelato.')
   try{
    const next=await request({action:'gelatoTemplateInfo',templateId:id});if(seq.current!==n)return
-   if(id===frameId||id===paperId){
+   if(next.variants.some(v=>['Print','Frame'].includes(v.finish))){
     const size=v=>v.compatible?v.width*v.height:Infinity
-    next.variants=[...next.variants].sort((a,b)=>size(a)-size(b)||b.width-a.width||a.title.localeCompare(b.title,'es'))
+    next.variants=[...next.variants].sort((a,b)=>size(a)-size(b)||a.title.localeCompare(b.title,'es'))
    }
-   const first=next.variants.find(v=>v.compatible&&sameDirection(v))||next.variants.find(v=>v.compatible)
-   const eligible=first?next.variants.filter(v=>v.compatible&&v.finish===first.finish&&v.area===first.area):[]
-   const slot=modelSlot(first,verticalPaper)
-   const restored=restoreModel(models?.[slot],next)
-   const defaults=restored??(id===frameId||id===paperId?standardSizes(eligible,verticalPaper):eligible)
-   if(restored&&!restored.length)message('Gelato ha cambiado el modelo guardado. Revisa las variantes antes de volver a guardarlo.')
-   const all=defaults.map(v=>v.id)
-   setPlan(next);setIds(all);if(all.length)onArea(defaults.find(v=>Math.abs(Math.min(v.width,v.height)-218)<1)||defaults[0])
-   if(!options.some(o=>o.id===id)){const list=[...saved,{id,name:next.name}];if(saveGelatoTemplates(list))setSaved(list)}
-   setNote(id===frameId?next.variants.length+" variantes. Elige los marcos que quieras vender. Revisa orientación, medida, color y montaje.":next.variants.length+' variantes en esta plantilla. Selecciona las que quieras vender. Si aparece solo una medida, esta es la única que contiene la plantilla.')
+   const defaults=defaultTemplateVariants(next,desiredSlot||paperSlot)
+   const slot=variantSlot(defaults[0])
+   const restored=restoreModel(models[slot],next)
+   if(restored&&!restored.length)message('Gelato ha cambiado las variantes del modelo guardado. Revisa la selección actual.')
+   const selected=restored?.length?restored:defaults
+   setPlan(next);setLoadedRevision(revision);setIds(selected.map(v=>v.id))
+   if(selected.length)onArea(selected.find(v=>Math.abs(Math.min(v.width,v.height)-218)<1)||selected[0])
+   setNote(next.variants.length+' variantes en Gelato. '+(selected.length?'Selecciona las que quieras vender.':'Añade una capa de imagen compatible en Gelato para poder imprimir.'))
   }catch(e){if(seq.current===n)setNote(e.message||'No se pudo consultar la plantilla.')}
   finally{if(seq.current===n)setWorking(false)}
  }
- useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null);setIds([]);setRates({});setNote('');setWorking(false)}return()=>{seq.current++}},[current,verticalPaper,resetKey])
+ useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null);setLoadedRevision('');setIds([]);setRates({});setNote('');setWorking(false)}return()=>{seq.current++}},[current,revision,category])
  let selected=[],error=''
  if(plan)try{selected=selectedTemplateVariants(plan,ids)}catch(e){error=e.message}
- useEffect(()=>{onChange(plan&&selected.length&&!working?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates])
+ useEffect(()=>{onChange(plan?.id===current&&loadedRevision===revision&&selected.length&&!working&&!syncing&&!saving&&!libraryError?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates,current,loadedRevision,revision,syncing,saving,libraryError])
  async function cost(){
   if(!selected.length)return
   const n=++seq.current;setRates({});setWorking(true);setNote('Consultando costes de fabricación y envío a España.')
@@ -66,18 +77,33 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
  }
  useEffect(()=>{if(!plan||!selected.length)return;const n=seq.current;const timer=setTimeout(()=>{if(seq.current===n)cost()},400);return()=>clearTimeout(timer)},[plan,ids])
  const group=plan?.variants.find(v=>ids.includes(v.id))
- const slot=modelSlot(group||plan?.variants.find(v=>v.compatible),verticalPaper)
- const preset=models?.[slot]
+ const slot=variantSlot(group||plan?.variants.find(v=>v.compatible))
+ const preset=models[slot]
  async function saveModel(reset){
   setSaving(true)
   try{
    if(!reset)makeModel(slot,plan,ids)
    const {model}=await request({action:'saveGelatoModel',slot,templateId:reset?null:plan.id,ids})
-   setModels(prev=>({...prev,[slot]:model}))
-   setChosen(slot)
-   if(reset)refresh(v=>v+1)
-   message(reset?'Modelo inicial restaurado. Pulsa de nuevo la categoría.':'Modelo guardado para futuros diseños en todos tus dispositivos. Los productos publicados no cambian.')
+   setLibrary(prev=>({...prev,models:{...prev.models,[slot]:model}}))
+   setChosen(plan.id)
+   message(reset?'Modelo habitual eliminado. Puedes elegir cualquier plantilla actual.':'Modelo guardado para futuros diseños en todos tus dispositivos. Los productos publicados no cambian.')
   }catch(e){message(e.message)}finally{setSaving(false)}
+ }
+ async function importTemplate(value=input){
+  const id=templateIdFromInput(value)
+  if(!id){message('Pega el ID de la plantilla o su enlace de edición de Gelato.');return}
+  setSaving(true);message('')
+  try{
+   const {template}=await request({action:'gelatoRegisterTemplate',templateId:id})
+   // A registered template is checked again with the rest of the library.
+   const next=await syncLibrary()
+   if(!next?.templates.some(t=>t.id===template.id))throw Error('Gelato no confirmó la plantilla en la biblioteca. Actualiza la lista.')
+   setChosen(template.id);setInput('');message('Plantilla añadida y disponible en todos tus dispositivos.')
+  }catch(e){message(e.message)}finally{setSaving(false)}
+ }
+ async function pasteTemplate(){
+  try{const value=await navigator.clipboard.readText();if(!templateIdFromInput(value))throw Error();await importTemplate(value)}
+  catch{message('Pega el ID o el enlace en el campo de abajo.')}
  }
  const quoted=selected.filter(v=>rates[v.id])
  const cheapest=quoted.slice().sort((a,b)=>(rates[a.id].base+rates[a.id].shipping)-(rates[b.id].base+rates[b.id].shipping))[0]
@@ -85,34 +111,40 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
  function toggle(v){if(!ids.includes(v.id))onArea(v);else onArea(selected.find(other=>other.id!==v.id)||null);setRates({});setIds(prev=>prev.includes(v.id)?prev.filter(id=>id!==v.id):[...prev,v.id])}
  return <div className="studioPublishChecklist gelatoSetup">
   <h3>1 · Modelo de fabricación de Gelato</h3>
-  <div role="group" aria-label="Tipo de producto de Gelato" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{buttons.map(([key,label,id])=>{
-   const selected=current===(models?.[key]?.id||id)
-   return <button type="button" key={key} disabled={disabled||saving||!models} aria-pressed={selected} style={selected?{background:"#293b32",color:"#fff",borderColor:"#293b32"}:undefined} onClick={()=>{setChosen(selected?'':key)}}>{label}</button>
+  <div className="fnGuide">
+   <strong>Plantillas de Gelato</strong>
+   <p role="status">{syncing?'Actualizando tu biblioteca…':libraryError?libraryError:library?options.length+' plantillas verificadas'+(library.failed?' · '+library.failed+' sin confirmar':'')+(library.mode==='live'?' · lista sincronizada':' · IDs registrados y verificados'):'Abre esta sección para consultar Gelato.'}</p>
+   <button type="button" disabled={disabled||saving||working||syncing} onClick={syncLibrary}>Actualizar plantillas</button>
+   {' '}<a href="https://dashboard.gelato.com/templates/list" target="_blank" rel="noopener noreferrer">Abrir en Gelato ↗</a>
+   {library?.mode==='registered'&&<small>Gelato permite verificar plantillas por ID, pero no devuelve una lista completa. Las eliminadas desaparecen al actualizar. Para una nueva, copia su ID en Gelato y añádelo una vez aquí.</small>}
+   {library?.mode==='live'&&<small>Las altas, cambios y bajas de Gelato se consultan al abrir esta sección, al volver a Studio y automáticamente cada dos minutos.</small>}
+  </div>
+  <div role="group" aria-label="Tipo de producto de Gelato" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{buttons.map(([key,label])=>{
+   const available=options.filter(t=>t.slots.includes(key)&&t.compatible>0)
+   const selected=key===category||!!current&&options.find(t=>t.id===current)?.slots.includes(key)
+   return <button type="button" key={key} disabled={disabled||saving||syncing||!available.length} aria-pressed={selected} title={available.length?'':'No hay una plantilla compatible de este tipo en Gelato'} style={selected?{background:"#293b32",color:"#fff",borderColor:"#293b32"}:undefined} onClick={()=>setChosen(selected?'':key)}>{label}</button>
   })}</div>
-  <small role="status">{modelNote}</small>
-  <small>Pulsa de nuevo el tipo seleccionado para quitar la plantilla y conservar tu diseño.</small>
-  <label>Plantilla de producto<select disabled={disabled||saving||!models} value={options.some(o=>o.id===current)?current:''} onChange={e=>{setChosen(e.target.value);if(!e.target.value)onChange(null)}}><option value="">Sin plantilla · elige una opción</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-  <details><summary>Añadir plantilla de Gelato (papel, marco, taza, camiseta...)</summary>
-   <p>En Gelato, en Templates, crea una plantilla con el material que quieres vender (por ejemplo, papel mate económico), activa TODOS los tamaños y colores deseados, selecciona mockups y deja una zona de imagen por variante. Copia su ID, pégalo aquí y quedará guardada en este navegador. Crea otra plantilla para el marco. Se hace una sola vez.</p>
-   <a href="https://dashboard.gelato.com/templates/list" target="_blank" rel="noreferrer">Abrir Gelato → Templates</a>
-   <label>ID de plantilla<input value={input} onChange={e=>setInput(e.target.value)} placeholder="ID de Gelato" disabled={disabled||working}/></label>
-   <button type="button" disabled={disabled||working||!validTemplateId(input.trim())} onClick={()=>{const id=input.trim();if(id===current)consult(id);else setChosen(id)}}>Consultar y guardar plantilla</button>
+  {category&&candidates.length>1&&!current&&<small>Hay varias plantillas de este tipo. Elige la que prefieras.</small>}
+  <label>Plantilla de producto<select disabled={disabled||saving||syncing||!library||!!libraryError} value={current} onChange={e=>setChosen(e.target.value)}><option value="">Sin plantilla · elige una opción</option>{options.map(o=><option key={o.id} value={o.id}>{optionName(o)}</option>)}</select></label>
+  <details open={library?.mode==='registered'&&!options.length||undefined}><summary>Añadir plantilla por ID o enlace</summary>
+   <p>Crea la plantilla en Gelato, activa sus variantes y guarda una capa de imagen. En el menú de la plantilla pulsa Copiar ID de plantilla. Pégalo aquí.</p>
+   <button type="button" disabled={disabled||working||saving||syncing} onClick={pasteTemplate}>Pegar desde el portapapeles</button>
+   <label>ID o enlace de plantilla<input value={input} onChange={e=>setInput(e.target.value)} placeholder="ID o enlace de edición de Gelato" disabled={disabled||working||saving||syncing}/></label>
+   <button type="button" disabled={disabled||working||saving||syncing||!templateIdFromInput(input)} onClick={()=>importTemplate()}>Añadir plantilla</button>
   </details>
-  {current&&<button type="button" disabled={disabled||working} onClick={()=>consult(current)}>Actualizar plantilla</button>}
+  {modelNote&&<p role="status">{modelNote}</p>}
+  {current&&<button type="button" disabled={disabled||working||syncing||saving} onClick={()=>consult(current)}>Actualizar plantilla seleccionada</button>}
   <p role="status">{note}</p>
-  {!working&&!plan&&current&&note.includes('sin variantes')&&<div className="fnGuide">
-   <strong>{current===frameId?'Marco · 4 acabados':options.find(o=>o.id===current)?.name} · Revisa la plantilla</strong>
-   <ol><li><a href={current===frameId?'https://dashboard.gelato.com/e-commerce-product-wizard/edit-product-template/7f541e2a-eaa9-42cd-b847-401ddcab822f/e8960e3b-3de3-4d8c-8695-8522b7f9c6db':'https://dashboard.gelato.com/templates/list'} target="_blank" rel="noopener noreferrer">Abrir en Gelato ↗</a></li>
-   <li>Comprueba las medidas y que cada variante tenga una capa de imagen para la foto. Guarda los cambios en Gelato.</li>
-   <li>Vuelve aquí y pulsa Actualizar plantilla. Si usas otra plantilla, añade su ID arriba.</li></ol>
+  {!working&&!plan&&current&&note&&<div className="fnGuide">
+   <strong>Revisa la plantilla</strong><p>Comprueba en Gelato que la plantilla exista, tenga variantes y una capa de imagen por variante. Guarda los cambios y pulsa Actualizar plantillas.</p>
    <small>Tu diseño sigue aquí. No se ha creado ningún producto.</small>
   </div>}
   {plan&&<><h3>2 · Variantes y precios</h3><p><strong>{plan.name}</strong> · {ids.length} seleccionadas · {new Set(selected.map(areaKey)).size} archivos de impresión.</p>
   {slot&&<details className="fnGuide"><summary>Modelo habitual · {buttons.find(b=>b[0]===slot)?.[1]} {slot.endsWith('Vertical')?'vertical':''}</summary>
-   <p>{preset?preset.name+' · '+preset.variants.length+' variantes guardadas':'Usando la configuración inicial de la categoría como referencia.'}</p>
+   <p>{preset?preset.name+' · '+preset.variants.length+' variantes guardadas':'Selecciona y guarda las variantes que quieras reutilizar.'}</p>
    <p>Elige otra plantilla o marca las variantes que quieras repetir. Guarda solo si quieres que se usen en los próximos diseños. Puedes cambiar cada producto antes de publicarlo.</p>
    <button type="button" disabled={saving||disabled||working||!selected.length} onClick={()=>saveModel(false)}>Guardar este modelo y sus variantes</button>
-   {preset&&<button type="button" disabled={saving||disabled||working} onClick={()=>saveModel(true)}>Restablecer modelo inicial</button>}
+   {preset&&<button type="button" disabled={saving||disabled||working} onClick={()=>saveModel(true)}>Quitar modelo habitual</button>}
   </details>}
   {cheapest&&<div className="fnGuide"><strong>España · {quoted.length} de {selected.length} tarifas verificadas</strong>
    <p>Menor coste de la selección · {cheapest.title} · {eur(rates[cheapest.id].base+rates[cheapest.id].shipping)} con envío · {days(rates[cheapest.id])}</p>
@@ -123,11 +155,10 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
    {comparison.map((row,i)=><p key={i}>{row.title} · {eur(row.q.base+row.q.shipping)} · {days(row.q)}</p>)}
    <button type="button" onClick={()=>setComparison([])}>Cerrar comparación</button></details>}
   {plan.variants.length===1&&<p role="alert">Esta plantilla contiene una sola variante. Para crear varios tamaños, prepara una plantilla que los incluya en Gelato. No se inventan tamaños.</p>}
-  {plan.id===frameId&&<small>De menor a mayor · cuatro acabados listos para colgar. {vertical?'En vertical solo hay 13 × 18 cm (5 × 7″).':'Preselección horizontal · 13 × 18 cm (5 × 7″), A4, A3 y A2.'} Puedes cambiar la selección.</small>}
   {plan.variants.length>4&&<><label>Filtrar variantes sin cambiar la selección<input type="search" value={filter} placeholder="Ej. Black, 30x45, Horizontal" onChange={e=>setFilter(e.target.value)}/></label>
   <small>{plan.variants.filter(matches).length} visibles · {ids.length} seleccionadas en total</small>
   <button type="button" disabled={disabled||working||!ids.length} onClick={()=>{setRates({});setIds([]);onArea(null)}}>Quitar toda la selección</button></>}
-  <div className="gelatoVariants" style={{maxHeight:'55vh',overflowY:'auto'}}>{plan.variants.filter(matches).map(v=>{const q=rates[v.id],m=sourcePixels&&v.compatible?printMetrics(format,vertical,...sourcePixels,zoom,quality,{...metricsOptions,area:v,paper:v.finish!=='Other'}):null;return <div key={v.id} className="gelatoVariant"><label className="printPositionChoice"><input type="checkbox" checked={ids.includes(v.id)} disabled={disabled||working||!v.compatible||!!group&&(v.finish!==group.finish||v.area!==group.area)} onChange={()=>toggle(v)}/><span><strong>{v.title}</strong><small>{v.finish==='Print'?'Sin marco':v.finish==='Frame'?'Con marco':'Otro producto'}{v.compatible?' · '+Number(v.width.toFixed(1))+' × '+Number(v.height.toFixed(1))+' mm':' · Zona incompatible'}</small>{m&&<small>{Math.floor(m.effectiveDpi)} ppp reales</small>}</span></label>{v.compatible&&<button type="button" disabled={disabled||working} onClick={()=>onArea(v)}>Ver encuadre</button>}{q&&<small>Fabricación {eur(q.base)} · envío {eur(q.shipping)} · {days(q)} · venta orientativa <strong>{eur(recommendedPrice(q,"ES",600,undefined,selected.map(v=>rates[v.id])))}</strong></small>}{!working&&ids.includes(v.id)&&!q&&<small>Sin tarifa confirmada en España</small>}<details><summary>Referencia real del proveedor</summary><small style={{overflowWrap:'anywhere'}}>{v.uid}</small></details></div>})}</div>
+  <div className="gelatoVariants" style={{maxHeight:'55vh',overflowY:'auto'}}>{plan.variants.filter(matches).map(v=>{const q=rates[v.id],m=sourcePixels&&v.compatible?printMetrics(format,vertical,...sourcePixels,zoom,quality,{...metricsOptions,area:v,paper:v.finish!=='Other'}):null;return <div key={v.id} className="gelatoVariant"><label className="printPositionChoice"><input type="checkbox" checked={ids.includes(v.id)} disabled={disabled||working||!v.compatible||!!group&&(v.finish!==group.finish||v.area!==group.area||v.finish!=='Other'&&variantSlot(v)!==variantSlot(group))} onChange={()=>toggle(v)}/><span><strong>{v.title}</strong><small>{v.finish==='Print'?'Sin marco':v.finish==='Frame'?'Con marco':'Otro producto'}{v.compatible?' · '+Number(v.width.toFixed(1))+' × '+Number(v.height.toFixed(1))+' mm':' · Zona incompatible'}</small>{m&&<small>{Math.floor(m.effectiveDpi)} ppp reales</small>}</span></label>{v.compatible&&<button type="button" disabled={disabled||working} onClick={()=>onArea(v)}>Ver encuadre</button>}{q&&<small>Fabricación {eur(q.base)} · envío {eur(q.shipping)} · {days(q)} · venta orientativa <strong>{eur(recommendedPrice(q,"ES",600,undefined,selected.map(v=>rates[v.id])))}</strong></small>}{!working&&ids.includes(v.id)&&!q&&<small>Sin tarifa confirmada en España</small>}<details><summary>Referencia real del proveedor</summary><small style={{overflowWrap:'anywhere'}}>{v.uid}</small></details></div>})}</div>
   {error&&ids.length>0&&<p role="alert">{error}</p>}
   <button type="button" disabled={disabled||working||!selected.length} onClick={cost}>Consultar costes y precio estimado en España</button><small>La venta incluye envío, margen objetivo de 6 €, IVA estimado del 21 % y comisión estimada de Stripe. El importe de fabricación no es el precio final. En España se aplica el precio común de los modelos habituales de 170 g, tote y funda cuando hay tarifa confirmada. Si sube el coste, se ajusta para conservar el margen. El resto de países se calcula al crear el producto.</small>
   </>}

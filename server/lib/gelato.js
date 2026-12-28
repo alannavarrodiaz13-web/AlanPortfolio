@@ -43,13 +43,12 @@ export async function getGelatoTemplate(templateId) {
         Accept: "application/json",
         "X-API-KEY": getGelatoApiKey(),
       },
+      cache:"no-store",redirect:"error",signal:AbortSignal.timeout(8000)
     }
   );
 
   if (!response.ok) {
-    throw new Error(
-      `Gelato template request failed with status ${response.status}.`
-    );
+    throw Object.assign(new Error(`Gelato template request failed with status ${response.status}.`),{status:response.status});
   }
 
   return response.json();
@@ -66,3 +65,21 @@ export async function listStoreProducts(storeId) {
   if (!Array.isArray(products)) throw new Error("Unexpected store response");
   return products;
 }
+
+ // Some Gelato accounts may expose collection enumeration. The public API
+ // documents individual template lookup; never assume that the list exists.
+ export async function listGelatoTemplateIds(fetcher=fetch,apiKey=getGelatoApiKey()){
+  const ids=new Set()
+  for(let offset=0;offset<1000;offset+=100){
+   const url=new URL('/v1/templates',GELATO_API_URL)
+   url.searchParams.set('limit','100');url.searchParams.set('offset',String(offset))
+   const response=await fetcher(url,{headers:{Accept:'application/json','X-API-KEY':apiKey},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)})
+   if(!response.ok)return {ids:null,status:response.status}
+   const payload=await response.json().catch(()=>null)
+   const rows=Array.isArray(payload)?payload:payload?.templates
+   if(!Array.isArray(rows)||rows.some(t=>typeof t?.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(t.id)))return {ids:null,status:'unexpected'}
+   for(const t of rows){if(ids.has(t.id.toLowerCase()))return {ids:null,status:'pagination'};ids.add(t.id.toLowerCase())}
+   if(rows.length<100)return {ids:[...ids],status:200}
+  }
+  return {ids:null,status:'pagination'}
+ }

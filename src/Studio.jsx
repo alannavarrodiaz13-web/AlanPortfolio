@@ -73,7 +73,7 @@ export default function Studio({request}){
   const next=[...presets,entry];if(!savePresets(next)){info("No se pudo guardar la plantilla en este navegador.");return}
   setPresets(next);setPresetId(entry.id);setPresetName("");info("Plantilla de diseño guardada. No contiene la foto.")
  }
- function usePreset(id){
+ function applyDesignPreset(id){
   const m=presets.find(p=>p.id===id);if(!m)return
   pick(-1);setPresetId(m.id);setPreviewArea(null);size(m.format);if(validCustomFormat(m.custom))setCustom(m.custom);rotate(m.vertical);setShowFooter(m.showFooter);setLayoutMode(m.layoutMode);setMarginSide(m.marginSide);setMarginTop(m.marginTop);setMarginBottom(m.marginBottom);setFace(fonts.includes(m.face)?m.face:"Georgia");setCaption(fonts.includes(m.caption)?m.caption:"Arial");setCaps(!!m.caps);setTypeSize(m.typeSize||100)
  }
@@ -329,7 +329,7 @@ export default function Studio({request}){
  <div hidden={page!=="design"} className="studioPanel"><h2>Crear un diseño</h2>
  <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
- <h3>Foto y composición</h3><label>Plantilla de diseño<select value={presetId?"preset:"+presetId:String(id)} onChange={e=>{const v=e.target.value;if(v.startsWith("preset:"))usePreset(v.slice(7));else if(v==="-1"){pick(-1);setPresetId("");resetLayout()}else choose(+v)}}><option value="-1">Nuevo diseño sin plantilla</option>{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}{presets.map(p=><option key={p.id} value={"preset:"+p.id}>{p.name} · {presetTitle(p.format,p.custom)}</option>)}</select></label>
+ <h3>Foto y composición</h3><label>Plantilla de diseño<select value={presetId?"preset:"+presetId:String(id)} onChange={e=>{const v=e.target.value;if(v.startsWith("preset:"))applyDesignPreset(v.slice(7));else if(v==="-1"){pick(-1);setPresetId("");resetLayout()}else choose(+v)}}><option value="-1">Nuevo diseño sin plantilla</option>{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}{presets.map(p=><option key={p.id} value={"preset:"+p.id}>{p.name} · {presetTitle(p.format,p.custom)}</option>)}</select></label>
  <small>La plantilla de diseño guarda composición y medidas; la plantilla del proveedor define los productos y variantes que se fabrican.</small>
  <label>Foto original · {fileLabel}<input ref={fileInput} type="file" accept="image/*" onChange={e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=""}}/></label>
  <label>Medidas del diseño<select value={format} onChange={e=>newFormat(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}<option value="Custom">Medidas personalizadas (mm)</option></select></label>
@@ -362,7 +362,7 @@ export default function Studio({request}){
  <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Cambiar solo la imagen de una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
  <div className="fnNext"><button onClick={()=>go("design")}>← Diseño</button><button onClick={()=>go("publish")}>Fabricar y publicar →</button></div> </div><div hidden={page!=="publish"} className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
- {!external&&<GelatoSetup request={request} disabled={busy||pricing} defaultKind={kind} selection={gelatoSelection} onChange={setGelatoSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}
+ {!external&&<GelatoSetup request={request} active={page==='publish'} disabled={busy||pricing} defaultKind={kind} selection={gelatoSelection} onChange={setGelatoSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}
  {external&&<div className="supplierSetup">
  {provider==="Printify"&&<label>Tienda de Printify<select disabled={busy||supplierBusy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select></label>}
  <label>Producto base<select disabled={busy||supplierBusy||provider==="Printify"&&!shop||!models.length} value={model} onChange={e=>chooseModel(e.target.value)}><option value="">Selecciona modelo</option>{models.map(m=><option key={m.id} value={String(m.id)}>{m.name}</option>)}</select></label>
