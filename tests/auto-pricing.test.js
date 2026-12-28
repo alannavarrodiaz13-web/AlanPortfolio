@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {applyCountryQuotes,automatePrices,consultGelatoProduct} from '../src/autoPricing.js'
-import {priceBreakdown} from '../src/priceMath.js'
+import {priceBreakdown,recommendedPrice,targetPrice} from '../src/priceMath.js'
 import {countries,countryPrice} from '../src/countries.js'
 import {shopVariants} from '../src/catalog.js'
 
@@ -54,4 +54,31 @@ test('one framed product fetches both print and frame quotes without activating 
  const item={...p,variants:[p.variants[0]]};const seen=[]
  const result=await consultGelatoProduct({p:item,card:c,apply:true,request:async q=>{seen.push(q);return q.action==='quote'?{quotes:{a4:{base:900,shipping:300}}}:{rates:{'a4-Black':{base:2000,shipping:600,uid:'wrong-uid'}}}}})
  assert.equal(seen.length,24);assert.equal(result.applied,12);assert.equal(result.card.sale,undefined);assert.equal(result.card.frameES['a4-Black'],4500);assert.equal(result.card.frameRefs['a4-Black'],'existing-uid');assert.ok(result.unverified>0)
+})
+
+test('standard Spanish prices use the verified exact material and keep the minimum margin',()=>{
+ const uid='flat_a4-8x12-inch_170-gsm-65lb-coated-silk_4-0_hor'
+ const q={base:261,shipping:689,uid}
+ assert.equal(recommendedPrice(q,'ES'),1990)
+ assert.equal(recommendedPrice(q,'FR'),targetPrice(q.base,q.shipping,600))
+ assert.equal(recommendedPrice({...q,uid:uid.replace('170-gsm-65lb-coated-silk','250-gsm-100lb-uncoated-offwhite-archival')},'ES'),targetPrice(q.base,q.shipping,600))
+ assert.equal(recommendedPrice({...q,provider:'Printify'},'ES'),targetPrice(q.base,q.shipping,600))
+ assert.equal(recommendedPrice(q,'ES',700),targetPrice(q.base,q.shipping,700))
+ assert.equal(recommendedPrice({...q,base:undefined},'ES'),null)
+ const expensive={...q,base:1700}
+ const updated=recommendedPrice(expensive,'ES')
+ assert.ok(updated>1990&&priceBreakdown(updated,expensive.base,expensive.shipping).profit>=600)
+})
+test('all verified wooden frame colours share the highest safe standard price',()=>{
+ const uid='framed_poster_mounted_130x180-mm-5x7-inch_white_wood_w12xt22-mm_plexiglass_130x180-mm-5r_170-gsm-65lb-coated-silk_4-0_hor'
+ const white={uid,base:1303,shipping:663},natural={uid:uid.replace('white','natural'),base:1370,shipping:663}
+ const black={uid:uid.replace('white','black'),base:1600,shipping:663}
+ const p=recommendedPrice(white,'ES',600,undefined,[white,natural,black])
+ assert.equal(recommendedPrice(natural,'ES',600,undefined,[white,natural,black]),p)
+ assert.ok(priceBreakdown(p,black.base,black.shipping).profit>=600)
+ assert.equal(recommendedPrice(white,'ES',600,undefined,[white,natural]),3290)
+ const c={...card,views:[view('Frame')],providers:{},disabled:[],prices:{},frameRefs:{},frameMode:'linked'}
+ const r=applyCountryQuotes(c,[{id:'white'},{id:'natural'}],'ES',{white,natural},{},true)
+ assert.equal(r.card.prices.white,3290)
+ assert.equal(r.card.prices.natural,3290)
 })
