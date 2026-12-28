@@ -72,3 +72,29 @@ test('verified cheaper paper leads to cheaper customer pricing while maintaining
  assert.ok(priceBreakdown(print,900,410).profit>=600)
  assert.ok(priceBreakdown(frame,1800,650).profit>=600)
 })
+
+import {publishPendingGelato} from '../src/pendingGelato.js'
+import {countryPrice} from '../src/countries.js'
+import {pricePatch} from '../src/priceMath.js'
+for(const [title,ref,w,h,finish] of [
+ ['Print','flat_a4_standard',218,305,'Print'],['Frame','framed_a4_black',218,305,'Frame'],
+ ['Case','case_phone',80,160,'Other'],['Tote','bag_canvas',300,350,'Other'],
+ ['Shirt','shirt_cotton',280,350,'Other'],['Mug','mug_white',200,90,'Other']
+])test('Simulated creation, pricing and manual edit · '+title,async()=>{
+ const source={id:uid(81),variants:[variant(2,w,h,ref,title)]}
+ const plan=templatePlan(source,source.id),pathname='field/'+uid(82)+'.png'
+ const selected=templateFiles(plan,[{id:uid(2),width:w,height:h,pathname}])
+ const payload=gelatoCreationPayload(plan,selected,title,new Map([[pathname,'https://example.test/print.png']]))
+ assert.equal(selected[0].finish,finish)
+ assert.equal(payload.variants[0].templateVariantId,uid(2))
+ const id=uid(83),vid=uid(84),item={id,title,status:'active',photos:['photo'],variants:[{id:vid,title,connectionStatus:'connected'}]}
+ let saved={revision:'first',cards:{[id]:{title,hidden:false,disabled:[],views:[{kind:finish==='Print'?'Print':'Mockup'}]}}}
+ const result=await publishPendingGelato({id,data:{...saved,items:[item]},request:async q=>{
+  if(q.action==='shopSave'){assert.equal(q.revision,saved.revision);saved={revision:saved.revision+'x',cards:q.cards};return saved}
+  assert.equal(q.action,'quote');return {quotes:{[vid]:{base:261,shipping:q.country==='ES'?689:900}}}
+ }})
+ assert.equal(result.applied,12);assert.equal(result.sale,true)
+ const card=saved.cards[id],edit={...card,...pricePatch(card,'ES',vid,'',2100)}
+ assert.equal(countryPrice(card,'ES',vid),1941);assert.equal(countryPrice(edit,'ES',vid),2100)
+ assert.equal(countryPrice(edit,'FR',vid),countryPrice(card,'FR',vid))
+})

@@ -26,7 +26,7 @@ export async function publishPendingGelato({data,id,request,onProgress=()=>{},on
  }
  const current=cards[id],enabled=shopVariants(item,current).filter(v=>!current.disabled.includes(v.id))
  const priced=enabled.some(v=>deliveryPrices(current,v.id,'').length||['Black','White','Natural wood','Dark wood'].some(f=>deliveryPrices(current,v.id,f).length))
- return {applied,unverified,failed,complete:!!priced&&!failed,sale:current.sale===true,title:current.title,priced}
+ return {applied,unverified,failed,complete:!!priced&&(!failed||current.sale===false),sale:current.sale===true,title:current.title,priced}
 }
 
 // Each pending ID has its own retry budget and result. A failed or slow old

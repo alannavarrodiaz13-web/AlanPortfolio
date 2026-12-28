@@ -126,7 +126,7 @@ export default function Studio({request}){
   try{
    const data=await fetchShop({editor:true,request})
    const result=await publishPendingGelato({data,id,request,onProgress:setProgress,onSpain:r=>setPriceNote(r.applied?`${r.applied} precios de España publicados. Consultando el resto de países…`:'España: no hay precios nuevos verificados. Consultando el resto de países…')})
-   const message=result.applied+" precios publicados · "+result.unverified+" tarifas no verificadas (sin cambios)"+(result.failed?" · "+result.failed+" consultas fallidas":"")
+   const message=result.title+" · "+result.applied+" precios publicados · "+result.unverified+" tarifas no verificadas (sin cambios)"+(result.failed?" · "+result.failed+" consultas fallidas":"")
    setPriceNote(message+(result.unverified?". Revisa los casos pendientes en Editar tienda.":"."))
    return result
   }catch(e){setPriceNote("No se pudieron publicar los precios: "+e.message);throw e}
@@ -143,7 +143,7 @@ export default function Studio({request}){
     await checkPendingGelato({ids:pendingRef.current,attempts,request,price:runAutomatic,canContinue:()=>active&&!busyRef.current&&!pricingRunning.current,onOutcome:(id,outcome)=>{
      if(!active)return
      const r=outcome.result
-     const message=r?`${r.title}: ${r.applied} precios nuevos. ${r.sale&&r.priced?'La venta está activa para las variantes con precio.':r.priced?'Hay precios, pero la venta está pausada.':'Todavía no hay tarifas verificadas.'}${r.failed?' Quedan consultas fallidas.':''}`:outcome.message
+     const message=r?`${r.title}: ${r.applied} precios nuevos. ${r.sale&&r.priced?'La venta está activa para las variantes con precio.':r.priced?'Venta pausada. Para vender, marca Permitir comprar en Editar tienda y pulsa Publicar cambios.':'Todavía no hay tarifas verificadas.'}${r.failed?' Quedan consultas fallidas.':''}`:outcome.message
      setPendingNotes(prev=>({...prev,[id]:message}));notify(message)
      if(r?.complete)track(id,true)
     }})

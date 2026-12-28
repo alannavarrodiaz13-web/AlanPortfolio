@@ -22,9 +22,10 @@ export async function quote(productId,res,country="ES",variantId){
   const variants=p.variants.filter(v=>(!variantId||v.id===variantId)&&v.productUid&&(!v.connectionStatus||v.connectionStatus==="connected"))
   const uids=[...new Set(variants.map(v=>v.productUid))]
   if(!uids.length)throw Error("Sin variantes")
-  const costs=await pricing(uids,country)
+  const issues=[]
+  const costs=await pricing(uids,country,issues)
   const quotes=Object.fromEntries(variants.filter(v=>costs[v.productUid]).map(v=>[v.id,costs[v.productUid]]))
-  if(!Object.keys(quotes).length)throw Error("Sin tarifa")
+  if(!Object.keys(quotes).length&&issues.length)throw Error("Consulta incompleta")
   return res.json({quotes})
  }catch{return res.status(502).json({error:"Gelato no ha devuelto tarifas."})}
 }
@@ -76,7 +77,7 @@ export async function estimateDelivery(query){
  const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:[{productUid:uid,quantities:[1]}]})
  return gelatoDelivery(freight,uid)
 }
-export async function pricing(uids,country){
+export async function pricing(uids,country,issues=[]){
   const freight=await gelato("https://shipment.gelatoapis.com/v1/prices:search",{country,currency:"EUR",isPrivate:true,products:uids.map(productUid=>({productUid,quantities:[1]}))})
   const costs={}
   const queue=uids.slice()
@@ -90,7 +91,7 @@ export async function pricing(uids,country){
      const rows=await gelato("https://product.gelatoapis.com/v3/products/"+encodeURIComponent(uid)+"/prices?country="+country+"&currency=EUR")
      const price=rows.find(r=>r.country===country&&r.currency==="EUR"&&r.quantity===1)?.price
      if(Number.isFinite(price)&&price>0)costs[uid]={base:Math.ceil(price*100),shipping:Math.ceil(shipping*100),uid,delivery:gelatoDelivery(freight,uid)}
-    }catch{continue}
+    }catch{issues.push(uid);continue}
    }
   }
   await Promise.all(Array.from({length:5},worker))

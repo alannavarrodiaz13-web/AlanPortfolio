@@ -10,6 +10,20 @@ const countryName=code=>new Intl.DisplayNames(["es"],{type:"region"}).of(code)||
 const frameNames={Black:"Negro",White:"Blanco","Natural wood":"Madera natural","Dark wood":"Madera oscura"};
 const money=n=>Number.isFinite(n)?euros(n):"—";
 const toCents=value=>value.trim()===""?null:Math.round(Number(value.replace(",","."))*100);
+function CompareSupplier({provider,quote,fees,goal,country}){
+ const [base,setBase]=useState(""),[shipping,setShipping]=useState("")
+ const b=toCents(base),s=toCents(shipping),other=provider==="Gelato"?"Printify":"Gelato"
+ const valid=Number.isSafeInteger(b)&&b>0&&Number.isSafeInteger(s)&&s>=0
+ const diff=valid&&quote?quote.base+quote.shipping-b-s:null
+ return <details><summary>Comparar con {other} · {countryName(country)}</summary>
+ <p>Busca el mismo tamaño, material y acabado en <a href="https://dashboard.gelato.com/" target="_blank" rel="noreferrer">Gelato</a> o <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Printify</a>. Introduce los costes de una unidad en euros. Esta simulación no cambia la ficha.</p>
+ <label>Fabricación en {other} (€)<input inputMode="decimal" value={base} onChange={e=>setBase(e.target.value)}/></label>
+ <label>Envío estándar (€)<input inputMode="decimal" value={shipping} onChange={e=>setShipping(e.target.value)}/></label>
+ <p>{provider} · {quote?money(quote.base+quote.shipping):"Sin costes disponibles"}</p>
+ {valid&&<><p>{other} · {money(b+s)} · Venta sugerida para ganar {goal} € · {money(targetPrice(b,s,Math.round(goal*100),fees))}</p>
+ {diff!==null&&<strong>{diff===0?"Mismo coste":(diff>0?other:provider)+" cuesta "+money(Math.abs(diff))+" menos por unidad"}</strong>}</>}
+ </details>
+}
 function PriceInput({amount,onSave}){
  const [value,setValue]=useState(amount===undefined?"":(amount/100).toFixed(2));
  return <div className="priceAdjust"><label>Precio final (€, envío incluido)<input inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} placeholder="Sin venta"/></label><button type="button" onClick={()=>onSave(toCents(value))}>Guardar precio en borrador</button>{amount!==undefined&&<button type="button" onClick={()=>onSave(null)}>Desactivar este precio</button>}</div>;
@@ -147,6 +161,9 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   {frameMismatch&&!external&&<p role="alert">La referencia de Gelato para este país difiere de la guardada. No se aplica automáticamente para evitar cambiar el marco de otros países.</p>}
   {!external&&frame&&!verifiedFrame&&<p>Sin referencia de marco verificada: consulta Gelato antes de activar la venta.</p>}
   <h3 aria-live="polite">Desglose · {countryName(country)}</h3>
+  <CompareSupplier key={[country,id,frame,provider].join('|')} {...{provider,quote,fees,goal,country}}/>
+  {!quote&&!loadingGelato&&!loadingAll&&!loadingPrintify&&<p>{labelOf(variant)} · {countryName(country)}. {countryPrice(card,country,id,frame)?"Se conserva el precio guardado.":"Sin precio guardado para esta opción."} Revisa las otras medidas en Tamaño / modelo.</p>}
+  {visible.length>1&&visible.length<=8&&<div>{visible.map(v=>{const amount=countryPrice(card,country,v.id,isLinkedPrint(v.id)?'':frame);return amount?<button type="button" key={v.id} aria-pressed={id===v.id} onClick={()=>{select(v.id);setStatus("")}}>{labelOf(v)} · {money(amount)}</button>:null})}</div>}
   <p>{loadingGelato||loadingPrintify||loadingAll?'Consultando costes…':quote?.manual?'Costes manuales para este país.':quote?'Tarifa de '+provider+' para '+countryName(country)+'. Algunos destinos tienen los mismos costes.':'Sin tarifa verificada para este destino.'}</p>
   <div className="pricingMetrics" key={[country,id,frame].join('|')}><div><small>Venta (envío incluido)</small><strong>{money(amount)}</strong></div><div><small>Coste de fabricación</small><strong>{quote?money(quote.base):"-"}</strong></div><div><small>Envío estándar</small><strong>{quote?money(quote.shipping):"-"}</strong></div><div className={estimate?.profit<0?"negativeProfit":"profitMetric"}><small>Beneficio estimado</small><strong>{estimate?money(estimate.profit):"-"}</strong>{estimate&&<small>{estimate.percent.toFixed(1)} % del precio</small>}</div></div>
   {quote?.delivery&&<p>Entrega estimada por Gelato (fabricación y transporte): {quote.delivery.min}–{quote.delivery.max} días. No garantizado.</p>}
