@@ -399,7 +399,7 @@ return ( <div onClickCapture={e=>{
             <p>
               I'm Alan, a 17-year-old student and photographer based in
               Barcelona. I'm passionate about nature, travelling and
-              discoveringnew places, always looking for new stories and
+              discovering new places, always looking for new stories and
               moments to capture.
               I love creating things and exploring different forms of
               visual art, from photography and editing to experimenting
