@@ -4,7 +4,7 @@ import {recommendedPrice} from './priceMath.js'
 import {printMetrics} from './printResolution.js'
 import {variantSlot,restoreModel,defaultTemplateVariants,makeModel,templateIdFromInput} from './gelatoModels.js'
 const eur=n=>Number.isFinite(n)?(n/100).toFixed(2)+' €':'-'
-export default function GelatoSetup({request,active,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions}){
+export default function GelatoSetup({request,active,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions,scope,metricsForArea}){
  const [chosen,setChosen]=useState(null),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[loadedRevision,setLoadedRevision]=useState(''),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
  const seq=useRef(0),libraryBusy=useRef(false),syncTime=useRef(0)
  const [library,setLibrary]=useState(null),[syncing,setSyncing]=useState(false),[libraryError,setLibraryError]=useState(''),[modelNote,message]=useState('')
@@ -12,13 +12,15 @@ export default function GelatoSetup({request,active,disabled,defaultKind,selecti
  const options=library?.templates||[],models=library?.models||{}
  const verticalPaper=defaultKind==='portrait'||vertical
  const paperSlot=verticalPaper?'PrintVertical':'Print',frameSlot=verticalPaper?'FrameVertical':'Frame'
- const buttons=[[paperSlot,'Lámina'],[frameSlot,'Marco'],['Tote','Tote'],['Case','Funda']]
- const initial=defaultKind==='landscape'||defaultKind==='portrait'?paperSlot:defaultKind
+ const allButtons=[[paperSlot,'Lámina'],[frameSlot,'Marco'],['Tote','Tote'],['Case','Funda']]
+ const buttons=scope?allButtons.filter(([slot])=>slot===(scope==='Frame'?frameSlot:paperSlot)):allButtons
+ const eligibleOptions=scope?options.filter(t=>t.slots.includes(scope==='Frame'?frameSlot:paperSlot)&&t.compatible>0):options
+ const initial=scope?(scope==='Frame'?frameSlot:paperSlot):defaultKind==='landscape'||defaultKind==='portrait'?paperSlot:defaultKind
  const activeButton=buttons.find(([slot])=>slot===(chosen??initial))
- const category=activeButton?.[0]
+ const category=scope?(scope==='Frame'?frameSlot:paperSlot):activeButton?.[0]
  const candidates=category?options.filter(t=>t.slots.includes(category)&&t.compatible>0):[]
  const preferred=candidates.find(t=>t.id===models[category]?.id)
- const current=category?(preferred?.id||(candidates.length===1?candidates[0].id:'')):(options.some(t=>t.id===chosen)?chosen:'')
+ const current=scope&&chosen===''?'':eligibleOptions.some(t=>t.id===chosen)?chosen:category?(preferred?.id||(candidates.length===1?candidates[0].id:'')):(eligibleOptions.some(t=>t.id===chosen)?chosen:'')
  const revision=options.find(t=>t.id===current)?.revision||''
  const [filter,setFilter]=useState('')
  const matches=v=>!filter||v.title.toLowerCase().includes(filter.trim().toLowerCase())
@@ -68,7 +70,7 @@ export default function GelatoSetup({request,active,disabled,defaultKind,selecti
  useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null);setLoadedRevision('');setIds([]);setRates({});setNote('');setWorking(false)}return()=>{seq.current++}},[current,revision,category])
  let selected=[],error=''
  if(plan)try{selected=selectedTemplateVariants(plan,ids)}catch(e){error=e.message}
- useEffect(()=>{onChange(plan?.id===current&&loadedRevision===revision&&selected.length&&!working&&!syncing&&!saving&&!libraryError?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates,current,loadedRevision,revision,syncing,saving,libraryError])
+ useEffect(()=>{onChange(plan?.id===current&&loadedRevision===revision&&selected.length&&(!scope||selected.every(v=>variantSlot(v)===category))&&!working&&!syncing&&!saving&&!libraryError?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates,current,loadedRevision,revision,syncing,saving,libraryError])
  async function cost(){
   if(!selected.length)return
   const n=++seq.current;setRates({});setWorking(true);setNote('Consultando costes de fabricación y envío a España.')
@@ -110,7 +112,7 @@ export default function GelatoSetup({request,active,disabled,defaultKind,selecti
  const days=q=>q?.delivery? q.delivery.min+'–'+q.delivery.max+' días estimados':'Plazo sin confirmar'
  function toggle(v){if(!ids.includes(v.id))onArea(v);else onArea(selected.find(other=>other.id!==v.id)||null);setRates({});setIds(prev=>prev.includes(v.id)?prev.filter(id=>id!==v.id):[...prev,v.id])}
  return <div className="studioPublishChecklist gelatoSetup">
-  <h3>1 · Modelo de fabricación de Gelato</h3>
+  <h3>{scope==='Print'?'Lámina sin marco · Gelato':scope==='Frame'?'Lámina con marco · Gelato':'1 · Modelo de fabricación de Gelato'}</h3>
   <div className="fnGuide">
    <strong>Plantillas de Gelato</strong>
    <p role="status">{syncing?'Actualizando tu biblioteca…':libraryError?libraryError:library?options.length+' plantillas verificadas'+(library.failed?' · '+library.failed+' sin confirmar':'')+(library.mode==='live'?' · lista sincronizada':' · IDs registrados y verificados'):'Abre esta sección para consultar Gelato.'}</p>
@@ -119,13 +121,14 @@ export default function GelatoSetup({request,active,disabled,defaultKind,selecti
    {library?.mode==='registered'&&<small>Gelato permite verificar plantillas por ID, pero no devuelve una lista completa. Las eliminadas desaparecen al actualizar. Para una nueva, copia su ID en Gelato y añádelo una vez aquí.</small>}
    {library?.mode==='live'&&<small>Las altas, cambios y bajas de Gelato se consultan al abrir esta sección, al volver a Studio y automáticamente cada dos minutos.</small>}
   </div>
-  <div role="group" aria-label="Tipo de producto de Gelato" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{buttons.map(([key,label])=>{
+  <div hidden={!!scope} role="group" aria-label="Tipo de producto de Gelato" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{buttons.map(([key,label])=>{
    const available=options.filter(t=>t.slots.includes(key)&&t.compatible>0)
    const selected=key===category||!!current&&options.find(t=>t.id===current)?.slots.includes(key)
    return <button type="button" key={key} disabled={disabled||saving||syncing||!available.length} aria-pressed={selected} title={available.length?'':'No hay una plantilla compatible de este tipo en Gelato'} style={selected?{background:"#293b32",color:"#fff",borderColor:"#293b32"}:undefined} onClick={()=>setChosen(selected?'':key)}>{label}</button>
   })}</div>
+  {scope&&library&&!eligibleOptions.length&&<p>No hay una plantilla de este acabado y orientación. Créala en Gelato y añade su ID.</p>}
   {category&&candidates.length>1&&!current&&<small>Hay varias plantillas de este tipo. Elige la que prefieras.</small>}
-  <label>Plantilla de producto<select disabled={disabled||saving||syncing||!library||!!libraryError} value={current} onChange={e=>setChosen(e.target.value)}><option value="">Sin plantilla · elige una opción</option>{options.map(o=><option key={o.id} value={o.id}>{optionName(o)}</option>)}</select></label>
+  <label>Plantilla de producto<select disabled={disabled||saving||syncing||!library||!!libraryError} value={current} onChange={e=>setChosen(e.target.value)}><option value="">Sin plantilla · elige una opción</option>{eligibleOptions.map(o=><option key={o.id} value={o.id}>{optionName(o)}</option>)}</select></label>
   <details open={library?.mode==='registered'&&!options.length||undefined}><summary>Añadir plantilla por ID o enlace</summary>
    <p>Crea la plantilla en Gelato, activa sus variantes y guarda una capa de imagen. En el menú de la plantilla pulsa Copiar ID de plantilla. Pégalo aquí.</p>
    <button type="button" disabled={disabled||working||saving||syncing} onClick={pasteTemplate}>Pegar desde el portapapeles</button>
@@ -158,7 +161,7 @@ export default function GelatoSetup({request,active,disabled,defaultKind,selecti
   {plan.variants.length>4&&<><label>Filtrar variantes sin cambiar la selección<input type="search" value={filter} placeholder="Ej. Black, 30x45, Horizontal" onChange={e=>setFilter(e.target.value)}/></label>
   <small>{plan.variants.filter(matches).length} visibles · {ids.length} seleccionadas en total</small>
   <button type="button" disabled={disabled||working||!ids.length} onClick={()=>{setRates({});setIds([]);onArea(null)}}>Quitar toda la selección</button></>}
-  <div className="gelatoVariants" style={{maxHeight:'55vh',overflowY:'auto'}}>{plan.variants.filter(matches).map(v=>{const q=rates[v.id],m=sourcePixels&&v.compatible?printMetrics(format,vertical,...sourcePixels,zoom,quality,{...metricsOptions,area:v,paper:v.finish!=='Other'}):null;return <div key={v.id} className="gelatoVariant"><label className="printPositionChoice"><input type="checkbox" checked={ids.includes(v.id)} disabled={disabled||working||!v.compatible||!!group&&(v.finish!==group.finish||v.area!==group.area||v.finish!=='Other'&&variantSlot(v)!==variantSlot(group))} onChange={()=>toggle(v)}/><span><strong>{v.title}</strong><small>{v.finish==='Print'?'Sin marco':v.finish==='Frame'?'Con marco':'Otro producto'}{v.compatible?' · '+Number(v.width.toFixed(1))+' × '+Number(v.height.toFixed(1))+' mm':' · Zona incompatible'}</small>{m&&<small>{Math.floor(m.effectiveDpi)} ppp reales</small>}</span></label>{v.compatible&&<button type="button" disabled={disabled||working} onClick={()=>onArea(v)}>Ver encuadre</button>}{q&&<small>Fabricación {eur(q.base)} · envío {eur(q.shipping)} · {days(q)} · venta orientativa <strong>{eur(recommendedPrice(q,"ES",600,undefined,selected.map(v=>rates[v.id])))}</strong></small>}{!working&&ids.includes(v.id)&&!q&&<small>Sin tarifa confirmada en España</small>}<details><summary>Referencia real del proveedor</summary><small style={{overflowWrap:'anywhere'}}>{v.uid}</small></details></div>})}</div>
+  <div className="gelatoVariants" style={{maxHeight:'55vh',overflowY:'auto'}}>{plan.variants.filter(matches).map(v=>{const q=rates[v.id],m=sourcePixels&&v.compatible?(metricsForArea?metricsForArea(v):printMetrics(format,vertical,...sourcePixels,zoom,quality,{...metricsOptions,area:v,paper:v.finish!=='Other'})):null;return <div key={v.id} className="gelatoVariant"><label className="printPositionChoice"><input type="checkbox" checked={ids.includes(v.id)} disabled={disabled||working||!v.compatible||!!scope&&variantSlot(v)!==category||!!group&&(v.finish!==group.finish||v.area!==group.area||v.finish!=='Other'&&variantSlot(v)!==variantSlot(group))} onChange={()=>toggle(v)}/><span><strong>{v.title}</strong><small>{v.finish==='Print'?'Sin marco':v.finish==='Frame'?'Con marco':'Otro producto'}{v.compatible?' · '+Number(v.width.toFixed(1))+' × '+Number(v.height.toFixed(1))+' mm':' · Zona incompatible'}</small>{m&&<small>{Math.floor(m.effectiveDpi)} ppp reales</small>}</span></label>{v.compatible&&<button type="button" disabled={disabled||working} onClick={()=>onArea(v)}>Ver encuadre</button>}{q&&<small>Fabricación {eur(q.base)} · envío {eur(q.shipping)} · {days(q)} · venta orientativa <strong>{eur(recommendedPrice(q,"ES",600,undefined,selected.map(v=>rates[v.id])))}</strong></small>}{!working&&ids.includes(v.id)&&!q&&<small>Sin tarifa confirmada en España</small>}<details><summary>Referencia real del proveedor</summary><small style={{overflowWrap:'anywhere'}}>{v.uid}</small></details></div>})}</div>
   {error&&ids.length>0&&<p role="alert">{error}</p>}
   <button type="button" disabled={disabled||working||!selected.length} onClick={cost}>Consultar costes y precio estimado en España</button><small>La venta incluye envío, margen objetivo de 6 €, IVA estimado del 21 % y comisión estimada de Stripe. El importe de fabricación no es el precio final. En España se aplica el precio común de los modelos habituales de 170 g, tote y funda cuando hay tarifa confirmada. Si sube el coste, se ajusta para conservar el margen. El resto de países se calcula al crear el producto.</small>
   </>}

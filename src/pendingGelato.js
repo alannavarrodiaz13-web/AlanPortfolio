@@ -42,7 +42,7 @@ export async function checkPendingGelato({ids,attempts,request,price,onOutcome,c
   if(!canContinue())break
   if(state==='active'){
    attempts.set(id,maxAttempts)
-   try{onOutcome(id,{state:'priced',result:await price(id)})}catch(e){onOutcome(id,{state:'error',message:e.message})}
+   try{onOutcome(id,{state:'priced',result:await price(id)})}catch(e){if(e.retryable){attempts.set(id,count+1);onOutcome(id,{state:'waiting',message:e.message})}else onOutcome(id,{state:'error',message:e.message})}
   }else if(/error|fail/i.test(state||'')){attempts.set(id,maxAttempts);onOutcome(id,{state:'error',message:'Gelato indica un error de publicación. Revisa el producto en Gelato.'})}
   else if(count+1===maxAttempts)onOutcome(id,{state:'waiting',message:'Gelato aún está procesando el producto.'})
  }

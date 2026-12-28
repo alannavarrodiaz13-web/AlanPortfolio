@@ -14,7 +14,7 @@ export function normalizePaperCards(cards){
  return Object.fromEntries(Object.entries(cards).map(([id,c])=>{
   if(!c||!Array.isArray(c.views)||!c.views.some(v=>v.kind==="Print"))return [id,c]
   if(c.frameMode!=="linked"&&id!=="48c6cdda-c306-47bf-915f-1bfebe1a0aba")return [id,c]
-  return [id,{...c,frameMode:"linked",views:hasLinkedFinish(c,"Frame")?c.views:c.views.filter(v=>v.kind!=="Frame")}]
+  return [id,{...c,frameMode:"linked",views:c.nativeFrame===true||hasLinkedFinish(c,"Frame")?c.views:c.views.filter(v=>v.kind!=="Frame")}]
  }))
 }
 async function latest(){
@@ -76,7 +76,7 @@ function valid(c){
  (c.defaultPrint===undefined||c.defaultPrint===""||validId(c.defaultPrint)&&c.defaultPrint!=="manual-a5")&&
  (!c.defaultFrame||frameColours.includes(c.defaultFrame)&&!c.hiddenFrames?.includes(c.defaultFrame))&&
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
- (c.frameMode===undefined||c.frameMode==="linked")&&(c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
+ (c.pairPrintId===undefined||typeof c.pairPrintId==="string"&&/^[a-f0-9-]{36}$/i.test(c.pairPrintId))&&(c.nativeFrame===undefined||typeof c.nativeFrame==="boolean")&&(c.frameMode===undefined||c.frameMode==="linked")&&(c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
  Array.isArray(c.disabled)&&c.disabled.every(validId)&&Array.isArray(c.views)&&c.views.length>0&&c.views.length<=30&&
  c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&
  typeof v.models==='object'&&v.models&&!Array.isArray(v.models)&&Object.entries(v.models).every(([k,s])=>validId(k)&&source(s)))

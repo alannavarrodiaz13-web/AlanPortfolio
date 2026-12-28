@@ -8,7 +8,7 @@ const providers={
 export async function getPrintifyProduct(shop,product){
  if(!printifyRefValid(shop,product)||!process.env.PRINTIFY_API_TOKEN)throw Error("Printify connection unavailable")
  const response=await fetch("https://api.printify.com/v1/shops/"+shop+"/products/"+product+".json",{headers:{Authorization:"Bearer "+process.env.PRINTIFY_API_TOKEN,"User-Agent":"AlanPortfolio/1.0"},redirect:"error",signal:AbortSignal.timeout(10000)})
- if(!response.ok)throw Error("Printify "+response.status)
+ if(!response.ok){const e=Error("Printify "+response.status);e.status=response.status;throw e}
  const p=await response.json()
  if(String(p.id)!==product)throw Error("Wrong Printify product")
  return p

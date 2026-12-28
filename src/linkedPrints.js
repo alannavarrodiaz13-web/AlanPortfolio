@@ -43,7 +43,7 @@ export function removePrintLinks(card,productId){
  const removed=new Set(Object.entries(linkedPrints(card)).filter(([,l])=>l.productId===productId).map(([id])=>id))
  const clean=m=>Object.fromEntries(Object.entries(m||{}).filter(([id])=>!removed.has(id)))
  const printLinks=clean(linkedPrints(card))
- const views=card.frameMode==="linked"&&!hasLinkedFinish({printLinks},"Frame")&&card.views?.some(v=>v.kind==="Print")?card.views.filter(v=>v.kind!=="Frame"):card.views
+ const views=card.frameMode==="linked"&&!card.nativeFrame&&!hasLinkedFinish({printLinks},"Frame")&&card.views?.some(v=>v.kind==="Print")?card.views.filter(v=>v.kind!=="Frame"):card.views
  return {...(views?{views}:{}),...(removed.has(card.defaultPrint)?{defaultPrint:""}:{}),printLinks,prices:clean(card.prices),uk:clean(card.uk),international:Object.fromEntries(Object.entries(card.international||{}).map(([c,m])=>[c,clean(m)])),disabled:(card.disabled||[]).filter(id=>!removed.has(id))}
 }
 export async function collectLinkedQuotes(request,productId,card,country,printifyCache=new Map()){

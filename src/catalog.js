@@ -149,11 +149,12 @@ export async function fetchShop({preview=false,editor=false,request}={}){
  const [store,settings,privateStore]=await Promise.all([
   read("/api/gelato/products").catch(()=>null),read("/api/studio").catch(()=>null),editor&&request?request({action:"gelatoEditorProducts"}).catch(()=>null):null
  ])
- const imported=printifyItems(settings?.cards)
+ const deleted=new Set(privateStore?.deletedPrintify||[])
+ const imported=printifyItems(settings?.cards).filter(p=>!deleted.has(p.id))
  if(!Array.isArray(store?.products)&&!Array.isArray(privateStore?.products)&&!imported.length)throw Error("No se pudo consultar Gelato. Vuelve a intentarlo.")
  const gelatoItems=Array.isArray(privateStore?.products)?privateStore.products:store?.products||[]
  const items=products([...gelatoItems,...imported])
- if(settings?.cards&&typeof settings.revision==="string")return {items:orderItems(items,settings.order),...settings,gelatoUnavailable:!Array.isArray(store?.products)}
+ if(settings?.cards&&typeof settings.revision==="string")return {items:orderItems(items,settings.order),...settings,gelatoUnavailable:!Array.isArray(store?.products),supplierSyncIncomplete:editor&&(!Array.isArray(privateStore?.products)||!!privateStore?.unconfirmedPrintify?.length)}
  if(!preview)throw Error("Las fichas guardadas no están disponibles.")
  const visible=editor?items:items.filter(p=>previewIds.has(p.id))
  const cards=Object.fromEntries(visible.map(p=>{

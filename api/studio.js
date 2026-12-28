@@ -93,7 +93,17 @@ export default async function handler(req,res){
   try{return res.json(await activateExistingPrint(req.body.productId,fetch,getGelatoApiKey(),req.body.finish||'Print'))}catch(e){return res.status(400).json({error:e.message})}
  }
  if(action==="gelatoEditorProducts"){
-  try{return res.json({products:await gelatoStoreItems(true)})}catch{return res.status(502).json({error:"No se pudo consultar la lista completa de Gelato."})}
+  try{
+   const [products,settings]=await Promise.all([gelatoStoreItems(true),catalog()])
+   const imports=Object.entries(settings.cards||{}).filter(([id,c])=>validPrintifySnapshot(c?.printify,id))
+   const deleted=[],unconfirmed=[]
+   // Only authoritative not-found responses hide an imported record. Transient
+   // faults must not erase the saved card or interrupt existing orders.
+   for(let i=0;i<imports.length;i+=8)await Promise.all(imports.slice(i,i+8).map(async([id,c])=>{
+    try{await getPrintifyProduct(c.printify.shop,c.printify.product)}catch(e){if([404,410].includes(e.status))deleted.push(id);else unconfirmed.push(id)}
+   }))
+   return res.json({products,deletedPrintify:deleted,unconfirmedPrintify:unconfirmed})
+  }catch{return res.status(502).json({error:"No se pudo consultar la lista completa de Gelato."})}
  }
  if(action==="printifyImport"){
   try{const {shop,model}=req.body;const product=await getPrintifyProduct(shop,model);return res.json({product:printifySnapshot(shop,model,product)})}catch{return res.status(502).json({error:"No se pudo consultar el producto de Printify o no tiene variantes disponibles. Reintenta desde Studio."})}

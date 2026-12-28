@@ -2,10 +2,11 @@ import {listStoreProducts,getGelatoApiKey} from "../../server/lib/gelato.js"
 import {store} from "../../server/lib/field.js"
 export async function gelatoStoreItems(editor=false){
   const list=await listStoreProducts(store)
-  const products=await Promise.all(list.filter(p=>editor||p.status==="active"&&p.variants?.some(v=>v.connectionStatus==="connected")).map(async p=>{
+  const products=await Promise.all(list.filter(p=>!["deleted","removed","archived"].includes(String(p.status).toLowerCase())).filter(p=>editor||p.status==="active"&&p.variants?.some(v=>v.connectionStatus==="connected")).map(async p=>{
    let photos=[],images=[],details=[],status=p.status
    try{
     const r=await fetch("https://ecommerce.gelatoapis.com/v1/stores/"+store+"/products/"+encodeURIComponent(p.id),{headers:{"X-API-KEY":getGelatoApiKey()},signal:AbortSignal.timeout(4500)})
+    if([404,410].includes(r.status))return null
     if(r.ok){
      const data=await r.json()
      details=data.variants||[];status=data.status||status
@@ -13,6 +14,7 @@ export async function gelatoStoreItems(editor=false){
      photos=[...new Map(images.map(i=>[i.fileUrl.split("?")[0],i.fileUrl])).values()]
     }
    }catch{}
+   if(["deleted","removed","archived"].includes(String(status).toLowerCase()))return null
    if(!photos.length&&p.previewUrl?.startsWith("https://"))photos=[p.previewUrl]
    const candidates=(p.variants||[]).length?p.variants:details
    return {id:p.id,title:p.title,image:photos[0],photos,...(editor?{status}:{}),variants:candidates.filter(v=>editor||v.connectionStatus==="connected"||p.variants?.some(x=>x.id===v.id&&x.connectionStatus==="connected")).map(v=>{
@@ -23,7 +25,7 @@ export async function gelatoStoreItems(editor=false){
   }))
   // Active products without a provider mockup can be shown if the owner
   // adds their own image. Defaults keep these products hidden in Shop.
-  return editor?products:products.filter(p=>p.variants.length)
+  return products.filter(p=>p&&(editor||p.variants.length))
 }
 export default async function handler(req,res){
  if(req.method!=="GET")return res.status(405).end()

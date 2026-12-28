@@ -66,9 +66,14 @@ export default function StoreEditor({request,close,webCopy}){
   return ()=>window.removeEventListener("beforeunload",warn)
  },[dirty])
  function leave(){if(orderDirty&&!confirm("Tienes un orden sin guardar. Si sales, se perdera ese cambio de orden."))return;if(!dirty||confirm("Volver a Studio dejando el borrador sin publicar?"))close()}
+ useEffect(()=>{
+  if(dirty||busy||orderDirty)return
+  let active=true;const refresh=()=>{if(document.visibilityState!=="visible")return;fetchShop({editor:true,request}).then(latest=>{if(active)set(latest)}).catch(()=>{})}
+  window.addEventListener("focus",refresh);const timer=setInterval(refresh,120000);return()=>{active=false;window.removeEventListener("focus",refresh);clearInterval(timer)}
+ },[dirty,busy,orderDirty,request])
  const reconnect=<button onClick={()=>{notify("Conectando…");retry(n=>n+1)}}>Reintentar conexión</button>
  const p=data?.items.find(i=>i.id===id)||data?.items[0]
- if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
+ if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p>{reconnect}</main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]||views[0]
  const nativeFrame=!!(!p.printify&&!p.phone&&frameMatrix(p.variants))
@@ -82,7 +87,7 @@ export default function StoreEditor({request,close,webCopy}){
  async function refreshGelato(){
   lock(true);notify('Buscando productos nuevos de Gelato…')
   try{const latest=await fetchShop({preview:true,editor:true,request});if(latest.preview)throw Error('No se pudo consultar la lista completa.')
-   set({...data,items:latest.items});notify('Productos actualizados. Se conservan tus cambios.')
+   set(dirty?{...data,items:latest.items,supplierSyncIncomplete:latest.supplierSyncIncomplete}:latest);notify('Productos actualizados. Se conservan tus cambios.')
   }catch(e){notify(e.message)}finally{lock(false)}
  }
  async function importLinkedPrintify(shop,model){
@@ -242,7 +247,7 @@ export default function StoreEditor({request,close,webCopy}){
     <label>Producto<select value={p.id} onChange={e=>{pick(e.target.value);select(0);choose("");notify("")}}>
      {data.items.map(i=><option key={i.id} value={i.id}>{draft[i.id]?"• ":""}{i.title}</option>)}
     </select></label>
-    <button onClick={refreshGelato}>Actualizar productos de Gelato</button>
+    <button onClick={refreshGelato}>Actualizar productos de proveedores</button>{data.supplierSyncIncomplete&&<small>No se pudo verificar todo el catálogo. Las fichas guardadas se conservan; reintenta.</small>}
     <div className="site"><div className="fn-grid"><ProductCard catalog={{items:data.items,cards:{...data.cards,...draft}}} key={p.id} p={p} card={card} position={pos} select={i=>{if(!busy){select(i);setSection("views")}}} choice={variant?.id||choice} choose={choose} editor/></div></div>
     <p>{data.preview?"Vista de Gelato":card.hidden?"Oculto en Shop":"Vista previa"}{!data.preview&&" · Pulsa una vista para editarla. La primera será la portada."}</p>
    </div>
