@@ -3,7 +3,7 @@ import {readAutoQuotes,saveQuotes,consultGelatoProduct,consultPrintify,applyPrin
 import {shopVariants,finishes} from "./Shop";
 import {euros,labelOf,orderedPaperSizes} from "./catalog.js";
 import {countries,countryPrice} from "./countries.js";
-import {estimates,priceBreakdown,targetPrice,pricePatch} from "./priceMath.js";
+import {estimates,priceBreakdown,targetPrice,recommendedPrice,pricePatch} from "./priceMath.js";
 import {isLinkedPrint,collectLinkedQuotes,linkedProvider,linkedFinish} from './linkedPrints.js';
 
 const countryName=code=>new Intl.DisplayNames(["es"],{type:"region"}).of(code)||countries[code];
@@ -79,7 +79,9 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
  };
  const quote=quoteFor(country),raw=rates[country]?.[bucket]?.[frameKey];
  const manualKey=[country,id,frame,provider].join("|"),estimate=amount&&quote?priceBreakdown(amount,quote.base,quote.shipping,fees):null;
- const suggested=quote?targetPrice(quote.base,quote.shipping,Math.round(goal*100),fees):null;
+ const peers=visible.flatMap(v=>[quoteFor(country,v.id,''),...(!isLinkedPrint(v.id)&&framed?Object.keys(finishes).filter(f=>!card.hiddenFrames?.includes(f)).map(f=>quoteFor(country,v.id,f)):[])]);
+ const suggest=q=>recommendedPrice(q,country,Math.round(goal*100),fees,peers);
+ const suggested=quote?suggest(quote):null;
  const frameMismatch=!!(frame&&raw?.uid&&card.frameRefs?.[frameKey]&&raw.uid!==card.frameRefs[frameKey]);
  const verifiedFrame=external||!frame||!!card.frameRefs?.[frameKey]||!!quote?.uid;
  async function consult(){
@@ -139,7 +141,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   for(const v of visible)for(const f of frame?Object.keys(finishes):[""]){
    if(v.id==="manual-a5"&&!f||isLinkedPrint(v.id)&&f)continue;
    const q=quoteFor(country,v.id,f);if(!q||q.manual)continue;
-   const price=targetPrice(q.base,q.shipping,Math.round(goal*100),fees);if(!price)continue;
+   const price=suggest(q);if(!price)continue;
    next={...next,...pricePatch(next,country,v.id,f,price)};
    if(f&&q.uid){next.frameRefs={...next.frameRefs,[v.id+"-"+f]:q.uid};if(v.id==="manual-a5")next.providers={...next.providers,[v.id]:"Gelato"};}count++;
   }
@@ -151,7 +153,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   <h2>Precios, envíos y beneficio</h2>
   <p>Selecciona una variante y país. Consultar costes no modifica tus precios. Los importes se publican solo cuando pulses Publicar cambios.</p>
   {p.printify&&<div className="studioPublishChecklist"><strong>Tarifas automáticas de Printify</strong><p>Costes de fabricación y envío estándar de un artículo. Convertidos a euros con el cambio de referencia del BCE. Los gastos fiscales o de conversión reales pueden variar.</p><button disabled={busy||loadingPrintify} type="button" onClick={()=>updatePrintify(false)}>Actualizar tarifas de todos los países</button><button disabled={busy||loadingPrintify} type="button" onClick={()=>updatePrintify(true)}>Calcular precios de este producto · +{goal} €</button>{quote?.fxDate&&<small>Tipo de cambio de {quote.fxDate}.</small>}</div>}
-  {!p.printify&&visible.some(v=>!card.providers?.[v.id]||card.providers[v.id]==='Gelato')&&<div className="studioPublishChecklist"><strong>Precios automáticos · Gelato y proveedores vinculados</strong><p>Consulta fabricación y envío de todas las variantes y acabados en los 12 países. Calcula el precio con un beneficio estimado de {goal} €; conserva los precios sin tarifa verificada.</p><button disabled={busy||loadingAll||!!loadingGelato} type="button" onClick={()=>updateGelato(true)}>Calcular todos los precios de este producto · +{goal} €</button><button disabled={busy||loadingAll||!!loadingGelato} type="button" onClick={()=>updateGelato(false)}>Solo consultar tarifas de todos los países</button></div>}
+  {!p.printify&&visible.some(v=>!card.providers?.[v.id]||card.providers[v.id]==='Gelato')&&<div className="studioPublishChecklist"><strong>Precios automáticos · Gelato y proveedores vinculados</strong><p>Consulta fabricación y envío de todas las variantes y acabados en los 12 países. Para los modelos habituales en España, usa el precio común siempre que cubra el margen. Calcula el precio con un beneficio estimado de {goal} €; conserva los precios sin tarifa verificada.</p><button disabled={busy||loadingAll||!!loadingGelato} type="button" onClick={()=>updateGelato(true)}>Calcular todos los precios de este producto · +{goal} €</button><button disabled={busy||loadingAll||!!loadingGelato} type="button" onClick={()=>updateGelato(false)}>Solo consultar tarifas de todos los países</button></div>}
   <p role="status" aria-live="polite">{status}</p>
   <div className="pricingSelects"><label>País de entrega<select value={country} onChange={e=>{setCountry(e.target.value);setStatus("")}}>{Object.keys(countries).map(c=><option key={c} value={c}>{countryName(c)}</option>)}</select></label>
   <label>Tamaño / modelo<select value={id} onChange={e=>{select(e.target.value);setStatus("")}}>{visible.map(v=><option key={v.id} value={v.id}>{labelOf(v)}{isLinkedPrint(v.id)?" · "+linkedFinish(card,v.id)+" / "+linkedProvider(card,v.id):""}</option>)}</select></label>
