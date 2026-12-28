@@ -101,6 +101,32 @@ export function Options({digitalId,accepted,frame,country,productId,variantId,co
 export const finishes={"Black":"#21201f","White":"#faf9f4","Natural wood":"#c89e70","Dark wood":"#503727"}
 export {shopVariants}
 
+// A standalone Gelato frame already encodes its finish in the variant ID.
+// Never send a second, legacy frame surcharge or substitute an unlisted pair.
+export function frameMatrix(options){
+ if(!options.length)return null
+ const groups=new Map(),byId=new Map()
+ for(const v of orderedPaperSizes(options)){
+  const match=v.title?.match(/^(.+?)\s*-\s*(Horizontal|Vertical)\s*-\s*(.+)$/i)
+  if(!match)return null
+  const key=match[3].trim().toLowerCase()
+  const color=/^(marco negro|black frame|black)$/.test(key)?'Black':
+   /^(marco blanco|white frame|white)$/.test(key)?'White':
+   /^(marco de madera oscura|dark wood(en)? frame|dark wood)$/.test(key)?'Dark wood':
+   /^(marco de madera|natural wood(en)? frame|wood(en)? frame|natural wood)$/.test(key)?'Natural wood':null
+  if(!color)return null
+  const label=match[1].replace(/\s+/g,' ').replace(/^21x29\.7 cm.*/i,'A4 · 21 × 29.7 cm').replace(/^13x18 cm.*/i,'13 × 18 cm · 5 × 7″').replace(/(\d)\s*x\s*(\d)/g,'$1 × $2')
+  const id=label+'-'+match[2]
+  if(!groups.has(id))groups.set(id,{label,orientation:match[2],colors:new Map()})
+  const group=groups.get(id)
+  if(group.colors.has(color))return null
+  group.colors.set(color,v)
+  byId.set(v.id,{group,color})
+ }
+ const list=[...groups.values()]
+ if(new Set(list.map(g=>g.orientation)).size>1)for(const g of list)g.label+=' · '+g.orientation
+ return {list,byId}
+}
 export function ProductCard({p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd}){
  const allOptions=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const view=card.views[position]||card.views[0]
@@ -117,31 +143,44 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const optionsForCountry=options.filter(v=>!framed||isLinkedPrint(v.id)||card.frameRefs?.[v.id+"-"+finish]||card.providers?.[v.id]&&card.providers[v.id]!=="Gelato")
  const destinations=Object.keys(countries).filter(c=>optionsForCountry.some(v=>deliveryPrices(card,v.id,frameFor(v)).some(d=>d.country===c)))
  const country=destinations.includes(target)?target:destinations.includes(bagCountry)?bagCountry:destinations.length===1?destinations[0]:""
+ const matrix=!p.printify&&!isPrintCard&&!p.phone?frameMatrix(options):null
+ const priced=v=>deliveryPrices(card,v.id).some(d=>!country||country===d.country)
+ const pickSize=(g,color)=>g.colors.get(color)||[...g.colors.values()].find(priced)||g.colors.values().next().value
  const preferred=preferredVariant(p,card,options,choice,editor)
- const variant=isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
+ const variant=matrix&&!choice&&!editor?(options.find(v=>matrix.byId.get(v.id).color===finish&&priced(v))||options.find(priced)||preferred):isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
  const frame=framed&&variant&&!isLinkedPrint(variant.id)?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const ready=(!framed||isLinkedPrint(variant?.id)||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
  const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
  const unavailable=!!country&&!deliveries.some(d=>d.country===country)
- const sizes=isPrintCard?orderedPaperSizes(options):options
+ const pair=matrix?.byId.get(variant?.id)
+ const sizes=pair?matrix.list.map(g=>pickSize(g,pair.color)):isPrintCard?orderedPaperSizes(options):options
  const price=deliveries.find(d=>d.country===country)?.amount
  const from=deliveries.length?Math.min(...deliveries.map(d=>d.amount)):null
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
+ const artwork=pair&&card.views.find(v=>v.kind==='Detail'&&/^(photo|png):/.test(v.src))
+ const galleryViews=artwork?card.views.map(v=>v.kind==='Mockup'&&v.src==='gelato:0'&&!v.models?.[variant.id]?{...artwork,kind:'Frame',label:'Frame'}:v):card.views
  const resolved=resolveProductView(p,view,variant)
  const resolve=v=>resolveProductView(p,v,variant).src
  const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
  const selectView=i=>{const next=card.views[i];if(next?.kind==="Frame"||next?.kind==="Print")setLastFormat(next.kind);select(i)}
  return <article>
-  <Gallery finish={finishes[finish]} index={p.index} title={card.title} views={card.views} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
+  <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={galleryViews} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
   {!p.printify&&card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={!purchaseVariants(card,allOptions,"Print").length} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" disabled={!purchaseVariants(card,allOptions,"Frame").length} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {options.some(v=>isLinkedPrint(v.id))&&<span className="paperOptionLabel">{framed?"Frame & size":"Paper & size"}</span>}
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>{choose(e.target.value);if(e.target.value==="manual-a5"){const i=card.views.findIndex(v=>v.kind==="Frame");if(i>=0)selectView(i)}}}>
-    {sizes.map(v=><option key={v.id} value={v.id}>{labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{!framed&&hasLinkedFinish(card,"Print")&&!isLinkedPrint(v.id)&&v.id!=="manual-a5"?" · Original paper":""}{country&&!deliveryPrices(card,v.id,frameFor(v)).some(d=>d.country===country)?" · Unavailable in "+countries[country]:p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
+    {sizes.map(v=><option key={v.id} value={v.id}>{pair?matrix.byId.get(v.id).group.label:labelOf(v).replace(/^21x29.7 cm \/ 8x12".*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}{!framed&&hasLinkedFinish(card,"Print")&&!isLinkedPrint(v.id)&&v.id!=="manual-a5"?" · Original paper":""}{country&&!(pair?[...matrix.byId.get(v.id).group.colors.values()].some(priced):deliveryPrices(card,v.id,frameFor(v)).some(d=>d.country===country))?" · Unavailable in "+countries[country]:p.phone&&card.sale&&!editor&&!deliveryPrices(card,v.id).length?" · Unavailable":""}</option>)}
     </select>}
+    {pair&&<div className="frameChoices" role="group" aria-label="Frame colour">
+     {Object.entries(finishes).map(([name,hex])=>{
+      const option=pair.group.colors.get(name)
+      if(!option)return null
+      const hint=country&&!priced(option)?name+" · Unavailable in "+countries[country]:name
+      return <button type="button" key={name} title={hint} aria-label={name} aria-pressed={name===pair.color} style={{background:hex,opacity:country&&!priced(option) ? 0.55 : 1}} onClick={()=>{choose(option.id);if(artwork&&galleryViews[0]?.kind==="Frame")select(0)}}/>
+     })}<span>{pair.color}</span></div>}
     {framed&&frame&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
     {destinations.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{destinations.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
