@@ -62,7 +62,7 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
    <li>Comprueba las medidas y que cada variante tenga una capa de imagen para la foto. Guarda los cambios en Gelato.</li>
    <li>Vuelve aquí y pulsa Actualizar plantilla. Si usas otra plantilla, añade su ID arriba.</li></ol>
    <small>Tu diseño sigue aquí. No se ha creado ningún producto.</small>
-  </div>
+  </div>}
   {plan&&<><h3>2 · Variantes y precios</h3><p><strong>{plan.name}</strong> · {ids.length} seleccionadas · {new Set(selected.map(areaKey)).size} archivos de impresión.</p>
   {plan.variants.length===1&&<p role="alert">Esta plantilla contiene una sola variante. Para crear varios tamaños, prepara una plantilla que los incluya en Gelato. No se inventan tamaños.</p>}
   {plan.id===frameId&&<small>POSTERSSSS · A4, 30 × 45 y 60 × 90 cm · blanco, madera natural, madera oscura o negro · montado o sin montar. Comprueba las combinaciones disponibles abajo.</small>}
