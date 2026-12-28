@@ -23,9 +23,15 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
   setWorking(true);setNote('Consultando la plantilla real en Gelato.')
   try{
    const next=await request({action:'gelatoTemplateInfo',templateId:id});if(seq.current!==n)return
+   if(id===frameId){
+    const size=v=>v.compatible?v.width*v.height:Infinity
+    next.variants=[...next.variants].sort((a,b)=>size(a)-size(b)||b.width-a.width||a.title.localeCompare(b.title,'es'))
+   }
    const first=next.variants.find(v=>v.compatible&&sameDirection(v))||next.variants.find(v=>v.compatible)
-   const all=id===frameId?[]:first?next.variants.filter(v=>v.compatible&&v.finish===first.finish&&v.area===first.area).map(v=>v.id):[]
-   setPlan(next);setIds(all);if(first&&all.length)onArea(first)
+   const eligible=first?next.variants.filter(v=>v.compatible&&v.finish===first.finish&&v.area===first.area):[]
+   const defaults=id===frameId?eligible.filter(v=>sameDirection(v)&&['138x188','218x305','305x428','428x602'].includes([Math.min(v.width,v.height),Math.max(v.width,v.height)].join('x'))):eligible
+   const all=defaults.map(v=>v.id)
+   setPlan(next);setIds(all);if(all.length)onArea(id===frameId?defaults.find(v=>Math.min(v.width,v.height)===218)||defaults[0]:first)
    if(!options.some(o=>o.id===id)){const list=[...saved,{id,name:next.name}];if(saveGelatoTemplates(list))setSaved(list)}
    setNote(id===frameId?next.variants.length+" variantes. Elige los marcos que quieras vender. Revisa orientación, medida, color y montaje.":next.variants.length+' variantes en esta plantilla. Selecciona las que quieras vender. Si aparece solo una medida, esta es la única que contiene la plantilla.')
   }catch(e){if(seq.current===n)setNote(e.message||'No se pudo consultar la plantilla.')}
@@ -66,7 +72,7 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
   </div>}
   {plan&&<><h3>2 · Variantes y precios</h3><p><strong>{plan.name}</strong> · {ids.length} seleccionadas · {new Set(selected.map(areaKey)).size} archivos de impresión.</p>
   {plan.variants.length===1&&<p role="alert">Esta plantilla contiene una sola variante. Para crear varios tamaños, prepara una plantilla que los incluya en Gelato. No se inventan tamaños.</p>}
-  {plan.id===frameId&&<small>Listo para colgar · blanco, madera natural, madera oscura o negro. Horizontal en todos los tamaños y vertical solo en 13 × 18 cm.</small>}
+  {plan.id===frameId&&<small>De menor a mayor · cuatro acabados listos para colgar. {vertical?'En vertical solo hay 13 × 18 cm (5 × 7″).':'Preselección horizontal · 13 × 18 cm (5 × 7″), A4, A3 y A2.'} Puedes cambiar la selección.</small>}
   {plan.variants.length>4&&<><label>Filtrar variantes sin cambiar la selección<input type="search" value={filter} placeholder="Ej. Black, 30x45, Horizontal" onChange={e=>setFilter(e.target.value)}/></label>
   <small>{plan.variants.filter(matches).length} visibles · {ids.length} seleccionadas en total</small>
   <button type="button" disabled={disabled||working||!ids.length} onClick={()=>{setRates({});setIds([]);onArea(null)}}>Quitar toda la selección</button></>}
