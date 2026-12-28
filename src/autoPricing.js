@@ -63,9 +63,9 @@ export async function consultPrintify(id,request){
  try{sessionStorage.setItem(quoteKey(id),JSON.stringify({time:new Date().toISOString(),rates}))}catch{}
  return rates
 }
-export function applyPrintifyQuotes(card,variants,rates,{overwrite=false,margin=automaticMargin,fees=estimates}={}){
+export function applyPrintifyQuotes(card,variants,rates,{overwrite=false,margin=automaticMargin,fees=estimates,destinations=Object.keys(countries)}={}){
  let next={...card},applied=0,unverified=0,kept=0
- for(const country of Object.keys(countries))for(const v of variants){
+ for(const country of destinations)for(const v of variants){
   if(card.disabled.includes(v.id))continue
   if(countryPrice(next,country,v.id)&&!overwrite){kept++;continue}
   const q=rates[country]?.prints?.[v.id]
@@ -76,23 +76,23 @@ export function applyPrintifyQuotes(card,variants,rates,{overwrite=false,margin=
  }
  return {card:next,applied,unverified,kept}
 }
-export async function automatePrices({items,cards,request,overwrite=false,onProgress=()=>{},onProduct=()=>{}}){
+export async function automatePrices({items,cards,request,overwrite=false,onProgress=()=>{},onProduct=()=>{},destinations=Object.keys(countries)}){
  const next={...cards};let applied=0,unverified=0,kept=0,failed=0,step=0
  const linkedSources=linkedProductIds(cards)
  const eligible=items.filter(p=>{const c=cards[p.id]||defaults(p);return !linkedSources.has(p.id)&&!c.hidden&&c.views.length>0})
- const total=eligible.length*Object.keys(countries).length
+ const total=eligible.length*destinations.length
  for(const p of eligible){
   let card=next[p.id]||defaults(p),changed=false
   const variants=shopVariants(p,card),hasFrame=card.views.some(v=>v.kind==="Frame")
   if(p.printify){
    onProgress({step:++step,total,title:card.title,country:"Printify",applied,unverified})
    let rates={};try{rates=await consultPrintify(p.id,request)}catch{failed++}
-   const result=applyPrintifyQuotes(card,variants,rates,{overwrite});applied+=result.applied;unverified+=result.unverified;kept+=result.kept;step+=Object.keys(countries).length-1
+   const result=applyPrintifyQuotes(card,variants,rates,{overwrite,destinations});applied+=result.applied;unverified+=result.unverified;kept+=result.kept;step+=destinations.length-1
    if(result.applied){next[p.id]=result.card;onProduct(p.id,result.card)}
    continue
   }
   const printifyCache=new Map()
-  for(const country of Object.keys(countries)){
+  for(const country of destinations){
    onProgress({step:++step,total,title:card.title,country,applied,unverified})
    const forGelato=variants.filter(v=>!card.disabled.includes(v.id)&&(!card.providers?.[v.id]||card.providers[v.id]==="Gelato"))
    const needPrint=forGelato.some(v=>v.id!=="manual-a5"&&(overwrite||!countryPrice(card,country,v.id)))

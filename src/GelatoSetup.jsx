@@ -29,13 +29,14 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
  useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null)}return()=>{seq.current++}},[current])
  let selected=[],error=''
  if(plan)try{selected=selectedTemplateVariants(plan,ids)}catch(e){error=e.message}
- useEffect(()=>{onChange(plan&&selected.length&&!working?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish}:null)},[plan,ids,working])
+ useEffect(()=>{onChange(plan&&selected.length&&!working?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates])
  async function cost(){
   if(!selected.length)return
   const n=seq.current;setWorking(true);setNote('Consultando costes de fabricación y envío a España.')
   try{const r=await request({action:'gelatoTemplateRates',templateId:plan.id,ids});if(n===seq.current){setRates(r.quotes||{});setNote('Tarifas verificadas para España. Sin tarifa = no se calculará un precio.')}}
   catch(e){if(n===seq.current)setNote(e.message)}finally{if(n===seq.current)setWorking(false)}
  }
+ useEffect(()=>{if(!plan||!selected.length)return;const timer=setTimeout(cost,400);return()=>clearTimeout(timer)},[plan,ids])
  const group=plan?.variants.find(v=>ids.includes(v.id))
  function toggle(v){setRates({});setIds(prev=>prev.includes(v.id)?prev.filter(id=>id!==v.id):[...prev,v.id])}
  return <div className="studioPublishChecklist gelatoSetup">

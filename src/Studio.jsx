@@ -3,7 +3,9 @@ import GalleryEditor from "./GalleryEditor.jsx"
 import {useGallery} from "./galleryData.js"
 import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
-import {automatePrices,consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
+import {consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
+import {readPendingGelato,publishPendingGelato,checkPendingGelato} from './pendingGelato.js'
+import {targetPrice} from './priceMath.js'
 import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
 import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
@@ -110,45 +112,46 @@ export default function Studio({request}){
    info(im.width+" × "+im.height+" px de origen · "+metrics.width+" × "+metrics.height+" px de salida · "+dpi+" ppp efectivos en la foto"+(dpi<250?" · Usa el original o reduce el zoom para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize,custom,layoutMode,marginSide,marginTop,marginBottom,previewArea])
- const [notice,notify]=useState(""),[pendingIds,setPendingIds]=useState(()=>{try{const raw=localStorage.getItem("studio.pendingPrice")||"";return raw.startsWith("[")?JSON.parse(raw):raw?[raw]:[]}catch{return []}})
+ const [notice,notify]=useState(""),[pendingIds,setPendingIds]=useState(()=>{try{return readPendingGelato(localStorage.getItem("studio.pendingPrice"))}catch{return []}})
  const pending=pendingIds[0]||""
  const [priceNote,setPriceNote]=useState(""),[pricing,setPricing]=useState(false),[progress,setProgress]=useState(null),[retryPending,setRetryPending]=useState(0)
- const pricingRunning=useRef(false),busyRef=useRef(false)
+ const pricingRunning=useRef(false),busyRef=useRef(false),pendingRef=useRef(pendingIds)
+ const [pendingNotes,setPendingNotes]=useState({})
  busyRef.current=busy
- function track(id){setPendingIds(prev=>{const next=id?[...new Set([...prev,id])]:prev.filter(v=>v!==pending);try{if(next.length)localStorage.setItem("studio.pendingPrice",JSON.stringify(next));else localStorage.removeItem("studio.pendingPrice")}catch{}return next})}
- async function runAutomatic(overwrite,onlyId=""){
-  if(pricingRunning.current)return false
+ pendingRef.current=pendingIds
+ function track(id,remove=false){setPendingIds(prev=>{const next=remove?prev.filter(v=>v!==id):[...new Set([...prev,id])];try{if(next.length)localStorage.setItem("studio.pendingPrice",JSON.stringify(next));else localStorage.removeItem("studio.pendingPrice")}catch{}return next})}
+ async function runAutomatic(id){
+  if(pricingRunning.current)throw Error('Hay otra consulta en curso. Reintenta más tarde.')
   pricingRunning.current=true;setPricing(true);setPriceNote("Consultando las fichas y tarifas de Gelato.");setProgress(null)
   try{
-   const data=await fetchShop({editor:true,request}),items=onlyId?data.items.filter(p=>p.id===onlyId):data.items
-   if(onlyId&&!items.length)throw Error("Gelato aún no muestra el producto. Reintenta en unos minutos.")
-   const result=await automatePrices({items,cards:data.cards,request,overwrite,onProgress:setProgress})
-   if(result.applied)await request({action:"shopSave",cards:result.cards,revision:data.revision})
+   const data=await fetchShop({editor:true,request})
+   const result=await publishPendingGelato({data,id,request,onProgress:setProgress,onSpain:r=>setPriceNote(r.applied?`${r.applied} precios de España publicados. Consultando el resto de países…`:'España: no hay precios nuevos verificados. Consultando el resto de países…')})
    const message=result.applied+" precios publicados · "+result.unverified+" tarifas no verificadas (sin cambios)"+(result.failed?" · "+result.failed+" consultas fallidas":"")
    setPriceNote(message+(result.unverified?". Revisa los casos pendientes en Editar tienda.":"."))
-   return !!result.applied||!result.unverified&&!result.failed
-  }catch(e){setPriceNote("No se pudieron publicar los precios: "+e.message);return false}
+   return result
+  }catch(e){setPriceNote("No se pudieron publicar los precios: "+e.message);throw e}
   finally{pricingRunning.current=false;setPricing(false);setProgress(null)}
  }
  useEffect(()=>{
   if(!pending||editing)return
-  let active=true,n=0,inFlight=false
-  const timer=setInterval(async()=>{
+  let active=true,inFlight=false
+  const attempts=new Map()
+  async function tick(){
    if(!active||busyRef.current||pricingRunning.current||inFlight)return
    inFlight=true
    try{
-    const {state}=await request({action:"status",id:pending})
-    if(!active)return
-    if(state==="active"){
-     clearInterval(timer);notify("Producto activo en Gelato. Calculando precios para los países disponibles.")
-     if(await runAutomatic(false,pending)){track("");notify("Producto activo. Precios verificados publicados en Shop; revisa las variantes sin tarifa.")}
-     else notify("El producto está activo. Usa Reintentar precios pendientes para terminar.")
-    }else if(/error|fail/i.test(state)){notify("Gelato no pudo procesarlo. Abre la tienda para revisar el diseño.");track("")}
-   }catch{}
-   finally{inFlight=false;if(++n>=24){clearInterval(timer);if(active)notify("Gelato sigue procesando el producto. Puedes reintentar más tarde.")}}
-  },15000)
+    await checkPendingGelato({ids:pendingRef.current,attempts,request,price:runAutomatic,canContinue:()=>active&&!busyRef.current&&!pricingRunning.current,onOutcome:(id,outcome)=>{
+     if(!active)return
+     const r=outcome.result
+     const message=r?`${r.title}: ${r.applied} precios nuevos. ${r.sale&&r.priced?'La venta está activa para las variantes con precio.':r.priced?'Hay precios, pero la venta está pausada.':'Todavía no hay tarifas verificadas.'}${r.failed?' Quedan consultas fallidas.':''}`:outcome.message
+     setPendingNotes(prev=>({...prev,[id]:message}));notify(message)
+     if(r?.complete)track(id,true)
+    }})
+   }finally{inFlight=false}
+  }
+  const timer=setInterval(tick,15000);tick()
   return ()=>{active=false;clearInterval(timer)}
- },[pending,request,editing,retryPending])
+ },[!!pending,request,editing,retryPending])
  const [provider,selectProvider]=useState("Gelato"),[shop,selectShop]=useState(""),[model,selectModel]=useState("")
  const [shops,setShops]=useState([]),[models,setModels]=useState([])
  const [supplierBusy,setSupplierBusy]=useState(false),[supplierNote,setSupplierNote]=useState(""),[modelCheck,setModelCheck]=useState(null),[printPositions,setPrintPositions]=useState([])
@@ -252,6 +255,7 @@ export default function Studio({request}){
     }else notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor.")
     return
    }
+   track(result.id)
    try{
     const {source}=await request({action:"shopPhoto",...shopImagePayload(preview)})
     const response=await fetch("/api/studio",{cache:"no-store"})
@@ -263,7 +267,6 @@ export default function Studio({request}){
      cards[result.id]={title:productName.trim(),description:[place,frame?"Print + frame":print?"Print only":""].filter(Boolean).join(" · "),hidden:false,disabled:[],views,...(print?{frameMode:"linked"}:{})}
      await request({action:"shopSave",cards,revision})
     }
-    track(result.id)
     notify("Diseño enviado. Vista web reducida guardada.")
    }catch{notify("Gelato recibió el diseño. Revisa la vista reducida desde Editar tienda.")}
   }catch(e){notify(e.message||"Revisa Gelato antes de reintentar.")}
@@ -343,13 +346,14 @@ export default function Studio({request}){
  <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Abrir Printify para crear o revisar un producto base ↗</a></div>}
  <div className="studioPublishChecklist"><h3>Antes de publicar</h3>
  {requirements.length?<ul>{requirements.map(message=><li key={message}>{message}</li>)}</ul>:<p className="supplierReady">Todo listo para crear el producto.</p>}
+ {!external&&gelatoSelection?.variants?.length>0&&<div><strong>Precio de venta previsto · España (envío incluido)</strong>{gelatoSelection.variants.map(v=>{const q=gelatoSelection.quotes?.[v.id],price=q&&targetPrice(q.base,q.shipping,600);return <p key={v.id}>{v.title} · <strong>{price?(price/100).toFixed(2)+" €":"Sin tarifa verificada — no se podrá comprar todavía"}</strong></p>})}<small>Los importes se vuelven a verificar con las variantes reales del producto creado. El precio se publica automáticamente cuando Gelato confirma la fabricación. No se inventan tarifas ni se habilitan compras sin precio.</small></div>}
  {!original.current&&<button type="button" disabled={busy||supplierBusy} onClick={()=>fileInput.current.click()}>Cargar JPG original</button>}
  </div>
  <button disabled={busy||pricing||supplierBusy||requirements.length>0} onClick={publish}>{busy?"Preparando producto…":external?"Crear borrador en "+provider:"Publicar en Gelato y Shop"}</button>
  <small>{external?"Se usa el producto base real de Printify, sus variantes y zonas. Revisa el encuadre en el proveedor.":"Se renderiza un PNG desde el original para cada área de impresión distinta de las variantes seleccionadas. Al activarse el producto, se calculan precios verificados para los 12 países. Los productos pendientes se procesan en cola; puedes crear otro."}</small>
  {(pending||pricing||priceNote)&&<div className="studioPublishChecklist">
  {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
- {pending&&<><small>{pendingIds.length} producto(s) de Gelato pendientes de consultar.</small><button disabled={busy||pricing} onClick={()=>setRetryPending(n=>n+1)}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de esperar a Gelato? No se elimina el producto. Puedes calcular sus precios más tarde."))track("")}}>Dejar pendiente para más tarde</button></>}
+ {pending&&<><small>{pendingIds.length} producto(s) de Gelato pendientes de consultar. Las variantes con precios verificados se pueden vender aunque queden otros países pendientes.</small>{pendingIds.map(id=><small key={id}>{pendingNotes[id]||`Producto ${id.slice(0,8)} · pendiente de comprobar`}</small>)}<button disabled={busy||pricing} onClick={()=>{setPendingNotes({});setRetryPending(n=>n+1)}}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de comprobar el primer producto de la lista? No se elimina el producto. Puedes calcular sus precios más tarde."))track(pending,true)}}>Dejar pendiente para más tarde</button></>}
  <p role="status">{priceNote}</p></div>}
  <p role="status">{notice}</p><p><strong>¿Lámina y marco en una sola ficha?</strong> Crea la lámina sin marco y el producto con marco con el mismo diseño. En Editar tienda → Proveedores, vincula el segundo a la ficha de la lámina. Puede ser de Gelato o Printify; conserva sus variantes y calcula sus precios reales.</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
