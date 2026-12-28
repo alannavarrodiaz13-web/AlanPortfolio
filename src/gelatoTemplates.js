@@ -1,12 +1,28 @@
 export const gelatoTemplateIds={Tote:"73145ae0-3aed-4378-a4cf-4b18ff66d06d",Case:"d76e2124-f80c-4a80-95a8-322e694aea1b",landscape:"4a349e1c-166f-499b-8a1f-41d564d549e7",portrait:"3fab31ab-0030-4a1f-8708-5b14078c1d2a"}
 export const validTemplateId=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+// This template uses a centered portrait layer wider in height than the trim.
+// With fitMethod meet, fit the artwork by width using Gelato's canvas incl. bleed.
+const frameCanvas={
+ '13x18':[188,138],'15x20':[208,158],'20x25':[258,208],'21x29.7':[305,218],
+ '27x35':[358,278],'28x43':[440,287],A3:[428,305],'30x30':[308,308],
+ '30x40':[408,308],'30x45':[458,308],'40x40':[408,408],'40x50':[508,408],
+ A2:[602,428],'45x60':[608,458],'50x50':[508,508],'50x70':[708,508],
+ A1:[849,602],'60x80':[808,608],'60x90':[908,608],'70x70':[708,708],'70x100':[1008,708]
+}
+function artworkArea(id,v,p){
+ if(id!=='e8960e3b-3de3-4d8c-8695-8522b7f9c6db'||!p)return p
+ const title=String(v.title||'').trim(),key=title.split(/\s/)[0]
+ const size=/Vertical/i.test(title)?(key==='13x18'?[138,188]:null):/Horizontal/i.test(title)&&Object.hasOwn(frameCanvas,key)?frameCanvas[key]:null
+ if(!size||!Number.isFinite(p.width)||!Number.isFinite(p.height)||Math.abs(p.width-size[0])>0.1||p.height<size[1]-0.1)return null
+ return {...p,width:size[0],height:size[1]}
+}
 export function templatePlan(t,id){
  if(!validTemplateId(id))throw Error('ID de plantilla inválido.')
  if(!t||t.id!==id)throw Error('Gelato no confirmó el ID de esta plantilla. '+(validTemplateId(t?.id)?'Referencia devuelta: '+t.id:'Comprueba Copy Template ID en Gelato.'))
  if(!Array.isArray(t.variants)||!t.variants.length)throw Error('Gelato devolvió la plantilla sin variantes. Revisa las zonas de imagen y las variantes en Templates.')
  if(t.variants.length>250)throw Error('Gelato devolvió '+t.variants.length+' variantes. El máximo por plantilla es 250.')
  const variants=t.variants.map(v=>{
-  const p=v.imagePlaceholders?.[0]
+  const p=artworkArea(id,v,v.imagePlaceholders?.[0])
   const valid=validTemplateId(v.id)&&typeof v.productUid==='string'&&v.productUid.length<=500&&v.imagePlaceholders?.length===1&&typeof p?.name==='string'&&p.name.length>0&&p.name.length<=200&&[p.width,p.height].every(n=>Number.isFinite(n)&&n>=10&&n<=1500)
   return {id:v.id,title:String(v.title||v.id).slice(0,200),uid:v.productUid,finish:String(v.productUid||'').startsWith('flat_')?'Print':String(v.productUid||'').startsWith('framed_')?'Frame':'Other',...(valid?{width:p.width,height:p.height,placeholder:p.name,area:p.printArea||'front'}:{}),compatible:!!valid}
  })
