@@ -45,7 +45,14 @@ export function productCollection(p,card,{projects=[],destinations=[]}={}){
  const matches=[...new Set(best.flatMap(q=>destinationsFor(q.location).map(d=>d.name)))];if(matches.length===1)return matches[0]
  const text=[card?.description,card?.title,p?.title].join(' ')
  const byPlace=destinations.filter(d=>[d.name,...(d.folders||[]),...((d.folders||[]).some(n=>['roses','costa brava'].includes(normal(n)))?['Roses','Costa Brava']:[])].some(n=>contains(text,n)))
- return byPlace.length===1?byPlace[0].name:''
+ if(byPlace.length===1)return byPlace[0].name
+ // Product names often append an item type to the photograph title (and
+ // occasionally use its singular instead of plural). Only use this fallback
+ // when the stripped title itself matches, and the destination is unique.
+ const name=normal(card?.title).replace(/\s+(?:tote(?: bag)?|phone case|case|framed print|print|frame|mug|t shirt|poster)$/,'')
+ const stem=s=>s.replace(/([a-z]{4,})s\b/g,'$1')
+ if(name.length>=4){const found=[...new Set(projects.filter(q=>stem(normal(q.title))===stem(name)).flatMap(q=>destinationsFor(q.location).map(d=>d.name)))];if(found.length===1)return found[0]}
+ return ''
 }
 export function matchesShopFilters(entry,collection='',type=''){
  return (!collection||normal(entry.collection)===normal(collection))&&(!type||entry.types.includes(type))

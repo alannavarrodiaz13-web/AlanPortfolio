@@ -20,6 +20,7 @@ test('only confirmed archival paper is labelled museum quality',()=>{
 })
 test('collections follow photo titles, dynamic destinations, known folder aliases and user override',()=>{
  assert.equal(productCollection({title:'Field Notes - Elephants - A4'},card,{projects,destinations}),'Tanzania')
+ assert.equal(productCollection({title:'Elephant · Tote'},{title:'Elephant · Tote',description:'Tote bag'},{projects,destinations}),'Tanzania')
  assert.equal(productCollection({title:'Just here · iPhone Case'},{title:'Just here'}, {projects,destinations}),'Catalunya')
  assert.equal(productCollection({title:'Forest · Tote'},{title:'Forest'},{projects,destinations}),'Costa Rica')
  assert.equal(productCollection({title:'Unknown'},{title:'Unknown',description:'Garraf · print'},{projects,destinations}),'Catalunya')
