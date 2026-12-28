@@ -4,8 +4,8 @@ import {readGelatoTemplates,saveGelatoTemplates} from './designPresets.js'
 import {targetPrice} from './priceMath.js'
 import {printMetrics} from './printResolution.js'
 const paperId='ca5213e0-dbf1-4093-a10d-ce3d83ca9331'
-const frameId='39478bb0-9881-4749-a178-4577c914a87f'
-const builtIns=[{id:paperId,name:'Lámina · Semi-Glossy Paper Poster · Horizontal'},{id:frameId,name:'Marco de madera · Semi-Glossy · POSTERSSSS'},...Object.entries(gelatoTemplateIds).map(([kind,id])=>({id,name:({landscape:'Lámina museo · A4 horizontal',portrait:'Lámina museo · vertical',Tote:'Tote · Classic Tote Bag',Case:'Funda · Tough Case'})[kind]}))]
+const frameId='e8960e3b-3de3-4d8c-8695-8522b7f9c6db'
+const builtIns=[{id:paperId,name:'Lámina · Semi-Glossy Paper Poster · Horizontal'},{id:frameId,name:'Marco de madera · Semi-Glossy · 4 acabados'},...Object.entries(gelatoTemplateIds).map(([kind,id])=>({id,name:({landscape:'Lámina museo · A4 horizontal',portrait:'Lámina museo · vertical',Tote:'Tote · Classic Tote Bag',Case:'Funda · Tough Case'})[kind]}))]
 const eur=n=>Number.isFinite(n)?(n/100).toFixed(2)+' €':'—'
 export default function GelatoSetup({request,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions}){
  const [saved,setSaved]=useState(readGelatoTemplates),[chosen,setChosen]=useState(null),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
@@ -27,7 +27,7 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
    const all=id===frameId?[]:first?next.variants.filter(v=>v.compatible&&v.finish===first.finish&&v.area===first.area).map(v=>v.id):[]
    setPlan(next);setIds(all);if(first&&all.length)onArea(first)
    if(!options.some(o=>o.id===id)){const list=[...saved,{id,name:next.name}];if(saveGelatoTemplates(list))setSaved(list)}
-   setNote(id===frameId?"Elige las variantes de marco que quieras vender. Revisa orientación, medida, color y montaje.":next.variants.length+' variantes en esta plantilla. Selecciona las que quieras vender. Si aparece solo una medida, esta es la única que contiene la plantilla.')
+   setNote(id===frameId?next.variants.length+" variantes. Elige los marcos que quieras vender. Revisa orientación, medida, color y montaje.":next.variants.length+' variantes en esta plantilla. Selecciona las que quieras vender. Si aparece solo una medida, esta es la única que contiene la plantilla.')
   }catch(e){if(seq.current===n)setNote(e.message||'No se pudo consultar la plantilla.')}
   finally{if(seq.current===n)setWorking(false)}
  }
@@ -57,15 +57,15 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
   {current&&<button type="button" disabled={disabled||working} onClick={()=>consult(current)}>Actualizar plantilla</button>}
   <p role="status">{note}</p>
   {!working&&!plan&&current&&note.includes('sin variantes')&&<div className="fnGuide">
-   <strong>{current===frameId?'Marco · POSTERSSSS':options.find(o=>o.id===current)?.name} · Revisa la plantilla</strong>
-   <ol><li><a href={current===frameId?'https://dashboard.gelato.com/e-commerce-product-wizard/edit-product-template/7f541e2a-eaa9-42cd-b847-401ddcab822f/39478bb0-9881-4749-a178-4577c914a87f':'https://dashboard.gelato.com/templates/list'} target="_blank" rel="noopener noreferrer">Abrir en Gelato ↗</a></li>
+   <strong>{current===frameId?'Marco · 4 acabados':options.find(o=>o.id===current)?.name} · Revisa la plantilla</strong>
+   <ol><li><a href={current===frameId?'https://dashboard.gelato.com/e-commerce-product-wizard/edit-product-template/7f541e2a-eaa9-42cd-b847-401ddcab822f/e8960e3b-3de3-4d8c-8695-8522b7f9c6db':'https://dashboard.gelato.com/templates/list'} target="_blank" rel="noopener noreferrer">Abrir en Gelato ↗</a></li>
    <li>Comprueba las medidas y que cada variante tenga una capa de imagen para la foto. Guarda los cambios en Gelato.</li>
    <li>Vuelve aquí y pulsa Actualizar plantilla. Si usas otra plantilla, añade su ID arriba.</li></ol>
    <small>Tu diseño sigue aquí. No se ha creado ningún producto.</small>
   </div>}
   {plan&&<><h3>2 · Variantes y precios</h3><p><strong>{plan.name}</strong> · {ids.length} seleccionadas · {new Set(selected.map(areaKey)).size} archivos de impresión.</p>
   {plan.variants.length===1&&<p role="alert">Esta plantilla contiene una sola variante. Para crear varios tamaños, prepara una plantilla que los incluya en Gelato. No se inventan tamaños.</p>}
-  {plan.id===frameId&&<small>POSTERSSSS · A4, 30 × 45 y 60 × 90 cm · blanco, madera natural, madera oscura o negro · montado o sin montar. Comprueba las combinaciones disponibles abajo.</small>}
+  {plan.id===frameId&&<small>Listo para colgar · blanco, madera natural, madera oscura o negro. Horizontal en todos los tamaños y vertical solo en 13 × 18 cm.</small>}
   {plan.variants.length>4&&<><label>Filtrar variantes sin cambiar la selección<input type="search" value={filter} placeholder="Ej. Black, 30x45, Horizontal" onChange={e=>setFilter(e.target.value)}/></label>
   <small>{plan.variants.filter(matches).length} visibles · {ids.length} seleccionadas en total</small>
   <button type="button" disabled={disabled||working||!ids.length} onClick={()=>{setRates({});setIds([]);onArea(null)}}>Quitar toda la selección</button></>}
