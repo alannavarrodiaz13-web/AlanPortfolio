@@ -15,7 +15,7 @@ import {templates,store} from '../server/lib/field.js'
 import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from '../server/lib/gelato.js'
 import {activateExistingPrint} from '../server/_private/gelato-activation.js'
 import {gelatoStoreItems} from './gelato/products.js'
-import {record,saveRecord} from '../server/_private/r2.js'
+import {record,saveRecord,enabled as r2Enabled} from '../server/_private/r2.js'
 import {makeModel,modelSlots} from '../src/gelatoModels.js'
 import {gelatoTemplateLibrary,registerGelatoTemplate} from '../server/_private/gelato-template-library.js'
 
@@ -128,7 +128,9 @@ export default async function handler(req,res){
   const products=external?[]:await listStoreProducts(store)
   if(products.some(p=>p.title===title))return res.status(409).json({error:"Ya existe ese título en Gelato. Revisa la tienda antes de crear otra versión."})
   if(action==="upload"){
-   const path="field/"+randomUUID()+".png"
+   const fingerprint=req.body.sha256
+   if(fingerprint!==undefined&&(typeof fingerprint!=="string"||!/^[a-f0-9]{64}$/.test(fingerprint)))return res.status(400).json({error:"Huella de archivo no válida"})
+   const path="field/"+(r2Enabled()&&fingerprint||randomUUID())+".png"
    return res.json(await printUpload(path,req.body.size))
   }
   if(action==="publish"&&!external&&req.body.templateId!==undefined){
@@ -142,7 +144,7 @@ export default async function handler(req,res){
    const product=await response.json();if(!validTemplateId(product.id))throw Error("Sin ID del producto")
    return res.json({id:product.id,finish:selected[0].finish,variants:selected.length})
   }
-  if(action!=="publish"||typeof pathname!=="string"||!/^field\/[a-f0-9-]{36}\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
+  if(action!=="publish"||typeof pathname!=="string"||!/^field\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.png$/.test(pathname))return res.status(400).json({error:"Archivo inválido"})
   if(external){
    const presignedUrl=await printFileUrl(pathname,3600)
    const result=await supplier(req.body,presignedUrl)

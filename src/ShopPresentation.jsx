@@ -8,8 +8,10 @@ export function ProductDetails({info}){
 }
 
 export function ShopFilters({collections,types,collection,type,onCollection,onType}){
- const group=(label,items,selected,change)=> <div className="shopFilterGroup" role="group" aria-label={label}><span>{label}</span><div className="shopFilterChoices">{items.map(([value,name])=><button type="button" className="shopFilter" key={value} aria-pressed={selected===value} onClick={()=>change(value)}>{name}</button>)}</div></div>
- return <nav className="shopFilters" aria-label="Filter shop">{collections.length>0&&group('Collection',[['','All collections'],...collections.map(c=>[c,c])],collection,onCollection)}{types.length>0&&group('Type',[['','All products'],...types.map(t=>[t,shopTypes[t]])],type,onType)}</nav>
+ return <div className="shopFilters" role="navigation" aria-label="Filter shop">
+  {collections.length>0&&<div className="shopFilterChoices" role="group" aria-label="Collection">{[['','All collections'],...collections.map(c=>[c,c])].map(([value,name])=><button type="button" className="shopFilter" key={value} aria-pressed={collection===value} onClick={()=>onCollection(value)}>{name}</button>)}</div>}
+  {types.length>0&&<label className="shopTypeFilter"><select aria-label="Product type" value={type} onChange={e=>onType(e.target.value)}><option value="">All products</option>{types.map(t=><option key={t} value={t}>{shopTypes[t]}</option>)}</select></label>}
+ </div>
 }
 
 export function ShopPresentationEditor({p,card,change,gallery}){

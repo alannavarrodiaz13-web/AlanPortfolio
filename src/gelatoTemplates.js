@@ -46,7 +46,7 @@ export function templateFiles(plan,files){
  const paths=new Map(),areas=new Map()
  for(const v of variants){
   const f=files.find(f=>f.id===v.id)
-  if(f.width!==v.width||f.height!==v.height||typeof f.pathname!=='string'||!/^field\/[a-f0-9-]{36}\.png$/.test(f.pathname))throw Error('Las medidas de la plantilla han cambiado. Consulta la plantilla y vuelve a exportar.')
+   if(f.width!==v.width||f.height!==v.height||typeof f.pathname!=='string'||!/^field\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.png$/.test(f.pathname))throw Error('Las medidas de la plantilla han cambiado. Consulta la plantilla y vuelve a exportar.')
   const area=areaKey(v)
   if(paths.has(f.pathname)&&paths.get(f.pathname)!==area||areas.has(area)&&areas.get(area)!==f.pathname)throw Error('Los archivos no corresponden a sus áreas de impresión.')
   paths.set(f.pathname,area);areas.set(area,f.pathname)

@@ -23,8 +23,9 @@ function Preview({file}){
 export default function Originals({request,onLoadOriginal,gallery}){
  const {projects,data}=gallery; const price=(id=1)=>(galleryPrice(data,id)/100).toFixed(2).replace(".",",")+" €";
  const [id,pick]=useState(1),[matches,save]=useState({}),[states,update]=useState({}),[busy,lock]=useState(false),[msg,status]=useState("")
- const [usage,meter]=useState(null)
- useEffect(()=>{if(!busy)request({action:"originalUsage"}).then(meter).catch(()=>meter(null))},[busy])
+ const [usage,meter]=useState(null),[checkingUsage,setCheckingUsage]=useState(false)
+ async function refreshUsage(){setCheckingUsage(true);try{meter(await request({action:"originalUsage"}))}catch{meter(null)}finally{setCheckingUsage(false)}}
+ useEffect(()=>{if(!busy)refreshUsage()},[busy])
  const photo=projects.find(p=>p.id===id),file=matches[id]?.file
  const check=async id=>{const r=await request({action:"originalStatus",id});update(s=>({...s,[id]:r}));return r}
  useEffect(()=>{check(id).catch(()=>status("No se pudo consultar el original."))},[id,data.revision])
@@ -172,10 +173,12 @@ export default function Originals({request,onLoadOriginal,gallery}){
  }
  return <details><summary style={{cursor:"pointer",padding:"12px 0"}}>Descargas digitales y almacenamiento</summary>
  <p>Para subir o sustituir fotos usa Gestionar galería. Aquí puedes verificar lo que recibe un comprador, recuperar el original para diseñar productos y controlar su venta digital.</p>
- {usage&&<div><label>Almacenamiento de originales (Cloudflare R2) · {(usage.used/1e9).toFixed(3)} GB de 9 GB
+ {usage&&<div><label>Almacenamiento total de Cloudflare R2 · {(usage.used/1e9).toFixed(2)} GB de 9 GB
  <progress style={{width:"100%"}} value={Math.min(usage.limit,usage.used+usage.reserved)} max={usage.limit}/></label>
  <small>{Math.floor(usage.remaining/1e6)} MB disponibles · {Math.ceil(usage.reserved/1e6)} MB de subidas pendientes</small>
+ {usage.breakdown&&<><table><thead><tr><th>Qué ocupa espacio</th><th>Archivos</th><th>Tamaño</th></tr></thead><tbody>{[['originals','Fotografías originales'],['production','PNG para fabricación'],['previews','Vistas web y mockups'],['orders','Archivos de pedidos'],['other','Otros archivos y datos']].map(([key,label])=>{const group=usage.breakdown[key];return group&&<tr key={key}><th>{label}</th><td>{group.count}</td><td>{group.bytes>=1e9?(group.bytes/1e9).toFixed(2)+' GB':(group.bytes/1e6).toFixed(2)+' MB'}</td></tr>})}</tbody></table><small>Crear productos también ocupa espacio: los PNG de impresión se guardan por separado. Los archivos idénticos nuevos se reutilizan; los anteriores se conservan para no afectar a productos ni pedidos.</small></>}
  {usage.remaining<10000&&<p role="alert">Subidas bloqueadas por el límite de almacenamiento.</p>}</div>}
+ <button type="button" disabled={checkingUsage||busy} onClick={refreshUsage}>{checkingUsage?"Consultando almacenamiento…":"Actualizar almacenamiento"}</button>
  <fieldset disabled={busy} style={{display:"grid",gap:12,border:0,padding:0,minWidth:0}}>
  <label>1. Selecciona la fotografía<select aria-label="Fotografía de la galería" value={id} onChange={e=>{pick(+e.target.value);status("")}}>{projects.map(p=><option key={p.id} value={p.id}>{matches[p.id]?"✓ ":""}{p.title} · {p.location}</option>)}</select></label>
  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}><img style={{width:"100%"}} src={photo.image} alt="Portfolio"/>{file&&<Preview file={file}/>}</div>

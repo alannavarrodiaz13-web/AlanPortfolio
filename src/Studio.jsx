@@ -2,7 +2,7 @@ import {TaskNav,TaskGuide} from './StudioGuide.jsx'
 import Originals from "./Originals"
 import GalleryEditor from "./GalleryEditor.jsx"
 import {useGallery} from "./galleryData.js"
-import {uploadPrivate} from "./privateFiles.js"
+import {uploadPrivate,fileFingerprint} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
 import {requiresSmallDesign,compositionFor,validSmallDesign,pairedCards,readPairs} from './productionPair.js'
@@ -34,6 +34,7 @@ export default function Studio({request}){
  const [productName,setProductName]=useState("Elephants"),[showFooter,setShowFooter]=useState(true)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("native"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
+ const [productionQuality,setProductionQuality]=useState("300")
  const [face,setFace]=useState("Georgia"),[caption,setCaption]=useState("Arial"),[caps,setCaps]=useState(false),[typeSize,setTypeSize]=useState(100)
  const [webCopy,copy]=useState(null)
  const [editing,edit]=useState(false)
@@ -113,10 +114,10 @@ export default function Studio({request}){
   im.onload=()=>{
    if(!active)return
    setSourceLong(Math.max(im.width,im.height));setSourcePixels([im.width,im.height]);
-   function paint(c,preview,targetFormat=format,area=null){
+   function paint(c,preview,targetFormat=format,area=null,overrideQuality=null){
    const d=compositionFor(composition(),smallDesign,area||(!mainDesign&&targetFormat==='13 × 18 cm'?{finish:'Print',title:'13x18 cm'}:null));const {vertical,zoom,quality,x,y,light,contrast,sat,title,place,year,showFooter,caps,typeSize,face,caption,custom}=d;const opts={custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined};
    const paper=area?area.finish!=="Other":isPaperFormat(targetFormat,custom),bag=targetFormat==="Tote"
-   const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,quality,{...opts,paper,area})
+   const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,overrideQuality||quality,{...opts,paper,area})
    const {w,h,bleed,a,b,W,H,scale,factor}=metrics
    const g=c.getContext("2d")
    const k=preview?1100/(Math.max(w,h)+2*bleed):factor
@@ -135,7 +136,7 @@ export default function Studio({request}){
    return metrics
    }
    const metrics=paint(canvas.current,true,format,previewArea),dpi=Math.floor(metrics.effectiveDpi+1e-8)
-   render.current=(targetFormat=format,area=null,preview=false)=>{const out=document.createElement("canvas");const m=paint(out,preview,targetFormat,area);return {out,metrics:m}}
+   render.current=(targetFormat=format,area=null,preview=false,overrideQuality=null)=>{const out=document.createElement("canvas");const m=paint(out,preview,targetFormat,area,overrideQuality);return {out,metrics:m}}
    info(im.width+" × "+im.height+" px de origen · "+metrics.width+" × "+metrics.height+" px de salida · "+dpi+" ppp efectivos en la foto"+(dpi<250?" · Usa el original o reduce el zoom para ganar detalle.":""));set(true)
   };im.src=src;return()=>{active=false}
  },[src,title,showFooter,place,year,format,vertical,x,y,zoom,paper,light,contrast,sat,quality,face,caption,caps,typeSize,custom,layoutMode,marginSide,marginTop,marginBottom,previewArea,smallDesign,mainDesign])
@@ -194,7 +195,7 @@ export default function Studio({request}){
  if(!external&&requiresSmallDesign(selections)&&smallDesign&&smallDesign!=='main'&&smallDesign.vertical!==vertical)requirements.push('El diseño 5 × 7″ debe tener la misma orientación que el principal.')
  if(!external&&requiresSmallDesign(selections)&&!smallDesign)requirements.push('Prepara el diseño de 5 × 7″ o confirma que quieres reutilizar el principal.')
  if(mainDesign)requirements.push('Guarda la composición de 5 × 7″ y vuelve al diseño principal.')
- function metricsForArea(area){const d=compositionFor(composition(),smallDesign,area);return printMetrics(format,d.vertical,...sourcePixels,d.zoom,d.quality,{custom:d.custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined,area,paper:area.finish!=='Other'})}
+ function metricsForArea(area){const d=compositionFor(composition(),smallDesign,area);return printMetrics(format,d.vertical,...sourcePixels,d.zoom,productionQuality,{custom:d.custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined,area,paper:area.finish!=='Other'})}
  async function verifyModel(nextProvider,nextShop,nextModel,previousPositions=[]){
   setModelCheck(null);setPrintPositions([])
   if(nextProvider!=="Printify"||!nextShop||!nextModel)return
@@ -270,12 +271,12 @@ export default function Studio({request}){
     photoPreview=crop.toDataURL('image/jpeg',.9)
    }
    async function uploadArtwork(area=null){
-    const {out,metrics}=render.current(format,area)
+    const {out,metrics}=render.current(format,area,false,productionQuality)
     if(out.width*out.height>120000000){out.width=1;throw Error("El área requiere demasiados píxeles. Selecciona 300 ppp o exporta en el ordenador.")}
     const raw=await new Promise(r=>out.toBlob(r,"image/png"));out.width=1
     if(!raw)throw Error("Falta memoria para exportar.")
     const file=await pngWithDensity(raw,metrics.factor)
-    const data=await request({action:"upload",provider,kind,title:label,size:file.size})
+    const data=await request({action:"upload",provider,kind,title:label,size:file.size,sha256:await fileFingerprint(file)})
     await uploadPrivate(data,file,"image/png");return data.pathname
    }
    let result
@@ -347,9 +348,9 @@ export default function Studio({request}){
      const key=areaKey(v)
      if(!paths.has(key)){
       notify('Preparando '+selection.finish+' · '+v.title)
-      const {out,metrics}=render.current(format,v);const raw=await new Promise(r=>out.toBlob(r,'image/png'));out.width=1
+      const {out,metrics}=render.current(format,v,false,productionQuality);const raw=await new Promise(r=>out.toBlob(r,'image/png'));out.width=1
       if(!raw)throw Error('No hay memoria para preparar todos los archivos.')
-      const file=await pngWithDensity(raw,metrics.factor),upload=await request({action:'upload',provider,kind,title:label,size:file.size})
+      const file=await pngWithDensity(raw,metrics.factor),upload=await request({action:'upload',provider,kind,title:label,size:file.size,sha256:await fileFingerprint(file)})
       await uploadPrivate(upload,file,'image/png');paths.set(key,upload.pathname)
      }
      files.push({id:v.id,width:v.width,height:v.height,pathname:paths.get(key)})
@@ -459,6 +460,8 @@ export default function Studio({request}){
  {provider==="Printify"&&<div className="studioPublishChecklist"><h3>Producto ya creado en Printify</h3><p>Selecciona arriba la tote u otro producto que quieras mostrar en este portfolio, aunque no tengas cargado su diseño.</p><button disabled={busy||supplierBusy||pricing||!shop||!model} onClick={importExistingPrintify}>Añadir o actualizar en Shop</button><small>Los productos importados por primera vez quedan visibles sin cobrar hasta que actives la venta. No se publica nada en la tienda externa.</small></div>}
  <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Abrir Printify para crear o revisar un producto base ↗</a></div>}
  <div className="studioPublishChecklist"><h3>Antes de publicar</h3>
+ <label>Resolución de fabricación<select value={productionQuality} disabled={busy} onChange={e=>setProductionQuality(e.target.value)}><option value="300">300 ppp · recomendado, menos espacio</option><option value="native">Máxima · conserva los píxeles del recorte</option></select></label>
+ <small>Los PNG de fabricación se ajustan a las medidas reales. 300 ppp mantiene una alta calidad de impresión si el original tiene suficiente detalle. No cambia el JPG original ni la resolución de tus descargas y exportaciones.</small>
  {requirements.length?<ul>{requirements.map(message=><li key={message}>{message}</li>)}</ul>:<p className="supplierReady">Todo listo para crear el producto.</p>}
  {!external&&gelatoSelection?.variants?.length>0&&<div><strong>Precio de venta previsto · España (envío incluido)</strong>{selections.filter(Boolean).flatMap(sel=>sel.variants.map(v=>{const q=sel.quotes?.[v.id],price=q&&recommendedPrice(q,"ES",600,undefined,Object.values(sel.quotes||{}));return <p key={sel.id+v.id}>{sel.finish} · {v.title} · <strong>{price?(price/100).toFixed(2)+" €":"Sin tarifa verificada — no se podrá comprar todavía"}</strong></p>}))}<small>Los importes se vuelven a verificar con las variantes reales del producto creado. El precio se publica automáticamente cuando Gelato confirma la fabricación. No se inventan tarifas ni se habilitan compras sin precio.</small></div>}
  {!original.current&&<button type="button" disabled={busy||supplierBusy} onClick={()=>fileInput.current.click()}>Cargar JPG original</button>}

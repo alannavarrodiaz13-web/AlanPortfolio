@@ -5,6 +5,15 @@ import {generateClientTokenFromReadWriteToken} from "@vercel/blob/client"
 export async function printUpload(pathname,size){
  if(!r2.printPath.test(pathname)||!Number.isSafeInteger(size)||size<10000||size>150000000)throw Error("Invalid PNG size")
  if(r2.enabled()){
+  // Content-addressed names are used only for new Studio production PNGs.
+  // The trusted owner hashes the exact file; never overwrite an existing object.
+  if(/^field\/[a-f0-9]{64}\.png$/.test(pathname)){
+   const existing=await r2.object("HEAD",pathname)
+   if(existing){
+    if(existing.headers.get("content-type")!=="image/png"||Number(existing.headers.get("content-length"))!==size)throw Error("Existing PNG does not match")
+    return {pathname,reused:true}
+   }
+  }
   await r2.reserve(pathname,size)
   return {pathname,uploadUrl:r2.signed("PUT",pathname,900,{"content-length":String(size),"content-type":"image/png","if-none-match":"*"})}
  }

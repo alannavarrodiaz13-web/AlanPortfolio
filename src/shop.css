@@ -137,13 +137,14 @@ body:has(.pieceZoom[open]){overflow:hidden}
 }
 
 /* Small editorial filters preserve the existing grid and its published order. */
-.shopFilters{display:grid;gap:10px;margin:0 0 clamp(26px,4vw,48px);padding:0 0 17px;border-bottom:1px solid #293d3526;color:#41514a}
-.shopFilterGroup{display:flex;align-items:baseline;gap:18px;min-width:0}
-.shopFilterGroup>span{font:500 10px/1.5 Inter,sans-serif;letter-spacing:.11em;text-transform:uppercase;flex:0 0 76px;color:#6b756d}
-.shopFilterChoices{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;min-width:0}
-.site .shopFilters .shopFilter{border:0;background:transparent;box-shadow:none;border-radius:0;padding:5px 2px;color:#657169;font:400 12px/1.4 Inter,sans-serif;letter-spacing:.025em;white-space:normal;scale:1;cursor:pointer;transition:color .2s,border-color .2s;border-bottom:1px solid transparent}
-.site .shopFilters .shopFilter[aria-pressed=true]{color:#2c3f34;border-bottom-color:#53654e;font-weight:600}
+.shopFilters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px;margin:0 0 clamp(24px,3vw,40px);padding:0 0 9px;border-bottom:1px solid #293d351a;color:#41514a}
+.shopFilterChoices{display:flex;align-items:center;gap:8px clamp(15px,2.4vw,34px);flex-wrap:wrap;min-width:0}
+.site .shopFilters .shopFilter{border:0;background:transparent;box-shadow:none;border-radius:0;padding:8px 0;color:#738078;font:400 clamp(16px,1.45vw,22px)/1.25 "The Seasons","Cormorant Garamond",Georgia,serif;letter-spacing:0;white-space:normal;scale:1;cursor:pointer;transition:color .2s,border-color .2s;border-bottom:1px solid transparent}
+.site .shopFilters .shopFilter[aria-pressed=true]{color:#2c3f34;border-bottom-color:#53654e}
 .site .shopFilters .shopFilter:hover{color:#283b32;scale:1}
+.shopTypeFilter{position:relative;display:inline-flex;align-items:center;margin-left:auto}
+.shopTypeFilter::after{content:"";position:absolute;right:4px;width:6px;height:6px;border:solid #617167;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+.site .shopFilters .shopTypeFilter select{appearance:none;min-width:0;max-width:100%;border:0;border-radius:0;background:transparent;box-shadow:none;color:#52605b;padding:9px 22px 9px 5px;font:400 12px/1.4 Inter,sans-serif;cursor:pointer}
 .shopEmpty{font:13px/1.6 Inter,sans-serif;color:#66736b;margin:24px 0 40px}
 .site .shopEmpty button{border:0;background:transparent;color:inherit;text-decoration:underline;padding:4px;box-shadow:none;font:inherit}
 .shopProductDetails{margin:11px 0 0;color:#52605b;max-width:100%;font:400 12px/1.55 Inter,sans-serif;border-top:1px solid #293d351a;padding:0 0 2px}
@@ -155,4 +156,4 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .shopProductDetails dl div{display:grid;grid-template-columns:minmax(66px,90px) minmax(0,1fr);gap:10px}
 .shopProductDetails dt{color:#738078;font-weight:400}.shopProductDetails dd{margin:0;color:#45574e;overflow-wrap:anywhere;letter-spacing:0}
 .shopProductDetails summary:focus-visible,.site .shopFilter:focus-visible{outline:2px solid #69806d;outline-offset:3px}
-@media(max-width:580px){.shopFilters{gap:7px;margin-bottom:25px}.shopFilterGroup{gap:8px;align-items:start;flex-direction:column}.shopFilterGroup>span{flex:auto;font-size:10px}.shopFilterChoices{gap:4px 11px}.site .shopFilters .shopFilter{font-size:11px;padding:6px 2px}.shopProductDetails dl div{grid-template-columns:minmax(60px,78px) minmax(0,1fr)}}
+@media(max-width:580px){.shopFilters{gap:5px 12px;margin-bottom:25px}.shopFilterChoices{gap:4px 14px}.site .shopFilters .shopFilter{font-size:16px;padding:7px 0}.site .shopFilters .shopTypeFilter select{font-size:12px}.shopProductDetails dl div{grid-template-columns:minmax(60px,78px) minmax(0,1fr)}}

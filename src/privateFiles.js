@@ -1,4 +1,5 @@
 export async function uploadPrivate(data,file,contentType,onProgress){
+ if(data.reused===true){onProgress?.(100);return}
  if(data.uploadUrl){
   if(onProgress){
    await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open("PUT",data.uploadUrl);xhr.timeout=240000;xhr.setRequestHeader("Content-Type",contentType);xhr.setRequestHeader("If-None-Match","*");xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100))};xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error("R2 no confirmo la subida ("+xhr.status+")."));xhr.onerror=()=>reject(Error("No se pudo conectar con R2. Comprueba la conexion o los permisos CORS."));xhr.ontimeout=()=>reject(Error("La subida tardo demasiado. Reintenta."));xhr.send(file)});return
@@ -9,6 +10,10 @@ export async function uploadPrivate(data,file,contentType,onProgress){
  }
  const {put}=await import("@vercel/blob/client")
  await put(data.pathname,file,{access:"private",token:data.token,contentType,multipart:file.size>4500000})
+}
+export async function fileFingerprint(file){
+ const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer())
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")
 }
 
 // Used by both the buyer and the authenticated Studio's no-payment test.
