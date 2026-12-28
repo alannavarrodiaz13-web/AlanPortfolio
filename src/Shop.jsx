@@ -135,7 +135,9 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
  const finish=colours.includes(picked)?picked:colours.includes(card.defaultFrame)?card.defaultFrame:colours[0]
  const isPrintCard=!p.printify&&card.views.some(v=>v.kind==="Print"||v.kind==="Frame")
- const framed=isPrintCard&&(view.kind==="Frame"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame"))
+ const printIndex=card.views.findIndex(v=>v.kind==="Print")
+ const frameIndex=card.views.findIndex(v=>v.kind==="Frame")
+ const framed=isPrintCard&&frameIndex>=0&&(printIndex<0||view.kind==="Frame"||view.kind!=="Print"&&lastFormat==="Frame")
  const options=isPrintCard?purchaseVariants(card,allOptions,framed?'Frame':'Print'):allOptions
  const [target,setTarget]=useState("")
  const countrySelect=useRef(null)
@@ -168,7 +170,11 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={galleryViews} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
-  {!p.printify&&card.views.some(v=>v.kind==="Print")&&card.views.some(v=>v.kind==="Frame")&&<div className="printPurchaseChoice" aria-label="Choose print finish"><span>Choose your print</span><button aria-pressed={!framed} type="button" disabled={!purchaseVariants(card,allOptions,"Print").length} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Print"))}>Print only</button><button aria-pressed={framed} type="button" disabled={!purchaseVariants(card,allOptions,"Frame").length} onClick={()=>selectView(card.views.findIndex(v=>v.kind==="Frame"))}>Print + frame</button></div>}
+  {(isPrintCard||matrix)&&<div className="printPurchaseChoice" aria-label="Choose print finish">
+   <span>Choose your print</span>
+   <button aria-pressed={!matrix&&!framed} type="button" disabled={printIndex<0||!purchaseVariants(card,allOptions,"Print").length} onClick={()=>selectView(printIndex)}>Print only</button>
+   <button aria-pressed={!!matrix||framed} type="button" disabled={!matrix&&(frameIndex<0||!purchaseVariants(card,allOptions,"Frame").length)} onClick={()=>selectView(matrix?Math.max(0,galleryViews.findIndex(v=>v.kind==="Frame")):frameIndex)}>Print + frame</button>
+  </div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {options.some(v=>isLinkedPrint(v.id))&&<span className="paperOptionLabel">{framed?"Frame & size":"Paper & size"}</span>}
     {(options.length>1||p.phone)&&<select aria-label={"Options for "+card.title} value={variant?.id||""} onChange={e=>{choose(e.target.value);if(e.target.value==="manual-a5"){const i=card.views.findIndex(v=>v.kind==="Frame");if(i>=0)selectView(i)}}}>
