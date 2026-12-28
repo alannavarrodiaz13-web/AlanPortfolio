@@ -265,12 +265,17 @@ export default function StoreEditor({request,close,webCopy}){
     <section className="editorSection" hidden={section!=="prices"}>
     <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <details><summary>Precios automáticos · +6 € (toda la tienda)</summary><p>Gelato y Printify: consulta los costes de los 12 países y calcula el precio con un beneficio estimado de 6 €. Solo modifica el borrador.</p><button onClick={()=>quoteAll(false)}>Completar precios de todos los países · +6 €</button>
+    <p>Para unificar precios, usa las mismas referencias en cada diseño. El recálculo sustituye también los precios manuales en el borrador cuando hay tarifa. Revisa antes de publicar.</p>
     <button onClick={()=>quoteAll(true)}>Recalcular todos los precios · +6 €</button>
     <button onClick={reducePrices}>Rebajar precios Gelato de España · margen estimado mínimo 6 €</button></details>
     </section>
     <section className="editorSection" hidden={section!=="providers"}>
     <h2>Proveedor y acabados</h2>
-    <p>Producto base · {supplier}</p>
+    <p>Producto base · <a href={supplierUrl} target="_blank" rel="noreferrer">Editar en {supplier} ↗</a></p>
+    {!p.printify&&<details><summary>Comprobar material y modelo · {p.variants.length} variantes</summary>
+     <p>Compara las referencias de Gelato para comprobar el material, tamaño y acabado. Si cambias de modelo, revisa las variantes y vuelve a calcular los precios antes de publicar.</p>
+     {orderedPaperSizes(p.variants).map(v=><p key={v.id}><strong>{v.title}</strong><br/><small style={{overflowWrap:'anywhere'}}>{v.productUid||'Sin referencia confirmada'}</small></p>)}
+    </details>}
     {nativeFrame?<p>Marco de Gelato · {p.variants.length} variantes. Elige una lámina sin marco del mismo diseño para ofrecer las dos opciones en Shop. Los colores y precios del marco se mantienen.</p>:!canLink&&<p>Esta ficha no admite vincular láminas. Edita sus modelos en Fotos y vistas y sus tarifas en Precios y envíos.</p>}
     {!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
