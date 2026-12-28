@@ -1,3 +1,4 @@
+import {ShopGuide} from './StudioGuide.jsx'
 import {useEffect,useState} from "react"
 import {ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes} from "./catalog.js"
@@ -248,7 +249,7 @@ export default function StoreEditor({request,close,webCopy}){
    </div>:<div className="editorControls">
     <h1>Editar tienda</h1>
     <div className="editorProductSummary"><strong>{card.title}</strong><span>{card.hidden?"Oculto":card.sale?"A la venta":"Visible sin compra"}{draft[p.id]?" · Borrador":""}</span></div>
-    <nav className="editorSections" aria-label="Secciones de edición">{[["details","Ficha"],["prices","Precios y envíos"],["providers","Proveedores"],["views","Fotos y vistas"]].map(([key,label])=><button type="button" key={key} aria-pressed={section===key} onClick={()=>setSection(key)}>{label}</button>)}</nav>
+    <nav className="editorSections" aria-label="Secciones de edición">{[["details","Ficha"],["prices","Precios y envíos"],["providers","Proveedores"],["views","Fotos y vistas"]].map(([key,label])=><button type="button" key={key} aria-pressed={section===key} onClick={()=>setSection(key)}>{label}</button>)}</nav><ShopGuide section={section}/>
     <section className="editorSection" hidden={section!=="details"}>
     <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={supplierUrl}>{supplier} ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>

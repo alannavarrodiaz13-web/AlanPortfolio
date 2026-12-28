@@ -1,3 +1,4 @@
+import {TaskNav,TaskGuide} from './StudioGuide.jsx'
 import Originals from "./Originals"
 import GalleryEditor from "./GalleryEditor.jsx"
 import {useGallery} from "./galleryData.js"
@@ -20,7 +21,7 @@ import {readPresets,savePresets,validLayout,presetTitle} from "./designPresets.j
 import {printSizes as sizes,printMetrics,pngWithDensity,isPaperFormat,validCustomFormat} from "./printResolution.js"
 export default function Studio({request}){
  const gallery=useGallery();
- const loadOriginal=(file,p)=>{pick(-1);name(p.title);setProductName(p.title.slice(0,100));loc(p.location);reset();loadFile(file)}
+ const loadOriginal=(file,p)=>{go("design");pick(-1);name(p.title);setProductName(p.title.slice(0,100));loc(p.location);reset();loadFile(file)}
  const [id,pick]=useState(0),[title,name]=useState("Elephants"),[place,loc]=useState("Serengeti"),[format,size]=useState("A4"),[vertical,rotate]=useState(false),[src,photo]=useState("/photos/elephants/1.jpg"),[x,X]=useState(50),[y,Y]=useState(50),[zoom,Z]=useState(100),[year,date]=useState("2026"),[msg,info]=useState(""),[ready,set]=useState(false)
  const [custom,setCustom]=useState({width:300,height:400,paper:true}),[layoutMode,setLayoutMode]=useState("default"),[marginSide,setMarginSide]=useState(7.6),[marginTop,setMarginTop]=useState(6.6),[marginBottom,setMarginBottom]=useState(13.4)
  const [presets,setPresets]=useState(readPresets),[presetName,setPresetName]=useState(""),[presetId,setPresetId]=useState("")
@@ -285,17 +286,30 @@ export default function Studio({request}){
   ctx.drawImage(canvas.current,0,0)
   return shopImageData(target)
  }
- return <><div hidden={editing}><main className="fnStudio">
- <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a></header>
- <section className="studioPreview"><div><strong>Vista previa</strong><small>{previewArea?previewArea.width+" × "+previewArea.height+" mm · Gelato":presetTitle(format,custom)} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas} className={!(previewArea?previewArea.finish!=="Other":paper)?"transparentDesign":undefined}/><small className="studioResolution">{msg}</small></section>
- <section className="studioWorkspace"><div className="studioPanel"><h2>Galería y tienda</h2>
- <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
- <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/>
- <OrderTracking request={request}/>
- <FrameOrders request={request}/>
+ const [page,setPage]=useState("design")
+ const manage=["gallery","originals","orders"].includes(page)
+ const tasksRef=useRef(null)
+ function go(next){
+  if(next==="shop"){edit(true);return}
+  setPage(next)
+  requestAnimationFrame(()=>{
+   const first=tasksRef.current?.closest("main")?.querySelector(".fnManageBlock:not([hidden]) > details")
+   if(first)first.open=true
+   tasksRef.current?.scrollIntoView({block:"start"})
+  })
+ }
+ return <><div hidden={editing}><main className={"fnStudio"+(manage?" fnManage":"")}>
+ <header className="studioHeader"><div><small>ALAN NAVARRO / ESTUDIO</small><h1>Field <i>Notes</i></h1></div><a href="/">Ver portfolio ↗</a><button type="button" disabled={busy||pricing} onClick={()=>location.reload()}>Cerrar sesión</button></header>
+ <div ref={tasksRef} style={{gridColumn:"1/-1"}}><TaskNav page={page} go={go} pricing={pricing} pending={pendingIds.length}/></div>
+ <section hidden={manage} className="studioPreview"><div><strong>Vista previa</strong><small>{previewArea?previewArea.width+" × "+previewArea.height+" mm · Gelato":presetTitle(format,custom)} · {vertical&&paper?"Vertical":" "}{productName||"Sin nombre"}</small></div><canvas ref={canvas} className={!(previewArea?previewArea.finish!=="Other":paper)?"transparentDesign":undefined}/><small className="studioResolution">{msg}</small></section>
+ <section className="studioWorkspace"><TaskGuide {...{page,go,provider,ready,pricing}}/><div hidden={!manage} className="studioPanel"><h2>{{gallery:"Galería",originals:"Originales y descargas",orders:"Pedidos"}[page]}</h2>
+ <div className="fnManageBlock" hidden={page!=="gallery"}> <GalleryEditor request={request} gallery={gallery} onLoadOriginal={loadOriginal}/></div>
+ <div className="fnManageBlock" hidden={page!=="originals"}> <Originals request={request} gallery={gallery} onLoadOriginal={loadOriginal}/></div>
+ <div className="fnManageBlock" hidden={page!=="orders"}> <OrderTracking request={request}/></div>
+ <div className="fnManageBlock" hidden={page!=="orders"}> <FrameOrders request={request}/></div>
  <button disabled={pricing} onClick={()=>edit(true)}>Editar tienda · productos, fotos y modelos →</button>
  </div>
- <div className="studioPanel"><h2>Crear un diseño</h2>
+ <div hidden={page!=="design"} className="studioPanel"><h2>Crear un diseño</h2>
  <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
  <h3>Foto y composición</h3><label>Plantilla de diseño<select value={presetId?"preset:"+presetId:String(id)} onChange={e=>{const v=e.target.value;if(v.startsWith("preset:"))usePreset(v.slice(7));else if(v==="-1"){pick(-1);setPresetId("");resetLayout()}else choose(+v)}}><option value="-1">Nuevo diseño sin plantilla</option>{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}{presets.map(p=><option key={p.id} value={"preset:"+p.id}>{p.name} · {presetTitle(p.format,p.custom)}</option>)}</select></label>
@@ -321,7 +335,7 @@ export default function Studio({request}){
  <label>Tamaño del título · {typeSize}%<input type="range" min="60" max="140" value={typeSize} onChange={e=>setTypeSize(+e.target.value)}/></label>
  </>}
  <details><summary>Guardar esta composición como plantilla reutilizable</summary><label>Nombre de la plantilla<input value={presetName} maxLength={70} onChange={e=>setPresetName(e.target.value)} placeholder="Ej. Lámina 30 × 40 / tote / taza"/></label><button type="button" onClick={savePreset}>Guardar plantilla de diseño</button><small>La foto no se guarda en la plantilla. Para conservarla, guarda también el proyecto editable. Estas plantillas se guardan en este navegador.</small>{presetId&&<button type="button" onClick={()=>{if(confirm("¿Eliminar esta plantilla del navegador? Tus proyectos no cambian.")){const next=presets.filter(p=>p.id!==presetId);if(savePresets(next)){setPresets(next);setPresetId("")}}}}>Eliminar plantilla seleccionada</button>}</details>
- <h3>Guardar y exportar</h3><label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
+ <div className="fnNext"><button onClick={()=>go("export")}>Guardar y exportar →</button><button onClick={()=>go("publish")}>Fabricar y publicar →</button></div></div><div hidden={page!=="export"} className="studioPanel"> <h2>Guardar y exportar</h2><label>Resolución<select value={quality} onChange={e=>Q(e.target.value)}><option value="300">Impresión · 300 ppp</option><option value="native">Máxima · conservar los píxeles del recorte</option></select></label>
  <small>{paper?"Sangrado: 4 mm extra por cada borde para que la imprenta pueda recortar sin dejar líneas blancas. No cambia el tamaño final.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto editable (.fieldnotes)</button><small>Guarda el diseño, todos sus ajustes y la imagen cargada en un archivo para volver a editarlo con Abrir proyecto. No publica ni cobra nada.</small><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  {paper&&ready&&sourcePixels&&<div className="studioPrintSizes"><h4>Calidad por tamaño de impresión</h4><small>Los ppp reales dependen del original y del zoom, aunque el PNG se exporte a 300 ppp o más. Descarga el archivo correspondiente a cada tamaño, en vez de ampliar el PNG de A4.</small>
@@ -330,7 +344,7 @@ export default function Studio({request}){
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Cambiar solo la imagen de una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
- </div><div className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
+ <div className="fnNext"><button onClick={()=>go("design")}>← Diseño</button><button onClick={()=>go("publish")}>Fabricar y publicar →</button></div> </div><div hidden={page!=="publish"} className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
  {!external&&<GelatoSetup request={request} disabled={busy||pricing} defaultKind={kind} selection={gelatoSelection} onChange={setGelatoSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}
  {external&&<div className="supplierSetup">
  {provider==="Printify"&&<label>Tienda de Printify<select disabled={busy||supplierBusy} value={shop} onChange={e=>connect(provider,e.target.value)}><option value="">Selecciona tienda</option>{shops.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select></label>}
@@ -355,7 +369,7 @@ export default function Studio({request}){
  {progress&&<><progress max={progress.total} value={progress.step}/><small>{progress.step}/{progress.total} · {progress.title} · {progress.country}</small></>}
  {pending&&<><small>{pendingIds.length} producto(s) de Gelato pendientes de consultar. Las variantes con precios verificados se pueden vender aunque queden otros países pendientes.</small>{pendingIds.map(id=><small key={id}>{pendingNotes[id]||`Producto ${id.slice(0,8)} · pendiente de comprobar`}</small>)}<button disabled={busy||pricing} onClick={()=>{setPendingNotes({});setRetryPending(n=>n+1)}}>Reintentar precios pendientes</button><button disabled={busy||pricing} onClick={()=>{if(confirm("¿Dejar de comprobar el primer producto de la lista? No se elimina el producto. Puedes calcular sus precios más tarde."))track(pending,true)}}>Dejar pendiente para más tarde</button></>}
  <p role="status">{priceNote}</p></div>}
- <p role="status">{notice}</p><p><strong>¿Lámina y marco en una sola ficha?</strong> Crea la lámina sin marco y el producto con marco con el mismo diseño. En Editar tienda → Proveedores, vincula el segundo a la ficha de la lámina. Puede ser de Gelato o Printify; conserva sus variantes y calcula sus precios reales.</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a><button disabled={pricing} onClick={()=>location.reload()}>Cerrar sesión</button></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
+ <p role="status">{notice}</p><p><strong>¿Lámina y marco en una sola ficha?</strong> Crea la lámina sin marco y el producto con marco con el mismo diseño. En Editar tienda → Proveedores, vincula el segundo a la ficha de la lámina. Puede ser de Gelato o Printify; conserva sus variantes y calcula sus precios reales.</p><a style={{color:"inherit"}} href="https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/list" target="_blank" rel="noreferrer">Ver productos en Gelato</a></div></section></main></div>{editing&&<StoreEditor webCopy={webCopy} request={request} close={()=>{copy(null);edit(false)}}/>}</>
 }
 
 function FrameOrders({request}){
