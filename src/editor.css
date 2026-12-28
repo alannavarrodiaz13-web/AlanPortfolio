@@ -18,6 +18,7 @@
 .storeEdit h2,.storeEdit summary{font:600 13px Arial;text-transform:uppercase;letter-spacing:.1em;margin:14px 0 0;border-top:1px solid #d6d8cf;padding-top:20px;cursor:pointer}
 .storeEdit p{margin:0;color:#58665c;font-size:13px}
 .storeEdit details label{display:block;padding:5px}
+.shopPresentationEditor[open]{display:grid;gap:8px}.shopPresentationEditor small{color:#64736a;line-height:1.55}.shopPresentationEditor h3{margin:12px 0 0;font:500 14px/1.5 Inter,Arial,sans-serif}.storeEdit .shopProductDetails>summary{margin:0;border:0;text-transform:none;font:400 12px/1.5 Inter,sans-serif;letter-spacing:.025em;padding:10px 0 6px}
 .sourceList{display:flex;gap:7px;flex-wrap:wrap}
 .sourceList :is(button,.fileButton){font-size:12px;display:grid;place-items:center;gap:6px;overflow-wrap:anywhere}
 .sourceList img{width:72px;height:68px;object-fit:contain;background:#eeeee9;border-radius:5px}

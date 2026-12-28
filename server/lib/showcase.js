@@ -3,6 +3,7 @@ import {validCountry} from "../../src/countries.js"
 import * as r2 from "../_private/r2.js"
 import {jpegInfo} from "../../src/jpeg.js"
 import {randomUUID} from 'node:crypto'
+import {validShopPresentation} from '../../src/shopPresentation.js'
 import {validOrder} from "../../src/displayOrder.js"
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
 import {validPrintLinks,linkedPrintifyRef,linkedFinish,hasLinkedFinish} from "../../src/linkedPrints.js"
@@ -68,7 +69,7 @@ const validFrameKey=k=>typeof k==="string"&&frameColours.some(f=>k.endsWith("-"+
 const priceMap=(prices,key=validId)=>prices===undefined||(prices&&typeof prices==="object"&&!Array.isArray(prices)&&Object.entries(prices).every(([k,n])=>key(k)&&validPrice(n)))
 const countryPrices=(c,key=validId)=>c===undefined||(c&&typeof c==="object"&&!Array.isArray(c)&&Object.entries(c).every(([country,prices])=>validCountry(country)&&country!=="ES"&&country!=="GB"&&prices!==undefined&&priceMap(prices,key)))
 function valid(c){
- return c&&countryPrices(c.international)&&countryPrices(c.frameInternational,validFrameKey)&&
+ return c&&validShopPresentation(c)&&countryPrices(c.international)&&countryPrices(c.frameInternational,validFrameKey)&&
  priceMap(c.prices)&&priceMap(c.uk)&&priceMap(c.frameES,validFrameKey)&&priceMap(c.frameUK,validFrameKey)&&
  (!c.hiddenFrames||Array.isArray(c.hiddenFrames)&&c.hiddenFrames.length<4&&c.hiddenFrames.every(k=>frameColours.includes(k)))&&
  [c.originalPrintVariants,c.originalFrameVariants].every(list=>list===undefined||Array.isArray(list)&&list.length<=500&&list.every(validId))&&

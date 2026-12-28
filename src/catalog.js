@@ -35,7 +35,7 @@ export function defaults(p){
  p.photos.slice(0,p.phone?1:6).map((_,n)=>newView("Mockup","gelato:"+n,p.phone?"Mockup":"View "+(n+1)))
  if(!views.length)views.push(newView("Mockup","gelato:0"))
  if(!print&&p.original)views.push(newView("Photograph","original"),newView("Detail","original"))
- return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]+" · Museum-quality matte paper":i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag · Natural cotton":p.variants.length===1?p.variants[0].title:"",hidden:!p.photos.length&&!print,disabled:[],views}
+ return {title:designs[i]?.[0]||p.title,description:print?designs[i][1]:i===3?"Tote bag · Garraf":i===4?"Phone case · Roses":p.phone?"Phone case":/tote/i.test(p.title)?"Tote bag":p.variants.length===1?p.variants[0].title:"",hidden:!p.photos.length&&!print,disabled:[],views}
 }
 export const labelOf=v=>v?.title.replace(/^Apple - /i,"")||""
 export function shopVariants(p,card){

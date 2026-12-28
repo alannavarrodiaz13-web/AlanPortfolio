@@ -58,7 +58,6 @@ body:has(.print-checkout[open]){overflow:hidden}
 .site .pieceClose{position:absolute;right:12px;top:12px;background:#fffd;font-size:23px;width:44px;height:44px;padding:0}
 body:has(.pieceZoom[open]){overflow:hidden}
 .fn-grid .soon{font:11px/1.6 Inter,sans-serif;letter-spacing:.06em;color:#54615e}.print-options select{max-width:100%}
-.shop-front .print-options select{font-size:11px;line-height:1.35;padding:10px 14px;min-height:40px}
 @media(max-width:700px){.productScene{aspect-ratio:.96}.pieceZoom .productScene{aspect-ratio:.8}}
 @media(prefers-reduced-motion:reduce){.productScene svg{transition:none}}
 .site .productViews{flex-wrap:wrap}
@@ -127,7 +126,7 @@ body:has(.pieceZoom[open]){overflow:hidden}
  .shop-front .fn-heading,.shop-front .fn-grid,.shop-front .fn-grid>article,.shop-front .expandPiece,.shop-front .productScene,.shop-front .productViews,.shop-front .print-options,.shop-front .printPurchaseChoice{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
  .shop-front .fn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .shop-front .productViews{margin-inline:0;flex-wrap:wrap}
- .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:12px;text-overflow:ellipsis;min-height:44px;padding-block:10px;padding-inline:12px}
+ .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:16px;text-overflow:ellipsis}
  .shop-front .print-options :is(button,small,span),.shop-front .printPurchaseChoice button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
  .shop-front .fn-heading .trackOrderLink{margin-right:0}
  .shop-front .fn-heading .shopBagButton{flex-shrink:0}
@@ -136,3 +135,24 @@ body:has(.pieceZoom[open]){overflow:hidden}
 @media(max-width:780px){
  .shop-front .fn-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Small editorial filters preserve the existing grid and its published order. */
+.shopFilters{display:grid;gap:10px;margin:0 0 clamp(26px,4vw,48px);padding:0 0 17px;border-bottom:1px solid #293d3526;color:#41514a}
+.shopFilterGroup{display:flex;align-items:baseline;gap:18px;min-width:0}
+.shopFilterGroup>span{font:500 10px/1.5 Inter,sans-serif;letter-spacing:.11em;text-transform:uppercase;flex:0 0 76px;color:#6b756d}
+.shopFilterChoices{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;min-width:0}
+.site .shopFilters .shopFilter{border:0;background:transparent;box-shadow:none;border-radius:0;padding:5px 2px;color:#657169;font:400 12px/1.4 Inter,sans-serif;letter-spacing:.025em;white-space:normal;scale:1;cursor:pointer;transition:color .2s,border-color .2s;border-bottom:1px solid transparent}
+.site .shopFilters .shopFilter[aria-pressed=true]{color:#2c3f34;border-bottom-color:#53654e;font-weight:600}
+.site .shopFilters .shopFilter:hover{color:#283b32;scale:1}
+.shopEmpty{font:13px/1.6 Inter,sans-serif;color:#66736b;margin:24px 0 40px}
+.site .shopEmpty button{border:0;background:transparent;color:inherit;text-decoration:underline;padding:4px;box-shadow:none;font:inherit}
+.shopProductDetails{margin:11px 0 0;color:#52605b;max-width:100%;font:400 12px/1.55 Inter,sans-serif;border-top:1px solid #293d351a;padding:0 0 2px}
+.shopProductDetails>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 6px;cursor:pointer;color:#4e5e55;font:400 12px/1.5 Inter,sans-serif;letter-spacing:.025em}
+.shopProductDetails>summary::-webkit-details-marker{display:none}
+.shopProductDetails>summary span{width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-right:4px;transition:transform .2s}
+.shopProductDetails[open]>summary span{transform:rotate(225deg)}
+.shopProductDetails dl{display:grid;gap:7px;margin:6px 0 8px;padding:0;font:400 12px/1.5 Inter,sans-serif}
+.shopProductDetails dl div{display:grid;grid-template-columns:minmax(66px,90px) minmax(0,1fr);gap:10px}
+.shopProductDetails dt{color:#738078;font-weight:400}.shopProductDetails dd{margin:0;color:#45574e;overflow-wrap:anywhere;letter-spacing:0}
+.shopProductDetails summary:focus-visible,.site .shopFilter:focus-visible{outline:2px solid #69806d;outline-offset:3px}
+@media(max-width:580px){.shopFilters{gap:7px;margin-bottom:25px}.shopFilterGroup{gap:8px;align-items:start;flex-direction:column}.shopFilterGroup>span{flex:auto;font-size:10px}.shopFilterChoices{gap:4px 11px}.site .shopFilters .shopFilter{font-size:11px;padding:6px 2px}.shopProductDetails dl div{grid-template-columns:minmax(60px,78px) minmax(0,1fr)}}

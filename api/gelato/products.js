@@ -1,4 +1,5 @@
 import {listStoreProducts,getGelatoApiKey} from "../../server/lib/gelato.js"
+import {gelatoProductSpec} from '../../src/shopPresentation.js'
 import {store} from "../../server/lib/field.js"
 export async function gelatoStoreItems(editor=false){
   const list=await listStoreProducts(store)
@@ -20,7 +21,8 @@ export async function gelatoStoreItems(editor=false){
    return {id:p.id,title:p.title,image:photos[0],photos,...(editor?{status}:{}),variants:candidates.filter(v=>editor||v.connectionStatus==="connected"||p.variants?.some(x=>x.id===v.id&&x.connectionStatus==="connected")).map(v=>{
     const d=details.find(x=>x.id===v.id),listed=p.variants?.find(x=>x.id===v.id)
     const photo=images.find(i=>i.variantId===v.id||i.variantIds?.includes(v.id)||i.productVariantIds?.includes(v.id))?.fileUrl||d?.previewUrl||v.previewUrl
-    return {id:v.id,title:v.title||listed?.title||p.title,photo:photo?.startsWith("https://")?photo:null,...(editor?{connectionStatus:d?.connectionStatus||v.connectionStatus||listed?.connectionStatus,productUid:d?.productUid||v.productUid||listed?.productUid||null}:{})}
+    const productUid=d?.productUid||v.productUid||listed?.productUid||null
+    return {id:v.id,spec:gelatoProductSpec(productUid),title:v.title||listed?.title||p.title,photo:photo?.startsWith("https://")?photo:null,...(editor?{connectionStatus:d?.connectionStatus||v.connectionStatus||listed?.connectionStatus,productUid}:{})}
    })}
   }))
   // Active products without a provider mockup can be shown if the owner

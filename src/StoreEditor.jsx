@@ -1,3 +1,4 @@
+import {ShopPresentationEditor} from './ShopPresentation.jsx'
 import {ShopGuide} from './StudioGuide.jsx'
 import {useEffect,useState} from "react"
 import {frameMatrix,ProductCard,shopVariants,finishes} from "./Shop"
@@ -27,7 +28,7 @@ async function photoData(file){
  throw Error("Prueba con una imagen más pequeña.")
 }
 const draftKey="studio.shop.draft.v2"
-export default function StoreEditor({request,close,webCopy}){
+export default function StoreEditor({request,close,webCopy,gallery}){
  const [data,set]=useState(null),[draft,update]=useState({}),[id,pick]=useState("")
  const [section,setSection]=useState("details"),[orderDirty,setOrderDirty]=useState(false)
  const [pos,select]=useState(0),[choice,choose]=useState(""),[busy,lock]=useState(false),[msg,notify]=useState("")
@@ -263,6 +264,7 @@ export default function StoreEditor({request,close,webCopy}){
     <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={supplierUrl}>{supplier} ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
     <label>Texto pequeño<input maxLength={200} value={card.description} onChange={e=>change({description:e.target.value})}/></label>
+    <ShopPresentationEditor key={p.id} {...{p,card,change,gallery}}/>
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
     <label>Fuente del título en Shop<select value={card.shopFont||""} onChange={e=>change({shopFont:e.target.value})}><option value="">Original · Inter</option>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>

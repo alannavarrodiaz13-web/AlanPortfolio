@@ -1,3 +1,5 @@
+import {ProductDetails,ShopFilters} from "./ShopPresentation.jsx"
+import {productCollection,productTypes,productInfo,matchesShopFilters,shopTypes} from "./shopPresentation.js"
 import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
@@ -180,6 +182,7 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  const resolved=resolveProductView(p,view,variant)
  const resolve=v=>v.src==="linked"?linkedImage.src:resolveProductView(p,v,variant).src
  const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
+ const detailInfo=productInfo({catalog,p,card,variant,finish:nativeFrames?(paperSelected?"print":"frame"):isPrintCard?(framed?"frame":"print"):"default",frame})
  const selectView=i=>{const next=galleryViews[i];if(next?.kind==="Frame"||next?.kind==="Print")setLastFormat(next.kind);select(i)}
  return <article>
   <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={ordered.map(x=>x.v)} position={Math.max(0,ordered.findIndex(x=>x.i===position))} select={i=>selectView(ordered[i].i)} Sheet={Sheet} resolve={resolve}/>
@@ -207,6 +210,7 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
     {destinations.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{destinations.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
     {unavailable?<small role="status">This option is unavailable in {countries[country]}. Choose another size or delivery country.</small>:active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
+  <ProductDetails info={detailInfo}/>
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
  </article>
 }
@@ -214,8 +218,9 @@ function Item({catalog,p,card,config,bagCountry,onAdd}){
  const [choice,choose]=useState(""),[pos,set]=useState(0)
  return <ProductCard catalog={catalog} p={p} card={card} config={config} choice={choice} choose={choose} position={pos} select={set} bagCountry={bagCountry} onAdd={onAdd}/>
 }
-export default function Shop({onBack}){
+export default function Shop({onBack,gallery}){
  const [data,set]=useState(null),[config,configure]=useState(null)
+ const [collection,setCollection]=useState(""),[type,setType]=useState("")
  const [bag,setBag]=useState(readCart),[bagNotice,setBagNotice]=useState('');const bagDialog=useRef(null)
  useEffect(()=>writeCart(bag),[bag])
  const count=bag.lines.reduce((n,l)=>n+l.quantity,0)
@@ -234,15 +239,20 @@ export default function Shop({onBack}){
   fetchShop({preview:true}).then(set).catch(()=>set(false))
   fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>{})
  },[])
+ const linkedSources=linkedProductIds(data?.cards)
+ const entries=(data?.items||[]).filter(p=>!linkedSources.has(p.id)).map(p=>{const card=data.cards[p.id]||defaults(p);return {p,card,collection:productCollection(p,card,gallery),types:productTypes(p,card)}}).filter(e=>!e.card.hidden)
+ const collections=[...new Map(entries.filter(e=>e.collection).map(e=>[e.collection.toLowerCase(),e.collection])).values()]
+ const types=Object.keys(shopTypes).filter(t=>entries.some(e=>e.types.includes(t)))
+ const activeCollection=collections.includes(collection)?collection:'',activeType=types.includes(type)?type:''
+ const visible=entries.filter(e=>matchesShopFilters(e,activeCollection,activeType))
  return <main className="simple-page shop-front">
   <div className="fn-heading"><h1>Shop</h1><a className="trackOrderLink" href={/^cs_live_[a-zA-Z0-9]{10,240}$/.test(lastOrder)?"/?view=tracking#cart-received="+lastOrder:"/?view=tracking#track-order"}>Track order</a><button className="shopBagButton" onClick={()=>bagDialog.current?.showModal()}><BagIcon/> Bag ({count})</button></div>
   {!data&&<p role="status">{data===null?"Loading…":"Shop unavailable. Please try again later."}</p>}
   {data?.preview&&<p role="status">Product previews · Checkout is temporarily unavailable.</p>}
   {data?.gelatoUnavailable&&<p role="status">Some products are temporarily unavailable.</p>}
-  <section className="fn-grid">{data&&data.items.filter(p=>!linkedProductIds(data.cards).has(p.id)).map(p=>{
-    const card=data.cards[p.id]||defaults(p)
-    return !card.hidden&&<Item catalog={data} key={p.id} p={p} card={card} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>
-  })}</section>
+  {entries.length>0&&<ShopFilters {...{collections,types,collection:activeCollection,type:activeType,onCollection:setCollection,onType:setType}}/>}
+  {entries.length>0&&!visible.length&&<div className="shopEmpty" role="status">No products in this selection. <button type="button" onClick={()=>{setCollection('');setType('')}}>View all products</button></div>}
+  <section className="fn-grid">{visible.map(({p,card})=><Item catalog={data} key={p.id} p={p} card={card} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>)}</section>
   {count>0&&<button className="shopBagButton floatingBag" onClick={()=>bagDialog.current?.showModal()}><BagIcon/> Bag ({count})</button>}
   <span className="bagNotice" role="status">{bagNotice}</span><Cart bag={bag} setBag={setBag} data={data} config={config} dialog={bagDialog}/>
   <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>

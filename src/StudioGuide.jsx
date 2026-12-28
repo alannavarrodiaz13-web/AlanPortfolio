@@ -22,7 +22,7 @@ export function TaskNav({page,go,pricing,pending}){
 export function TaskGuide({page,go,provider,ready,pricing}){
  const [title,...steps]=guides[page]
  return <aside className="fnGuide"><details key={page}><summary>Guía rápida · {title}</summary><ol>{steps.map(step=><li key={step}>{step}</li>)}</ol>
- {page==='publish'&&<p>{provider==='Gelato'?'Lámina y marco en una ficha: crea cada acabado por separado y vincúlalos en Tienda → Proveedores.':'Si ya existe en Printify, usa Añadir o actualizar en Shop. Comprueba que la venta esté activa en Tienda.'}</p>}</details>
+ {page==='publish'&&<p>{provider==='Gelato'?'Lámina y marco en una ficha: elige ambos acabados y una plantilla de Gelato para cada uno.':'Si ya existe en Printify, usa Añadir o actualizar en Shop. Comprueba que la venta esté activa en Tienda.'}</p>}</details>
  {page==='design'&&<button type="button" onClick={()=>go(ready?'publish':'originals')}>{ready?'Fabricar este diseño →':'Usar una foto de R2 →'}</button>}
  {page==='publish'&&<button type="button" disabled={ready&&pricing} onClick={()=>go(ready?'shop':'design')}>{ready?'Revisar tienda →':'Ir al diseño →'}</button>}
  </aside>

@@ -179,7 +179,7 @@ return ( <div onClickCapture={e=>{
   )}
 
 
-  {page === "shop" && <Shop onBack={openHome}/>}
+  {page === "shop" && <Shop onBack={openHome} gallery={{projects,destinations}}/>}
 
   {/* HOME */}
 
