@@ -3,7 +3,7 @@ import {productCollection,productTypes,productInfo,matchesShopFilters,shopTypes}
 import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
-import {countries,deliveryPrices} from "./countries.js";
+import {countries,deliveryPrices,referenceDelivery} from "./countries.js";
 import {useEffect,useRef,useState} from "react";
 import Arrow from "./Arrow";
 import "./shop.css";
@@ -155,16 +155,17 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  const priced=v=>deliveryPrices(card,v.id).some(d=>!country||country===d.country)
  const pickSize=(g,color)=>g.colors.get(color)||[...g.colors.values()].find(priced)||g.colors.values().next().value
  const preferred=preferredVariant(p,card,options,choice,editor)
- const variant=matrix&&!matrix.byId.has(choice)&&!editor?(options.find(v=>matrix.byId.get(v.id).color===finish&&priced(v))||options.find(priced)||preferred):isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
+ const variant=(nativeFrames||isPrintCard)&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor,{preferredColour:v=>matrix?.byId.get(v.id)?.color===finish,allowConfigured:!matrix&&!framed}):preferred
  const frame=framed&&variant&&!isLinkedPrint(variant.id)?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const ready=(!framed||isLinkedPrint(variant?.id)||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
  const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
  const unavailable=!!country&&!deliveries.some(d=>d.country===country)
  const pair=matrix?.byId.get(variant?.id)
- const sizes=pair?matrix.list.map(g=>pickSize(g,pair.color)):isPrintCard?orderedPaperSizes(options):options
+ const sizes=pair?matrix.list.map(g=>pickSize(g,pair.color)):(isPrintCard||nativeFrames)?orderedPaperSizes(options):options
  const price=deliveries.find(d=>d.country===country)?.amount
- const from=deliveries.length?Math.min(...deliveries.map(d=>d.amount)):null
+ const reference=referenceDelivery(deliveries)
+ const from=reference?.amount
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
  const artwork=nativeFrames&&(card.views.find(v=>v.kind==='Detail'&&/^(photo|png):/.test(v.src))||card.views.find(v=>v.kind==='Mockup'&&v.label==='Mockup'&&/^(photo|png):/.test(v.src)))
  const galleryViews=card.views.map(v=>{
@@ -208,7 +209,7 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
     {framed&&frame&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}
     {destinations.length>1&&<select ref={countrySelect} aria-label="Ship to" value={country} onChange={e=>setTarget(e.target.value)}><option value="">Delivery country</option>{destinations.map(c=><option key={c} value={c}>{countries[c]}</option>)}</select>}
-    {unavailable?<small role="status">This option is unavailable in {countries[country]}. Choose another size or delivery country.</small>:active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
+    {unavailable?<small role="status">This option is unavailable in {countries[country]}. Choose another size or delivery country.</small>:active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>{countries[reference.country]} price · Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · "+countries[reference.country]+" shipping included · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
   <ProductDetails info={detailInfo}/>
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
@@ -236,8 +237,18 @@ export default function Shop({onBack,gallery}){
    set({items:products(names.map((title,i)=>({title,id:ids[i],photos:[],variants:[]}))),cards:{}})
    return
   }
-  fetchShop({preview:true}).then(set).catch(()=>set(false))
+  let active=true,loading=false,loaded=false
+  async function refresh(){
+   if(loading)return
+   loading=true
+   try{const latest=await fetchShop({preview:true});if(active&&(!loaded||!latest.preview)){set(latest);loaded=true}}catch{if(active&&!loaded)set(false)}finally{loading=false}
+  }
+  const onVisible=()=>{if(document.visibilityState==='visible')refresh()}
+  refresh()
+  window.addEventListener('focus',onVisible)
+  document.addEventListener('visibilitychange',onVisible)
   fetch("/api/checkout").then(r=>r.json()).then(configure).catch(()=>{})
+  return ()=>{active=false;window.removeEventListener('focus',onVisible);document.removeEventListener('visibilitychange',onVisible)}
  },[])
  const linkedSources=linkedProductIds(data?.cards)
  const entries=(data?.items||[]).filter(p=>!linkedSources.has(p.id)).map(p=>{const card=data.cards[p.id]||defaults(p);return {p,card,collection:productCollection(p,card,gallery),types:productTypes(p,card)}}).filter(e=>!e.card.hidden)

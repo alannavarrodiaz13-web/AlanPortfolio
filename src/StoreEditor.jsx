@@ -2,7 +2,7 @@ import {ShopPresentationEditor} from './ShopPresentation.jsx'
 import {ShopGuide} from './StudioGuide.jsx'
 import {useEffect,useState} from "react"
 import {frameMatrix,ProductCard,shopVariants,finishes} from "./Shop"
-import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes,initialPaperVariant} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
 import OrderPanel from "./OrderPanel.jsx"
@@ -81,8 +81,9 @@ export default function StoreEditor({request,close,webCopy,gallery}){
  const canLink=!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))
  const allEnabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const enabled=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(allEnabled):allEnabled
- const startVariants=nativeFrame?enabled.filter(v=>isLinkedPrint(v.id)):!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
- const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,startVariants,choice,true)||enabled[0]
+ const startVariants=nativeFrame?enabled.filter(v=>isLinkedPrint(v.id)&&card.printLinks?.[v.id]?.finish!=='Frame'):!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
+ const candidate=preferredVariant(p,card,startVariants,choice,true)
+ const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||(!p.phone&&!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))?initialPaperVariant(startVariants.length?startVariants:enabled,candidate,choice,'ES',card):candidate)||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
  async function refreshGelato(){
@@ -270,7 +271,7 @@ export default function StoreEditor({request,close,webCopy,gallery}){
     <label><input type="checkbox" checked={!card.mixedCase} onChange={e=>change({mixedCase:!e.target.checked})}/> Mayúsculas</label>
     </section>
     <section className="editorSection" hidden={section!=="prices"}>
-    <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} {...{p,card,change,request,busy,lock,notify,mode}}/>
+    <PriceEditor key={p.id+Object.keys(card.printLinks||{}).join(',')} preferred={variant?.id} publishedCard={data.cards[p.id]} {...{p,card,change,request,busy,lock,notify,mode}}/>
     <details><summary>Precios automáticos · +6 € (toda la tienda)</summary><p>Gelato y Printify: consulta los costes de los 12 países y calcula el precio con un beneficio estimado de 6 €. Solo modifica el borrador.</p><button onClick={()=>quoteAll(false)}>Completar precios de todos los países · +6 €</button>
     <p>Para unificar precios, usa las mismas referencias en cada diseño. El recálculo sustituye también los precios manuales en el borrador cuando hay tarifa. Revisa antes de publicar.</p>
     <button onClick={()=>quoteAll(true)}>Recalcular todos los precios · +6 €</button>
@@ -297,7 +298,7 @@ export default function StoreEditor({request,close,webCopy,gallery}){
     </details>}
     {canLink&&<LinkedPrintEditor key={p.id} {...{p,card,busy,nativeFrame}} items={data.items} cards={{...data.cards,...draft}} request={request} onImportPrintify={importLinkedPrintify} onLink={connectPrint} onShowOriginal={(finish,v)=>{change({[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']:v,[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:undefined});choose('')}} onToggleOriginal={(finish,id)=>{const shown=enabled.filter(v=>!isLinkedPrint(v.id)&&(finish==='Frame'||v.id!=='manual-a5')&&!basePrintHidden(card,finish,v.id)).map(v=>v.id);change({[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:shown.includes(id)?shown.filter(v=>v!==id):[...shown,id]});choose('')}} onToggleLinked={id=>{change({disabled:card.disabled.includes(id)?card.disabled.filter(v=>v!==id):[...card.disabled,id]});choose('')}} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra del proveedor.')){const patch=removePrintLinks(card,id);if(nativeFrame&&!hasLinkedFinish(patch,'Print'))patch.views=card.views.filter(v=>v.kind!=='Print');change(patch);select(0);choose("")}}}/>}
     {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={startVariants.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
-     <option value="">Automático · más económico del tamaño inicial</option>{startVariants.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
+     <option value="">Automático · tamaño más pequeño disponible</option>{startVariants.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
     </select></label>}
     </section>
     <section className="editorSection" hidden={section!=="views"}>

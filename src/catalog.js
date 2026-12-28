@@ -57,9 +57,14 @@ function paperSize(v){
  const area=[[14.8,21,'A5'],[21,29.7,'A4'],[29.7,42,'A3'],[42,59.4,'A2']]
  return area.find(([a,b])=>Math.abs(a-w)<.15&&Math.abs(b-h)<.15)?.[2]||w+'x'+h
 }
+function paperArea(v){
+ const size=paperSize(v),a=size.match(/^A([0-9])$/)
+ if(a)return 1000000/2**Number(a[1])
+ const d=size.match(/^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/)
+ return d?Number(d[1])*Number(d[2])*100:Infinity
+}
 export function orderedPaperSizes(options){
- const area=v=>{const title=String(v?.title||'').split(' · ')[0];const a=title.match(/\bA([0-9])\b/i);if(a)return 1000000/2**Number(a[1]);const d=title.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*cm/i);return d?Number(d[1].replace(',','.'))*Number(d[2].replace(',','.'))*100:Infinity}
- return [...options].sort((a,b)=>area(a)-area(b))
+ return [...options].sort((a,b)=>paperArea(a)-paperArea(b))
 }
 export function preferredVariant(p,card,options,choice,editor=false){
  const chosen=options.find(v=>v.id===choice)
@@ -171,9 +176,18 @@ export function suggested(base,shipping,margin=600){
 export const fonts=["Arial","Georgia","Verdana","Times New Roman","Courier New","Trebuchet MS"]
 export const euros=cents=>(cents/100).toFixed(2)+" €"
 
-export function initialPaperVariant(options,preferred,choice,country,card,frameFor){
- if(!preferred||options.some(v=>v.id===choice)||!card.sale)return preferred
- const price=v=>deliveryPrices(card,v.id,frameFor(v)).find(d=>!country||d.country===country)?.amount
- if(price(preferred))return preferred
- return options.filter(price).sort((a,b)=>price(a)-price(b))[0]||preferred
+export function initialPaperVariant(options,preferred,choice,country,card,frameFor=()=>undefined,{preferredColour=()=>false,allowConfigured=true}={}){
+ const chosen=options.find(v=>v.id===choice)
+ if(chosen)return chosen
+ const configured=allowConfigured&&options.find(v=>v.id===card.defaultPrint&&v.id!=='manual-a5')
+ const deliveries=v=>deliveryPrices(card,v.id,frameFor(v))
+ const market=country||(options.some(v=>deliveries(v).some(d=>d.country==='ES'))?'ES':'')
+ const price=v=>market?deliveries(v).find(d=>d.country===market)?.amount:Math.min(...deliveries(v).map(d=>d.amount))
+ const available=options.filter(v=>Number.isFinite(price(v)))
+ const compare=(a,b)=>paperArea(a)-paperArea(b)||Number(preferredColour(b))-Number(preferredColour(a))||price(a)-price(b)
+ if(card.sale&&available.length){
+  if(configured&&available.includes(configured))return configured
+  return available.sort(compare)[0]
+ }
+ return configured||preferred||orderedPaperSizes(options)[0]
 }

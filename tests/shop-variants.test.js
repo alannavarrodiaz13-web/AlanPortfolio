@@ -65,6 +65,7 @@ test('linked print opens the cheapest verified equivalent size and preserves exp
 })
 
 import {initialPaperVariant} from '../src/catalog.js'
+import {referenceDelivery,deliveryPrices} from '../src/countries.js'
 test('a print opens on an available size but never replaces an explicit choice',()=>{
  const a={id:'a4'},b={id:'a3'},c={id:'small'},options=[a,b,c]
  const card={sale:true,prices:{a3:3015,small:1600},uk:{a4:2000}}
@@ -74,4 +75,32 @@ test('a print opens on an available size but never replaces an explicit choice',
  assert.equal(pick('','GB'),a)
  assert.equal(pick('','FR'),a)
  assert.equal(initialPaperVariant(options,a,'','ES',{sale:true,frameES:{'a3-Black':4500}},()=> 'Black'),b)
+})
+
+test('a print opens on the smallest verified size regardless of supplier order',()=>{
+ const a4={id:'a4',title:'21x29.7 cm / 8x12" - Horizontal'},a2={id:'a2',title:'A2 (42 x 59.4 cm)'},a3={id:'a3',title:'A3 (29.7 x 42 cm)'},small={id:'small',title:'13x18 cm / 5x7″ - Horizontal'}
+ const options=[a4,a2,a3,small],card={sale:true,prices:{a4:2151,a2:3200,a3:2700,small:1972},international:{US:{small:1934,a4:2100}}}
+ assert.equal(initialPaperVariant(options,a4,'','',card),small)
+ assert.equal(initialPaperVariant(options,a4,'','ES',card),small)
+ assert.equal(initialPaperVariant(options,a4,'','US',card),small)
+ assert.equal(initialPaperVariant(options,a4,'a4','ES',card),a4)
+ assert.equal(initialPaperVariant(options,a4,'','ES',{...card,defaultPrint:'a3'}),a3)
+ assert.equal(initialPaperVariant(options,a4,'','ES',{...card,prices:{a4:2151,a3:2700}}),a4)
+ assert.equal(initialPaperVariant(options,a4,'','',{sale:true,prices:{a4:2151},international:{US:{small:1934}}}),a4)
+})
+
+test('a native frame opens on the smallest available size with the preferred colour',()=>{
+ const a4={id:'a4-black',title:'21x29.7 cm / 8x12" - Horizontal - Marco negro'},white={id:'small-white',title:'13x18 cm / 5x7″ - Horizontal - Marco blanco'},black={id:'small-black',title:'13x18 cm / 5x7″ - Horizontal - Marco negro'}
+ const options=[a4,white,black],card={sale:true,prices:{'a4-black':3690,'small-white':3290,'small-black':3290}}
+ const pick=(choice,card)=>initialPaperVariant(options,a4,choice,'ES',card,()=>undefined,{preferredColour:v=>v.id.endsWith('black'),allowConfigured:false})
+ assert.equal(pick('',card),black)
+ assert.equal(pick('small-white',card),white)
+ assert.equal(pick('',{...card,prices:{'a4-black':3690,'small-white':3290}}),white)
+})
+
+test('unselected delivery country shows the Spanish published rate, not the cheapest foreign rate',()=>{
+ const card={prices:{small:1972},international:{US:{small:1934},FR:{small:2040}}}
+ assert.deepEqual(referenceDelivery(deliveryPrices(card,'small')),{country:'ES',amount:1972})
+ assert.deepEqual(referenceDelivery(deliveryPrices({...card,prices:{}},'small')),{country:'US',amount:1934})
+ assert.equal(referenceDelivery([]),undefined)
 })

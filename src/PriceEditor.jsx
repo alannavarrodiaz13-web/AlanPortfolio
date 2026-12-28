@@ -28,7 +28,7 @@ function PriceInput({amount,onSave}){
  const [value,setValue]=useState(amount===undefined?"":(amount/100).toFixed(2));
  return <div className="priceAdjust"><label>Precio final (€, envío incluido)<input inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} placeholder="Sin venta"/></label><button type="button" onClick={()=>onSave(toCents(value))}>Guardar precio en borrador</button>{amount!==undefined&&<button type="button" onClick={()=>onSave(null)}>Desactivar este precio</button>}</div>;
 }
-export default function PriceEditor({p,card,change,request,busy,lock,notify,mode,preferred}){
+export default function PriceEditor({p,card,publishedCard,change,request,busy,lock,notify,mode,preferred}){
  const available=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id));
  const visible=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(available):available;
  const framed=!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame");
@@ -64,6 +64,8 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
  const external=!isLinkedPrint(id)&&!['Gelato','Pendiente'].includes(provider);
  const frameKey=frame?id+"-"+frame:id;
  const amount=countryPrice(card,country,id,frame);
+ const publishedAmount=countryPrice(publishedCard||{},country,id,frame);
+ const unpublished=publishedAmount!==amount;
  const bucket=frame?"frames":"prints";
  const quoteFor=(c,v=id,f=frame)=>{
   const key=f?v+"-"+f:v,entry=rates[c]?.[f?"frames":"prints"]?.[key];
@@ -163,6 +165,7 @@ export default function PriceEditor({p,card,change,request,busy,lock,notify,mode
   {frameMismatch&&!external&&<p role="alert">La referencia de Gelato para este país difiere de la guardada. No se aplica automáticamente para evitar cambiar el marco de otros países.</p>}
   {!external&&frame&&!verifiedFrame&&<p>Sin referencia de marco verificada: consulta Gelato antes de activar la venta.</p>}
   <h3 aria-live="polite">Desglose · {countryName(country)}</h3>
+  {unpublished&&<p role="status">Precio publicado en Shop: {money(publishedAmount)}. El precio del borrador solo cambia al pulsar Publicar cambios.</p>}
   <CompareSupplier key={[country,id,frame,provider].join('|')} {...{provider,quote,fees,goal,country}}/>
   {!quote&&!loadingGelato&&!loadingAll&&!loadingPrintify&&<p>{labelOf(variant)} · {countryName(country)}. {countryPrice(card,country,id,frame)?"Se conserva el precio guardado.":"Sin precio guardado para esta opción."} Revisa las otras medidas en Tamaño / modelo.</p>}
   {visible.length>1&&visible.length<=8&&<div>{visible.map(v=>{const amount=countryPrice(card,country,v.id,isLinkedPrint(v.id)?'':frame);return amount?<button type="button" key={v.id} aria-pressed={id===v.id} onClick={()=>{select(v.id);setStatus("")}}>{labelOf(v)} · {money(amount)}</button>:null})}</div>}
