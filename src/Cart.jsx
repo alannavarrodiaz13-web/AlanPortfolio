@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {countries} from './countries.js'
-import {euros,shopVariants,labelOf,resolveProductView} from './catalog.js'
+import {linkedPreview,euros,shopVariants,labelOf,resolveProductView} from './catalog.js'
 import {isLinkedPrint,linkedFinish} from './linkedPrints.js'
 import {cartAmount,cartTotal,availableCountries,lineKey,maxQuantity,writeCart,readCart} from './cart.js'
 
@@ -11,7 +11,8 @@ export default function Cart({bag,setBag,data,config,dialog}){
   const p=data?.items.find(i=>i.id===l.productId),card=data?.cards[l.productId]
   const variant=p&&card&&shopVariants(p,card).find(v=>v.id===l.variantId)
   const view=card?.views.find(v=>v.kind===(l.frame||isLinkedPrint(l.variantId)&&linkedFinish(card,l.variantId)==='Frame'?'Frame':'Print'))||card?.views[0]
-  return {...l,title:card?.title||'Unavailable product',model:labelOf(variant),src:p&&variant&&view?resolveProductView(p,view,variant).src:null,amount:variant?cartAmount(card,bag.country,l):undefined}
+  const preview=linkedPreview(data,card,variant,card?.printLinks?.[variant?.id]?.finish||'Print')
+  return {...l,title:preview?.title||card?.title||'Unavailable product',model:labelOf(variant),src:preview?.src||(p&&variant&&view?resolveProductView(p,view,variant).src:null),amount:variant?cartAmount(card,bag.country,l):undefined}
  })
  const total=cartTotal(lines),destinations=availableCountries(data?.cards||{},bag.lines)
  function update(key,quantity){setStatus('');setBag(b=>({...b,lines:quantity===0?b.lines.filter(l=>lineKey(l)!==key):b.lines.map(l=>lineKey(l)===key?{...l,quantity}:l)}))}
