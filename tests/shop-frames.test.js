@@ -20,6 +20,12 @@ test('Studio framed prints keep real Gelato IDs, sizes, finishes and prices sepa
   const id='print-00000000-0000-4000-8000-000000000001'
   const combined={...card,showOriginalPrint:true,printLinks:{[id]:{title:'A4 · Matte',productId:'other',variantId:id.slice(6)}},views:[...card.views,{kind:'Print',src:'photo:example',label:'Print'}],prices:{...card.prices,[id]:1941}}
   const render=(position,choice)=>renderToStaticMarkup(createElement(ProductCard,{p,card:combined,position,choice,config:{mode:'live'},bagCountry:'ES',onAdd:()=>{}}))
+  const catalog={cards:{other:{title:'Real glam',views:[{kind:'Print',src:'photo:glam'}]}},items:[]}
+  const show=position=>renderToStaticMarkup(createElement(ProductCard,{p,card:combined,catalog,position,choice:id,config:{mode:'live'},bagCountry:'ES',onAdd:()=>{}}))
+  assert.match(show(2),/image=glam/)
+  assert.doesNotMatch(show(2),/image=example/)
+  assert.match(show(0),/image=example/)
+  assert.match(show(0),/>Photograph</)
   const paper=render(2,'0'),wood=render(0,id)
   assert.match(paper,/19\.41/)
   assert.doesNotMatch(paper,/Frame colour|30\.00/)
