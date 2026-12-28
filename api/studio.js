@@ -15,6 +15,8 @@ import {templates,store} from '../server/lib/field.js'
 import {getGelatoApiKey,getGelatoTemplate,listStoreProducts} from '../server/lib/gelato.js'
 import {activateExistingPrint} from '../server/_private/gelato-activation.js'
 import {gelatoStoreItems} from './gelato/products.js'
+import {record,saveRecord} from '../server/_private/r2.js'
+import {makeModel,modelSlots} from '../src/gelatoModels.js'
 
 export default async function handler(req,res){
  res.setHeader("Cache-Control","private, no-store")
@@ -51,6 +53,24 @@ export default async function handler(req,res){
  }
  if(action==="supplierList"){
   try{return res.json(await supplier(req.body))}catch{return res.status(502).json({error:"No se pudo consultar la tienda. Revisa el token, tienda y permisos."})}
+ }
+ if(action==='gelatoModels'||action==='saveGelatoModel'){
+  const path=slot=>'studio/gelato-models/'+slot+'.json'
+  try{
+   if(action==='gelatoModels'){
+    const pairs=await Promise.all(modelSlots.map(async slot=>[slot,await record(path(slot))]))
+    return res.json({models:Object.fromEntries(pairs)})
+   }
+   const {slot,templateId,ids}=req.body
+   if(!modelSlots.includes(slot))return res.status(400).json({error:'Categoría desconocida.'})
+   let model=null
+   if(templateId!==null){
+    if(!validTemplateId(templateId))return res.status(400).json({error:'Plantilla inválida.'})
+    model=makeModel(slot,templatePlan(await getGelatoTemplate(templateId),templateId),ids)
+   }
+   await saveRecord(path(slot),model)
+   return res.json({model})
+  }catch{return res.status(400).json({error:'No se pudo verificar el modelo en Gelato o guardarlo en R2. Revisa las variantes y vuelve a intentarlo.'})}
  }
  if(action==="gelatoTemplateInfo"||action==="gelatoTemplateRates"){
   try{
