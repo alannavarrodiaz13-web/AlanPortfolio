@@ -1,6 +1,6 @@
 import {ShopGuide} from './StudioGuide.jsx'
 import {useEffect,useState} from "react"
-import {ProductCard,shopVariants,finishes} from "./Shop"
+import {frameMatrix,ProductCard,shopVariants,finishes} from "./Shop"
 import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
@@ -71,9 +71,11 @@ export default function StoreEditor({request,close,webCopy}){
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p></main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
  const views=card.views,view=views[pos]||views[0]
+ const nativeFrame=!!(!p.printify&&!p.phone&&frameMatrix(p.variants))
+ const canLink=!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))
  const allEnabled=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const enabled=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(allEnabled):allEnabled
- const startVariants=!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
+ const startVariants=nativeFrame?enabled.filter(v=>isLinkedPrint(v.id)):!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
  const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||preferredVariant(p,card,startVariants,choice,true)||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
@@ -100,6 +102,7 @@ export default function StoreEditor({request,close,webCopy}){
   }catch(e){notify('No se pudo importar: '+e.message);return null}finally{lock(false)}
  }
  async function connectPrint(source,label,finish){
+  if(nativeFrame&&finish!=='Print')return
   lock(true)
   try{
    if(!source.printify&&source.status!=="active"){
@@ -117,9 +120,10 @@ export default function StoreEditor({request,close,webCopy}){
    if(!source.printify&&source.status!=='active'||!eligible.variants.length)throw Error('El proveedor no confirma variantes disponibles del acabado seleccionado.')
    let next={...card,printLinks:addPrintLinks(card,eligible,label,finish)},applied=0,failed=0
    const added=linkedVariants(next).filter(v=>!linkedPrints(card)[v.id]);if(!added.length){notify('Este producto ya está vinculado.');return}
-   if(!next.views.some(v=>v.kind===finish)){const reference=next.views.find(v=>v.kind==="Print")||next.views[0];next.views=[...next.views,newView(finish,reference.src)]}
+   if(!next.views.some(v=>v.kind===finish)){const reference=(nativeFrame&&next.views.find(v=>v.kind==="Detail"&&/^(photo|png):/.test(v.src)))||next.views.find(v=>v.kind==="Print")||next.views[0];next.views=[...next.views,newView(finish,reference.src)]}
    // One source supplies each finish by default; the owner may keep both.
    if(!hasLinkedFinish(card,finish)){next[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']=false;delete next[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']}
+   if(nativeFrame){next.showOriginalPrint=true;delete next.originalPrintVariants}
    const destinations=Object.keys(countries)
    let printifyRates=null
    if(source.printify){
@@ -265,7 +269,9 @@ export default function StoreEditor({request,close,webCopy}){
     <button onClick={reducePrices}>Rebajar precios Gelato de España · margen estimado mínimo 6 €</button></details>
     </section>
     <section className="editorSection" hidden={section!=="providers"}>
-    <h2>Proveedor y acabados</h2><p>El producto base se fabrica en {supplier}. Cambia el proveedor de una lámina o marco vinculando un producto real.</p>
+    <h2>Proveedor y acabados</h2>
+    <p>Producto base · {supplier}</p>
+    {nativeFrame?<p>Marco de Gelato · {p.variants.length} variantes. Elige una lámina sin marco del mismo diseño para ofrecer las dos opciones en Shop. Los colores y precios del marco se mantienen.</p>:!canLink&&<p>Esta ficha no admite vincular láminas. Edita sus modelos en Fotos y vistas y sus tarifas en Precios y envíos.</p>}
     {!p.printify&&card.frameMode!=="linked"&&card.views.some(v=>v.kind==="Frame")&&<details><summary>Colores del marco</summary>
      <p>Selecciona los acabados que se ofrecen y el color inicial. Los precios se conservan al ocultarlos.</p>
      {Object.entries(finishes).map(([name,hex],i)=>{
@@ -277,7 +283,7 @@ export default function StoreEditor({request,close,webCopy}){
      })}
      <label>Color inicial<select value={card.defaultFrame||"Black"} onChange={e=>change({defaultFrame:e.target.value})}>{Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name)).map(name=><option key={name}>{name}</option>)}</select></label>
     </details>}
-    {!p.printify&&card.views.some(v=>v.kind==='Print')&&<LinkedPrintEditor key={p.id} {...{p,card,busy}} items={data.items} cards={{...data.cards,...draft}} request={request} onImportPrintify={importLinkedPrintify} onLink={connectPrint} onShowOriginal={(finish,v)=>{change({[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']:v,[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:undefined});choose('')}} onToggleOriginal={(finish,id)=>{const shown=enabled.filter(v=>!isLinkedPrint(v.id)&&(finish==='Frame'||v.id!=='manual-a5')&&!basePrintHidden(card,finish,v.id)).map(v=>v.id);change({[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:shown.includes(id)?shown.filter(v=>v!==id):[...shown,id]});choose('')}} onToggleLinked={id=>{change({disabled:card.disabled.includes(id)?card.disabled.filter(v=>v!==id):[...card.disabled,id]});choose('')}} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra del proveedor.')){change(removePrintLinks(card,id));select(0);choose("")}}}/>}
+    {canLink&&<LinkedPrintEditor key={p.id} {...{p,card,busy,nativeFrame}} items={data.items} cards={{...data.cards,...draft}} request={request} onImportPrintify={importLinkedPrintify} onLink={connectPrint} onShowOriginal={(finish,v)=>{change({[finish==='Frame'?'showOriginalFrame':'showOriginalPrint']:v,[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:undefined});choose('')}} onToggleOriginal={(finish,id)=>{const shown=enabled.filter(v=>!isLinkedPrint(v.id)&&(finish==='Frame'||v.id!=='manual-a5')&&!basePrintHidden(card,finish,v.id)).map(v=>v.id);change({[finish==='Frame'?'originalFrameVariants':'originalPrintVariants']:shown.includes(id)?shown.filter(v=>v!==id):[...shown,id]});choose('')}} onToggleLinked={id=>{change({disabled:card.disabled.includes(id)?card.disabled.filter(v=>v!==id):[...card.disabled,id]});choose('')}} onRemove={id=>{if(confirm('¿Desvincular este producto de la ficha? No se borra del proveedor.')){const patch=removePrintLinks(card,id);if(nativeFrame&&!hasLinkedFinish(patch,'Print'))patch.views=card.views.filter(v=>v.kind!=='Print');change(patch);select(0);choose("")}}}/>}
     {Object.keys(card.printLinks||{}).length>0&&<label>Papel y tamaño inicial en Shop<select value={startVariants.some(v=>v.id===card.defaultPrint)?card.defaultPrint:""} onChange={e=>{change({defaultPrint:e.target.value});choose(e.target.value)}}>
      <option value="">Automático · más económico del tamaño inicial</option>{startVariants.filter(v=>v.id!=="manual-a5").map(v=><option key={v.id} value={v.id}>{labelOf(v)}{!isLinkedPrint(v.id)?" · Papel original":""}</option>)}
     </select></label>}
@@ -317,7 +323,7 @@ export default function StoreEditor({request,close,webCopy}){
  </main>
 }
 
-function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove,onShowOriginal,onToggleOriginal,onToggleLinked,request,onImportPrintify}){
+function LinkedPrintEditor({nativeFrame,p,card,items,cards,busy,onLink,onRemove,onShowOriginal,onToggleOriginal,onToggleLinked,request,onImportPrintify}){
  const linked=Object.entries(linkedPrints(card)),used=linkedProductIds(Object.fromEntries(Object.entries(cards).filter(([id])=>id!==p.id)))
  const [finish,setFinish]=useState("Print"),[supplier,setSupplier]=useState("Gelato"),[selected,select]=useState(''),[label,setLabel]=useState('')
  const [remoteShops,setRemoteShops]=useState([]),[remoteShop,setRemoteShop]=useState(''),[remoteItems,setRemoteItems]=useState([]),[remoteItem,setRemoteItem]=useState(''),[remoteBusy,setRemoteBusy]=useState(false),[remoteNote,setRemoteNote]=useState('')
@@ -342,9 +348,9 @@ function LinkedPrintEditor({p,card,items,cards,busy,onLink,onRemove,onShowOrigin
  <p>Vincula un producto real de Gelato o Printify al acabado de esta ficha. Usa el mismo diseño y comprueba el acabado en el proveedor. Los clientes no verán fichas duplicadas.</p>
  {card.frameMode==="linked"&&!hasLinkedFinish(card,"Frame")&&<p>Esta ficha vende solo la lámina. Para ofrecer un marco, vincula un producto con marco real de Gelato o Printify.</p>}
  {["Print","Frame"].filter(k=>card.views.some(v=>v.kind===k)).map(k=><div key={k}><strong>{k==="Print"?"Lámina sin marco":"Lámina con marco"}</strong>
- {hasLinkedFinish(card,k)?(k==="Frame"&&card.frameMode==="linked"?<p>Solo se ofrecen las variantes con marco del proveedor vinculado.</p>:<><label><input type="checkbox" checked={originals(k).every(v=>!basePrintHidden(card,k,v.id))} onChange={e=>onShowOriginal(k,e.target.checked)}/> Mantener todas las opciones originales de Gelato</label><details><summary>Elegir tamaños originales por separado</summary>{originals(k).map(v=><label key={v.id}><input type="checkbox" checked={!basePrintHidden(card,k,v.id)} onChange={()=>onToggleOriginal(k,v.id)}/> {labelOf(v)}</label>)}</details></>):<p>Proveedor original de Gelato.</p>}
+ {hasLinkedFinish(card,k)?(nativeFrame?<p>Solo se ofrecen las láminas vinculadas aquí.</p>:k==="Frame"&&card.frameMode==="linked"?<p>Solo se ofrecen las variantes con marco del proveedor vinculado.</p>:<><label><input type="checkbox" checked={originals(k).every(v=>!basePrintHidden(card,k,v.id))} onChange={e=>onShowOriginal(k,e.target.checked)}/> Mantener todas las opciones originales de Gelato</label><details><summary>Elegir tamaños originales por separado</summary>{originals(k).map(v=><label key={v.id}><input type="checkbox" checked={!basePrintHidden(card,k,v.id)} onChange={()=>onToggleOriginal(k,v.id)}/> {labelOf(v)}</label>)}</details></>):<p>Proveedor original de Gelato.</p>}
  {groups.filter(id=>linked.some(([,l])=>l.productId===id&&(l.finish||"Print")===k)).map(id=><div key={id}><strong>{linked.find(([,l])=>l.productId===id)?.[1]?.provider||"Gelato"} · {items.find(i=>i.id===id)?.title||'Producto vinculado'}</strong><div>{linked.filter(([,l])=>l.productId===id).map(([v,l])=><label key={v}><input type="checkbox" checked={!card.disabled.includes(v)} onChange={()=>onToggleLinked(v)}/> {l.title}</label>)}</div><button disabled={busy} onClick={()=>onRemove(id)}>Desvincular de esta ficha</button></div>)}</div>)}
- <label>Acabado a añadir o sustituir<select value={finish} onChange={e=>{setFinish(e.target.value);select('');setLabel('')}}>{["Print","Frame"].map(k=><option key={k} value={k}>{k==="Print"?"Lámina sin marco":"Lámina con marco"}</option>)}</select></label>
+ <label>Acabado a añadir o sustituir<select value={finish} onChange={e=>{setFinish(e.target.value);select('');setLabel('')}}>{(nativeFrame?["Print"]:["Print","Frame"]).map(k=><option key={k} value={k}>{k==="Print"?"Lámina sin marco":"Lámina con marco"}</option>)}</select></label>
  <label>Nuevo proveedor<select value={supplier} onChange={e=>{setSupplier(e.target.value);select('');setLabel('')}}><option>Gelato</option><option>Printify</option></select></label>
  <label>Producto real del proveedor<select value={source?.id||''} onChange={e=>{select(e.target.value);const item=candidates.find(i=>i.id===e.target.value);setLabel(item?.title||'')}}><option value="">Selecciona un producto</option>{candidates.map(i=><option key={i.id} value={i.id}>{i.title}{!i.printify&&i.status!=='active'?' · Pendiente en Gelato':''}</option>)}</select></label>
  {supplier==="Printify"&&<details><summary>Importar otro producto de Printify sin mostrarlo en Shop</summary>
