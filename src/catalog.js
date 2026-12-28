@@ -150,3 +150,10 @@ export function suggested(base,shipping,margin=600){
 }
 export const fonts=["Arial","Georgia","Verdana","Times New Roman","Courier New","Trebuchet MS"]
 export const euros=cents=>(cents/100).toFixed(2)+" €"
+
+export function initialPaperVariant(options,preferred,choice,country,card,frameFor){
+ if(!preferred||options.some(v=>v.id===choice)||!card.sale)return preferred
+ const price=v=>deliveryPrices(card,v.id,frameFor(v)).find(d=>!country||d.country===country)?.amount
+ if(price(preferred))return preferred
+ return options.filter(price).sort((a,b)=>price(a)-price(b))[0]||preferred
+}

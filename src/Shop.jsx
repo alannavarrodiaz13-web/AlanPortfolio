@@ -1,4 +1,4 @@
-import {euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes} from "./catalog.js"
+import {initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
 import {countries,deliveryPrices} from "./countries.js";
@@ -111,17 +111,18 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const isPrintCard=!p.printify&&card.views.some(v=>v.kind==="Print"||v.kind==="Frame")
  const framed=isPrintCard&&(view.kind==="Frame"||!['Print','Frame'].includes(view.kind)&&lastFormat==="Frame"&&card.views.some(v=>v.kind==="Frame"))
  const options=isPrintCard?purchaseVariants(card,allOptions,framed?'Frame':'Print'):allOptions
- const variant=preferredVariant(p,card,options,choice,editor)
- const frame=framed&&variant&&!isLinkedPrint(variant.id)?finish:undefined
- const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const [target,setTarget]=useState("")
  const countrySelect=useRef(null)
- const ready=(!framed||isLinkedPrint(variant?.id)||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
- const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
  const frameFor=v=>framed&&!isLinkedPrint(v.id)?finish:undefined
  const optionsForCountry=options.filter(v=>!framed||isLinkedPrint(v.id)||card.frameRefs?.[v.id+"-"+finish]||card.providers?.[v.id]&&card.providers[v.id]!=="Gelato")
  const destinations=Object.keys(countries).filter(c=>optionsForCountry.some(v=>deliveryPrices(card,v.id,frameFor(v)).some(d=>d.country===c)))
  const country=destinations.includes(target)?target:destinations.includes(bagCountry)?bagCountry:destinations.length===1?destinations[0]:""
+ const preferred=preferredVariant(p,card,options,choice,editor)
+ const variant=isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
+ const frame=framed&&variant&&!isLinkedPrint(variant.id)?finish:undefined
+ const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
+ const ready=(!framed||isLinkedPrint(variant?.id)||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
+ const deliveries=ready&&variant?deliveryPrices(card,variant.id,frame):[]
  const unavailable=!!country&&!deliveries.some(d=>d.country===country)
  const sizes=isPrintCard?orderedPaperSizes(options):options
  const price=deliveries.find(d=>d.country===country)?.amount

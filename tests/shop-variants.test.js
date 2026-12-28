@@ -63,3 +63,15 @@ test('linked print opens the cheapest verified equivalent size and preserves exp
  assert.equal(preferredVariant(p,{...card,prices:{a4:1000,[cheap.id]:2151}},options,'').id,'a4')
  assert.equal(preferredVariant(p,{...card,prices:{a4:3455},uk:{[cheap.id]:2108}},options,'').id,'a4')
 })
+
+import {initialPaperVariant} from '../src/catalog.js'
+test('a print opens on an available size but never replaces an explicit choice',()=>{
+ const a={id:'a4'},b={id:'a3'},c={id:'small'},options=[a,b,c]
+ const card={sale:true,prices:{a3:3015,small:1600},uk:{a4:2000}}
+ const pick=(choice,country)=>initialPaperVariant(options,a,choice,country,card,()=>undefined)
+ assert.equal(pick('','ES'),c)
+ assert.equal(pick('a4','ES'),a)
+ assert.equal(pick('','GB'),a)
+ assert.equal(pick('','FR'),a)
+ assert.equal(initialPaperVariant(options,a,'','ES',{sale:true,frameES:{'a3-Black':4500}},()=> 'Black'),b)
+})

@@ -8,10 +8,10 @@ const frameId='39478bb0-9881-4749-a178-4577c914a87f'
 const builtIns=[{id:paperId,name:'Lámina · Semi-Glossy Paper Poster · Horizontal'},{id:frameId,name:'Marco de madera · Semi-Glossy · POSTERSSSS'},...Object.entries(gelatoTemplateIds).map(([kind,id])=>({id,name:({landscape:'Lámina museo · A4 horizontal',portrait:'Lámina museo · vertical',Tote:'Tote · Classic Tote Bag',Case:'Funda · Tough Case'})[kind]}))]
 const eur=n=>Number.isFinite(n)?(n/100).toFixed(2)+' €':'—'
 export default function GelatoSetup({request,disabled,defaultKind,selection,onChange,onArea,sourcePixels,format,vertical,zoom,quality,metricsOptions}){
- const [saved,setSaved]=useState(readGelatoTemplates),[chosen,setChosen]=useState(''),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
+ const [saved,setSaved]=useState(readGelatoTemplates),[chosen,setChosen]=useState(null),[input,setInput]=useState(''),[plan,setPlan]=useState(null),[ids,setIds]=useState([]),[rates,setRates]=useState({}),[working,setWorking]=useState(false),[note,setNote]=useState('')
  const seq=useRef(0)
  const options=[...builtIns,...saved.filter(s=>!builtIns.some(b=>b.id===s.id)),...(plan&&!builtIns.some(b=>b.id===plan.id)&&!saved.some(b=>b.id===plan.id)?[{id:plan.id,name:plan.name}]:[])]
- const current=chosen||(defaultKind==='landscape'?paperId:gelatoTemplateIds[defaultKind])||''
+ const current=chosen??(defaultKind==='landscape'?paperId:gelatoTemplateIds[defaultKind]||'')
  const [filter,setFilter]=useState('')
  const matches=v=>!filter||v.title.toLowerCase().includes(filter.trim().toLowerCase())
  const sameDirection=v=>vertical?v.height>=v.width:v.width>=v.height
@@ -31,19 +31,19 @@ export default function GelatoSetup({request,disabled,defaultKind,selection,onCh
   }catch(e){if(seq.current===n)setNote(e.message||'No se pudo consultar la plantilla.')}
   finally{if(seq.current===n)setWorking(false)}
  }
- useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null)}return()=>{seq.current++}},[current])
+ useEffect(()=>{if(current)consult(current);else{onChange(null);onArea(null);setPlan(null);setIds([]);setRates({});setNote('');setWorking(false)}return()=>{seq.current++}},[current])
  let selected=[],error=''
  if(plan)try{selected=selectedTemplateVariants(plan,ids)}catch(e){error=e.message}
  useEffect(()=>{onChange(plan&&selected.length&&!working?{valid:true,id:plan.id,variants:selected,finish:selected[0].finish,quotes:rates}:null)},[plan,ids,working,rates])
  async function cost(){
   if(!selected.length)return
-  const n=seq.current;setWorking(true);setNote('Consultando costes de fabricación y envío a España.')
-  try{const r=await request({action:'gelatoTemplateRates',templateId:plan.id,ids});if(n===seq.current){setRates(r.quotes||{});setNote('Tarifas verificadas para España. Sin tarifa = no se calculará un precio.')}}
+  const n=++seq.current;setRates({});setWorking(true);setNote('Consultando costes de fabricación y envío a España.')
+  try{const r=await request({action:'gelatoTemplateRates',templateId:plan.id,ids});if(n===seq.current){setRates(r.quotes||{});setNote(Object.keys(r.quotes||{}).length+' de '+ids.length+' variantes con tarifa para España. Solo se calculan precios con costes verificados.')}}
   catch(e){if(n===seq.current)setNote(e.message)}finally{if(n===seq.current)setWorking(false)}
  }
- useEffect(()=>{if(!plan||!selected.length)return;const timer=setTimeout(cost,400);return()=>clearTimeout(timer)},[plan,ids])
+ useEffect(()=>{if(!plan||!selected.length)return;const n=seq.current;const timer=setTimeout(()=>{if(seq.current===n)cost()},400);return()=>clearTimeout(timer)},[plan,ids])
  const group=plan?.variants.find(v=>ids.includes(v.id))
- function toggle(v){if(!ids.includes(v.id))onArea(v);else if(ids.length===1)onArea(null);setRates({});setIds(prev=>prev.includes(v.id)?prev.filter(id=>id!==v.id):[...prev,v.id])}
+ function toggle(v){if(!ids.includes(v.id))onArea(v);else onArea(selected.find(other=>other.id!==v.id)||null);setRates({});setIds(prev=>prev.includes(v.id)?prev.filter(id=>id!==v.id):[...prev,v.id])}
  return <div className="studioPublishChecklist gelatoSetup">
   <h3>1 · Modelo de fabricación de Gelato</h3>
   <div className="studioActions" style={{flexWrap:'wrap'}}>{[[paperId,'Lámina'],[frameId,'Marco'],[gelatoTemplateIds.Tote,'Tote'],[gelatoTemplateIds.Case,'Funda']].map(([id,label])=><button type="button" key={id} disabled={disabled||working} aria-pressed={current===id} onClick={()=>setChosen(id)}>{label}</button>)}</div>
