@@ -17,6 +17,15 @@ test('Studio framed prints keep real Gelato IDs, sizes, finishes and prices sepa
   assert.equal(frameMatrix(variants.slice(1)).list.at(-1).colors.has('Black'),false)
   const p={id:'test',index:-1,variants,photos:['white-background.jpg']}
   const card={title:'Test',disabled:[],sale:true,views:[{kind:'Mockup',src:'gelato:0',label:'Mockup'},{kind:'Detail',src:'photo:example',label:'Detail'}],prices:Object.fromEntries(variants.slice(0,-1).map(v=>[v.id,3000+Number(v.id)]))}
+  const id='print-00000000-0000-4000-8000-000000000001'
+  const combined={...card,showOriginalPrint:true,printLinks:{[id]:{title:'A4 · Matte',productId:'other',variantId:id.slice(6)}},views:[...card.views,{kind:'Print',src:'photo:example',label:'Print'}],prices:{...card.prices,[id]:1941}}
+  const render=(position,choice)=>renderToStaticMarkup(createElement(ProductCard,{p,card:combined,position,choice,config:{mode:'live'},bagCountry:'ES',onAdd:()=>{}}))
+  const paper=render(2,'0'),wood=render(0,id)
+  assert.match(paper,/19\.41/)
+  assert.doesNotMatch(paper,/Frame colour|30\.00/)
+  assert.match(wood,/Frame colour/)
+  assert.match(wood,/30\.00/)
+  assert.doesNotMatch(wood,/19\.41/)
   for(const v of variants){
    const {group,color}=matrix.byId.get(v.id)
    assert.equal(group.colors.get(color),v)
