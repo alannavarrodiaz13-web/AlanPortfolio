@@ -134,22 +134,25 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const [lastFormat,setLastFormat]=useState("Print")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
  const finish=colours.includes(picked)?picked:colours.includes(card.defaultFrame)?card.defaultFrame:colours[0]
- const isPrintCard=!p.printify&&card.views.some(v=>v.kind==="Print"||v.kind==="Frame")
+ const nativeFrames=!p.printify&&!p.phone&&frameMatrix(p.variants)
+ const nativeOptions=nativeFrames?allOptions.filter(v=>nativeFrames.byId.has(v.id)):[]
+ const linkedPaper=nativeFrames?allOptions.filter(v=>isLinkedPrint(v.id)&&card.printLinks?.[v.id]?.finish!=='Frame'):[]
+ const isPrintCard=!nativeFrames&&!p.printify&&card.views.some(v=>v.kind==="Print"||v.kind==="Frame")
  const printIndex=card.views.findIndex(v=>v.kind==="Print")
  const frameIndex=card.views.findIndex(v=>v.kind==="Frame")
  const framed=isPrintCard&&frameIndex>=0&&(printIndex<0||view.kind==="Frame"||view.kind!=="Print"&&lastFormat==="Frame")
- const options=isPrintCard?purchaseVariants(card,allOptions,framed?'Frame':'Print'):allOptions
+ const options=nativeFrames?(view.kind==="Print"?linkedPaper:nativeOptions):isPrintCard?purchaseVariants(card,allOptions,framed?'Frame':'Print'):allOptions
  const [target,setTarget]=useState("")
  const countrySelect=useRef(null)
  const frameFor=v=>framed&&!isLinkedPrint(v.id)?finish:undefined
  const optionsForCountry=options.filter(v=>!framed||isLinkedPrint(v.id)||card.frameRefs?.[v.id+"-"+finish]||card.providers?.[v.id]&&card.providers[v.id]!=="Gelato")
  const destinations=Object.keys(countries).filter(c=>optionsForCountry.some(v=>deliveryPrices(card,v.id,frameFor(v)).some(d=>d.country===c)))
  const country=destinations.includes(target)?target:destinations.includes(bagCountry)?bagCountry:destinations.length===1?destinations[0]:""
- const matrix=!p.printify&&!isPrintCard&&!p.phone?frameMatrix(options):null
+ const matrix=nativeFrames&&view.kind!=="Print"?frameMatrix(nativeOptions):null
  const priced=v=>deliveryPrices(card,v.id).some(d=>!country||country===d.country)
  const pickSize=(g,color)=>g.colors.get(color)||[...g.colors.values()].find(priced)||g.colors.values().next().value
  const preferred=preferredVariant(p,card,options,choice,editor)
- const variant=matrix&&!choice&&!editor?(options.find(v=>matrix.byId.get(v.id).color===finish&&priced(v))||options.find(priced)||preferred):isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
+ const variant=matrix&&!matrix.byId.has(choice)&&!editor?(options.find(v=>matrix.byId.get(v.id).color===finish&&priced(v))||options.find(priced)||preferred):isPrintCard&&!editor&&!options.some(v=>v.id===choice)?initialPaperVariant(optionsForCountry,preferred,choice,country,card,frameFor):preferred
  const frame=framed&&variant&&!isLinkedPrint(variant.id)?finish:undefined
  const model=labelOf(variant)+(frame?" · "+frame+" frame":"")
  const ready=(!framed||isLinkedPrint(variant?.id)||!!frame&&((card.providers?.[variant?.id]&&card.providers[variant.id]!=="Gelato")||card.frameRefs?.[variant?.id+"-"+frame]))&&(variant?.id!=="manual-a5"||!!card.providers?.["manual-a5"])
@@ -160,8 +163,8 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
  const price=deliveries.find(d=>d.country===country)?.amount
  const from=deliveries.length?Math.min(...deliveries.map(d=>d.amount)):null
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
- const artwork=pair&&card.views.find(v=>v.kind==='Detail'&&/^(photo|png):/.test(v.src))
- const galleryViews=artwork?card.views.map(v=>v.kind==='Mockup'&&v.src==='gelato:0'&&!v.models?.[variant.id]?{...artwork,kind:'Frame',label:'Frame'}:v):card.views
+ const artwork=nativeFrames&&card.views.find(v=>v.kind==='Detail'&&/^(photo|png):/.test(v.src))
+ const galleryViews=artwork?card.views.map(v=>v.kind==='Mockup'&&v.src==='gelato:0'&&!v.models?.[variant?.id]?{...artwork,kind:'Frame',label:'Frame'}:v):card.views
  const resolved=resolveProductView(p,view,variant)
  const resolve=v=>resolveProductView(p,v,variant).src
  const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
@@ -170,10 +173,10 @@ export function ProductCard({p,card,config,choice,choose,position,select,editor=
   <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={galleryViews} position={position} select={selectView} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{card.title}</h2></div>
   {card.description&&<small>{card.description}</small>}
-  {(isPrintCard||matrix)&&<div className="printPurchaseChoice" aria-label="Choose print finish">
+  {(isPrintCard||nativeFrames)&&<div className="printPurchaseChoice" aria-label="Choose print finish">
    <span>Choose your print</span>
-   <button aria-pressed={!matrix&&!framed} type="button" disabled={printIndex<0||!purchaseVariants(card,allOptions,"Print").length} onClick={()=>selectView(printIndex)}>Print only</button>
-   <button aria-pressed={!!matrix||framed} type="button" disabled={!matrix&&(frameIndex<0||!purchaseVariants(card,allOptions,"Frame").length)} onClick={()=>selectView(matrix?Math.max(0,galleryViews.findIndex(v=>v.kind==="Frame")):frameIndex)}>Print + frame</button>
+   <button aria-pressed={!matrix&&!framed} type="button" disabled={printIndex<0||!(nativeFrames?linkedPaper:purchaseVariants(card,allOptions,"Print")).length} onClick={()=>selectView(printIndex)}>Print only</button>
+   <button aria-pressed={!!matrix||framed} type="button" disabled={nativeFrames?!nativeOptions.length:(frameIndex<0||!purchaseVariants(card,allOptions,"Frame").length)} onClick={()=>selectView(nativeFrames?Math.max(0,galleryViews.findIndex(v=>v.kind==="Frame")):frameIndex)}>Print + frame</button>
   </div>}
   {card.preview?editor?null:<a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent((p.index>=0&&p.index<3?"Print · ":"Product · ")+card.title+(framed?" · "+frame+" frame":""))}>{p.index>=0&&p.index<3?"Request a print by email":"Enquire by email"}</a>:<div className="print-options">
     {options.some(v=>isLinkedPrint(v.id))&&<span className="paperOptionLabel">{framed?"Frame & size":"Paper & size"}</span>}
