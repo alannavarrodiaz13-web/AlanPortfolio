@@ -224,6 +224,14 @@ export default function Studio({request}){
   try{
    notify("Preparando el archivo de impresión…")
    const preview=displayCopy(external?null:gelatoSelection.variants[0])
+   let photoPreview
+   if(!external&&['Print','Frame'].includes(gelatoSelection.finish)){
+    const {out,metrics:{w,h,bleed,a,b,W,H}}=render.current(format,gelatoSelection.variants[0],true)
+    const k=1100/(Math.max(w,h)+2*bleed),crop=document.createElement('canvas')
+    crop.width=Math.max(1,Math.floor(W*k));crop.height=Math.max(1,Math.floor(H*k))
+    crop.getContext('2d').drawImage(out,-Math.ceil((a+bleed)*k),-Math.ceil((b+bleed)*k))
+    photoPreview=crop.toDataURL('image/jpeg',.9)
+   }
    async function uploadArtwork(area=null){
     const {out,metrics}=render.current(format,area)
     if(out.width*out.height>120000000){out.width=1;throw Error("El área requiere demasiados píxeles. Selecciona 300 ppp o exporta en el ordenador.")}
@@ -265,6 +273,15 @@ export default function Studio({request}){
     if(!cards[result.id]){
      const view=(kind,src)=>({kind,src,label:kind,models:{}})
      const print=result.finish==="Print",frame=result.finish==="Frame";const views=print?[view("Print",source)]:[view("Mockup","gelato:0"),view("Detail",source)]
+     if(photoPreview&&(print||frame)){
+      try{
+       const photo=await request({action:"shopPhoto",...shopImagePayload(photoPreview)})
+       if(photo.source){
+        if(frame)views.splice(0,views.length,view("Mockup",source))
+        views.push(view("Photograph",photo.source))
+       }
+      }catch{ /* Keep the saved public design if the extra photo upload fails. */ }
+     }
      cards[result.id]={title:productName.trim(),description:[place,frame?"Print + frame":print?"Print only":""].filter(Boolean).join(" · "),hidden:false,disabled:[],views,...(print?{frameMode:"linked"}:{})}
      await request({action:"shopSave",cards,revision})
     }
