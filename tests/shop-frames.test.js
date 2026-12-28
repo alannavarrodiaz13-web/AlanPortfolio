@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+
+test('Studio framed prints keep real Gelato IDs, sizes, finishes and prices separate',async()=>{
+ const server=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',optimizeDeps:{noDiscovery:true}})
+ try{
+  const {ProductCard,frameMatrix,finishes}=await server.ssrLoadModule('/src/Shop.jsx')
+  const variants=['A2 (42 x 59.4 cm)','13x18 cm / 5x7″','A3 (29.7 x 42 cm)','21x29.7 cm / 8x12"'].flatMap((size,i)=>
+   ['negro','blanco','de madera','de madera oscura'].map((color,j)=>({id:String(4*i+j),title:size+' - Horizontal - Marco '+color})))
+  const matrix=frameMatrix(variants)
+  assert.deepEqual(matrix.list.map(g=>g.label.split(' ')[0]),['13','A4','A3','A2'])
+  assert.equal(frameMatrix([{title:'Classic Tote Bag'}]),null)
+  assert.equal(frameMatrix([...variants,variants[0]]),null)
+  assert.equal(frameMatrix(variants.slice(1)).list.at(-1).colors.has('Black'),false)
+  const p={id:'test',index:-1,variants,photos:['white-background.jpg']}
+  const card={title:'Test',disabled:[],sale:true,views:[{kind:'Mockup',src:'gelato:0',label:'Mockup'},{kind:'Detail',src:'photo:example',label:'Detail'}],prices:Object.fromEntries(variants.slice(0,-1).map(v=>[v.id,3000+Number(v.id)]))}
+  for(const v of variants){
+   const {group,color}=matrix.byId.get(v.id)
+   assert.equal(group.colors.get(color),v)
+   const markup=renderToStaticMarkup(createElement(ProductCard,{p,card,position:0,config:{mode:'live'},choice:v.id,bagCountry:'ES',onAdd:()=>{}}))
+   assert.match(markup,/sceneFrame/)
+   assert.ok(markup.includes('--finish:'+finishes[color]))
+   assert.ok(markup.includes('/api/studio?image=example'))
+   assert.ok(!markup.includes('white-background.jpg'))
+   assert.equal((markup.match(/<option /g)||[]).length,4)
+   assert.equal(markup.includes('Add to bag'),v.id!=='15')
+   if(v.id!=='15')assert.ok(markup.includes((card.prices[v.id]/100).toFixed(2)))
+  }
+ }finally{await server.close()}
+})
