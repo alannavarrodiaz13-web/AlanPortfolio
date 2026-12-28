@@ -6,7 +6,7 @@ import {uploadPrivate} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
 import {readPendingGelato,publishPendingGelato,checkPendingGelato} from './pendingGelato.js'
-import {targetPrice} from './priceMath.js'
+import {recommendedPrice} from './priceMath.js'
 import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
 import {loadSupplierSelection,publishRequirements,validPrintPositions,printPositionLabel} from "./supplierSelection.js"
 import "./studio.css"
@@ -377,7 +377,7 @@ export default function Studio({request}){
  <a href="https://printify.com/app/" target="_blank" rel="noreferrer">Abrir Printify para crear o revisar un producto base ↗</a></div>}
  <div className="studioPublishChecklist"><h3>Antes de publicar</h3>
  {requirements.length?<ul>{requirements.map(message=><li key={message}>{message}</li>)}</ul>:<p className="supplierReady">Todo listo para crear el producto.</p>}
- {!external&&gelatoSelection?.variants?.length>0&&<div><strong>Precio de venta previsto · España (envío incluido)</strong>{gelatoSelection.variants.map(v=>{const q=gelatoSelection.quotes?.[v.id],price=q&&targetPrice(q.base,q.shipping,600);return <p key={v.id}>{v.title} · <strong>{price?(price/100).toFixed(2)+" €":"Sin tarifa verificada — no se podrá comprar todavía"}</strong></p>})}<small>Los importes se vuelven a verificar con las variantes reales del producto creado. El precio se publica automáticamente cuando Gelato confirma la fabricación. No se inventan tarifas ni se habilitan compras sin precio.</small></div>}
+ {!external&&gelatoSelection?.variants?.length>0&&<div><strong>Precio de venta previsto · España (envío incluido)</strong>{gelatoSelection.variants.map(v=>{const q=gelatoSelection.quotes?.[v.id],price=q&&recommendedPrice(q,"ES",600,undefined,Object.values(gelatoSelection.quotes||{}));return <p key={v.id}>{v.title} · <strong>{price?(price/100).toFixed(2)+" €":"Sin tarifa verificada — no se podrá comprar todavía"}</strong></p>})}<small>Los importes se vuelven a verificar con las variantes reales del producto creado. El precio se publica automáticamente cuando Gelato confirma la fabricación. No se inventan tarifas ni se habilitan compras sin precio.</small></div>}
  {!original.current&&<button type="button" disabled={busy||supplierBusy} onClick={()=>fileInput.current.click()}>Cargar JPG original</button>}
  </div>
  <button disabled={busy||pricing||supplierBusy||requirements.length>0} onClick={publish}>{busy?"Preparando producto…":external?"Crear borrador en "+provider:"Publicar en Gelato y Shop"}</button>
