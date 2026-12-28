@@ -23,3 +23,37 @@
 .fnStudio .fnManageBlock{min-width:0}
 .fnStudio .fnGuide button:disabled{opacity:.55}
 .fnStudio .fnTasks button:focus-visible,.fnStudio .fnGuide summary:focus-visible{outline:2px solid #966027;outline-offset:3px}
+
+/* Portfolio typography and controls, scoped to the private workspace. */
+.fnStudio,.storeEdit{--display:"The Seasons","Cormorant Garamond",Georgia,serif;--ui:Inter,Arial,sans-serif;background:#f7f7f5;color:#222824;font:13px/1.6 var(--ui)}
+.fnStudio .studioHeader{border:0;padding:0 0 8px;gap:18px}
+.fnStudio .studioHeader h1,.storeEdit .editorControls h1{font:400 clamp(42px,5vw,76px)/1.1 var(--display);letter-spacing:-.035em;color:#202421}
+.fnStudio .studioHeader small,.fnStudio .studioHeader a,.fnStudio .studioHeader button{font:500 10px/1.5 var(--ui);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;color:#535d56}
+.fnStudio .studioHeader button{width:auto;padding:10px 16px}
+.fnStudio .fnTasks{background:#ffffffa8;padding:6px;border:1px solid #fff;border-radius:26px;box-shadow:0 4px 24px #1f382c08;gap:3px}
+.fnStudio .fnTasks button{background:transparent;border:0;border-radius:20px;padding:13px 10px;text-align:center;color:#434c46}
+.fnStudio .fnTasks strong{font:500 12px/1.4 var(--ui);letter-spacing:.015em}
+.fnStudio .fnTasks span{font:400 11px/1.5 var(--ui);color:#656f69;opacity:1}
+.fnStudio .fnTasks button:hover{background:#f2f4f1}
+.fnStudio .fnTasks button[aria-current]{background:#e3e9e3;color:#202c24}
+.fnStudio .studioPanel,.storeEdit .editorControls .priceBox{border:1px solid #e8ebe7;border-radius:24px;background:#ffffffba;box-shadow:0 8px 36px #26382d05}
+.fnStudio .studioPreview{background:#eeefeb;border:1px solid #e6e8e3;border-radius:24px;gap:22px}
+.fnStudio .studioPreview canvas{box-shadow:0 10px 28px #25291c15}
+.fnStudio .studioResolution{background:#ffffff96;border:0;color:#58615b}
+.fnStudio .studioPanel h2,.storeEdit .editorControls h2{font:400 clamp(29px,2.6vw,42px)/1.15 var(--display);letter-spacing:-.025em;color:#222824}
+.fnStudio .studioPanel h3,.storeEdit .editorControls h3{font:500 14px/1.5 var(--ui);color:#354139}
+.fnStudio label,.fnStudio small,.fnStudio summary,.storeEdit label,.storeEdit summary,.fnStudio .fnGuide,.storeEdit .fnGuide{font-family:var(--ui);line-height:1.55}
+.fnStudio .fnGuide,.storeEdit .fnGuide{background:#e9ede8;border-radius:20px;padding:16px 21px;font-size:13px}
+.fnStudio .fnGuide summary,.storeEdit .fnGuide summary{font-weight:500}
+.fnStudio .fnGuide button{width:auto;font:400 12px/1.5 var(--ui);text-decoration-color:#9ca99e}
+.fnStudio :is(input:not([type=checkbox],[type=range],[type=radio]),select,textarea),.storeEdit :is(select,input:not([type=checkbox],[type=range],[type=radio]),textarea){background:#fcfcfb;border-color:#dfe3df;border-radius:14px;font:400 13px/1.5 var(--ui);color:#2c342e}
+.fnStudio button,.storeEdit .editorControls button,.storeEdit header button,.storeEdit .fileButton{font:500 12px/1.45 var(--ui);border-radius:28px;transition:background-color .22s,color .22s,box-shadow .22s,border-color .22s}
+.fnStudio :where(.studioPanel,.studioHeader) button:not([aria-pressed=true]){background:#fff;border:1px solid #dbe1db;color:#334039}
+.fnStudio .studioActions button:first-child,.fnStudio .studioPanel>.studioPublishChecklist+button,.fnStudio .fnNext button:last-child,.storeEdit .publishShop{background:#293b32;color:#fff;border-color:#293b32}
+.fnStudio .fnGuide button:not([aria-pressed=true]){background:transparent;border:0}
+.storeEdit header{background:#f7f7f5e6;backdrop-filter:blur(20px);border-color:#e3e6e2}
+.storeEdit .editorSections button[aria-pressed=true]{background:#e3e9e3;color:#25382e;border-color:#dce4dc}
+:is(.storeEdit,.fnStudio) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #637968;outline-offset:3px}
+@media(hover:hover){.fnStudio button:enabled:hover,.storeEdit button:enabled:hover{box-shadow:0 3px 12px #20382c12;border-color:#aab8ae}}
+@media(max-width:650px){.fnStudio .studioHeader{gap:10px}.fnStudio .studioHeader>div{width:100%}.fnStudio .fnTasks button{padding:10px 2px}.fnStudio .fnTasks strong{font-size:12px}.fnStudio .studioPanel,.fnStudio .studioPreview{border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.fnStudio button,.storeEdit button,.studioEntry label{transition:none!important}}

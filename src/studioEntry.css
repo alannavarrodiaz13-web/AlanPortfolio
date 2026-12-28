@@ -1,0 +1,8 @@
+.studioEntry{min-height:100svh;display:grid;place-items:center;background:#f7f7f5;color:#202421;text-align:center;font:13px/1.6 Inter,sans-serif;padding:24px}
+.studioEntry small,.studioEntry a{font:500 10px/1.6 Inter,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#606a64;text-decoration:none}
+.studioEntry h1{font:400 clamp(58px,8vw,108px)/1.08 "The Seasons","Cormorant Garamond",Georgia,serif;letter-spacing:-.04em;margin:20px 0 42px}
+.studioEntry label{position:relative;display:inline-block;cursor:pointer;background:#ffffffb8;border:1px solid #dfe3df;box-shadow:0 6px 24px #26382d09;padding:14px 28px;border-radius:40px;transition:background .25s}
+.studioEntry label:hover{background:#e8ede8}
+.studioEntry label:focus-within{outline:2px solid #64776c}
+.studioEntry input{position:absolute;width:1px;height:1px;opacity:0}
+.studioEntry p{max-width:35ch;margin:22px auto}

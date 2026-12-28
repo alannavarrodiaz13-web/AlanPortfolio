@@ -1,3 +1,4 @@
+import './studioEntry.css'
 import {useState,lazy,Suspense} from 'react'
 const Studio=lazy(()=>import('./Studio'))
 export default function Gate(){
@@ -15,8 +16,8 @@ export default function Gate(){
   try{await request({action:"open"});start({request})}catch{show("No se pudo abrir Studio. Comprueba la llave y la conexión.")}
  }
  if(session)return <Suspense fallback="Abriendo…"><Studio request={session.request}/></Suspense>
- return <main style={{minHeight:"100svh",display:"grid",placeItems:"center",background:"#f7f6f1",color:"#25382e",textAlign:"center",font:"14px Arial"}}>
- <section><small>ALAN NAVARRO / ACCESO PRIVADO</small><h1 style={{font:"48px Georgia"}}>Field <i>Notes</i></h1>
- <label style={{display:"inline-block",cursor:"pointer",padding:"16px 26px",background:"#24392f",color:"white",borderRadius:32}}>Abrir con mi llave<input type="file" hidden onChange={unlock}/></label>
- <p role="status">{error}</p><a style={{color:"inherit"}} href="/">Portfolio</a></section></main>
+ return <main className="studioEntry">
+ <section><small>Alan Navarro / Acceso privado</small><h1>Field <i>Notes</i></h1>
+ <label>Abrir con mi llave<input type="file" onChange={unlock}/></label>
+ <p role="status">{error}</p><a href="/">Portfolio</a></section></main>
 }
