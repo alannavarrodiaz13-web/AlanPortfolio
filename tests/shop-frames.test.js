@@ -32,6 +32,7 @@ test('Studio framed prints keep real Gelato IDs, sizes, finishes and prices sepa
   assert.match(wood,/Frame colour/)
   assert.match(wood,/30\.04/)
   assert.match(wood,/<option value="4" selected="">/)
+  assert.match(wood,/class="fn-paper customSheet galleryImage" data-ready="false"/)
   assert.doesNotMatch(wood,/19\.41/)
   const reference=renderToStaticMarkup(createElement(ProductCard,{p,card:{...combined,international:{US:{[id]:1900}}},position:2,config:{mode:'live'},onAdd:()=>{}}))
   assert.match(reference,/Buy from €19\.41/)
@@ -49,5 +50,22 @@ test('Studio framed prints keep real Gelato IDs, sizes, finishes and prices sepa
    assert.equal(markup.includes('Add to bag'),v.id!=='15')
    if(v.id!=='15')assert.ok(markup.includes((card.prices[v.id]/100).toFixed(2)))
   }
+ }finally{await server.close()}
+})
+
+test('Gallery reveals an image only after its full-size pixels decode',async()=>{
+ const server=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',optimizeDeps:{noDiscovery:true}})
+ try{
+  const {decodedPreview}=await server.ssrLoadModule('/src/Gallery.jsx')
+  assert.equal(await decodedPreview({src:'a',complete:false,naturalWidth:0}),false)
+  assert.equal(await decodedPreview({src:'a',complete:true,naturalWidth:0}),false)
+  let resolve
+  const img={src:'a',complete:true,naturalWidth:1100,decode:()=>new Promise(r=>resolve=r)}
+  let result='pending'
+  const ready=decodedPreview(img).then(v=>result=v)
+  await Promise.resolve();assert.equal(result,'pending')
+  resolve();await ready;assert.equal(result,true)
+  const next=decodedPreview(img);img.src='b';resolve();assert.equal(await next,false)
+  assert.equal(await decodedPreview({...img,decode:()=>Promise.reject(Error('Safari decode'))}),true)
  }finally{await server.close()}
 })

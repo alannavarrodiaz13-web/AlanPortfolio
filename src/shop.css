@@ -71,6 +71,11 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .site .fn-info h2{font:500 14px/1.45 Inter,Arial,sans-serif;letter-spacing:.105em;text-transform:uppercase;overflow-wrap:anywhere}
 .site .fn-info{margin:18px 0 5px}
 .site .productScene img.customSheet{position:static;width:auto;max-width:80%;max-height:80%;height:auto;object-fit:contain}
+/* Keep the scene stable while the preview loads. The frame outline and
+   shadow fade in together with the fully decoded image, never at alt-text size. */
+.productScene>img.galleryImage{opacity:0;transition:opacity .28s ease-out}
+.productScene>img.galleryImage[data-ready=true]{opacity:1}
+@media(prefers-reduced-motion:reduce){.productScene>img.galleryImage{transition:none}}
 .site .productViews button{overflow-wrap:anywhere;max-width:100%}
 .site .fn-grid article{min-width:0}
 .site .fn-grid small{overflow-wrap:anywhere}
