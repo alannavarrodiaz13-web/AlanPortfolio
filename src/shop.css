@@ -131,7 +131,12 @@ body:has(.pieceZoom[open]){overflow:hidden}
  .shop-front .fn-heading,.shop-front .fn-grid,.shop-front .fn-grid>article,.shop-front .expandPiece,.shop-front .productScene,.shop-front .productViews,.shop-front .print-options,.shop-front .printPurchaseChoice{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
  .shop-front .fn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .shop-front .productViews{margin-inline:0;flex-wrap:wrap}
- .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;font-size:16px;text-overflow:ellipsis}
+ .shop-front .print-options select{box-sizing:border-box;min-width:0;max-width:100%;flex:0 1 auto;text-overflow:ellipsis}
+ /* Safari was enlarging the storefront selectors. Keep the labels compact
+    while maintaining a comfortable touch target (and allowing page zoom). */
+ .site .shop-front :is(.print-options,.printPurchaseChoice){-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ .site .shop-front .print-options>:is(select,button,a){font:400 12px/1.35 Inter,Arial,sans-serif;min-height:44px;padding:10px 14px;letter-spacing:normal}
+ .site .shop-front .printPurchaseChoice>button{font:400 12px/1.35 Inter,Arial,sans-serif;min-height:40px}
  .shop-front .print-options :is(button,small,span),.shop-front .printPurchaseChoice button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
  .shop-front .fn-heading .trackOrderLink{margin-right:0}
  .shop-front .fn-heading .shopBagButton{flex-shrink:0}
