@@ -7,6 +7,7 @@ import {validShopPresentation} from '../../src/shopPresentation.js'
 import {validOrder} from "../../src/displayOrder.js"
 import {validPrintifySnapshot} from "../../src/printifyCatalog.js"
 import {validPrintLinks,linkedPrintifyRef,linkedFinish,hasLinkedFinish} from "../../src/linkedPrints.js"
+import {designLinkError} from '../../src/printDesigns.js'
 const prefix="showcase/versions/"
 // Correct the legacy Leopard card whose Frame view was automatically generated.
 // Keep older intentionally framed cards intact; existing prices are retained.
@@ -93,7 +94,7 @@ export function shopCardError(cards){
   }
   if(k.startsWith("printify-")?!validPrintifySnapshot(c.printify,k):!!c.printify)return title+": referencia de Printify no válida."
  }
- return null
+ return designLinkError(cards)
 }
 // Accept only canvas-style PNG chunks; reject text, EXIF, profiles and unknown payloads.
 export function validShopPng(bytes){

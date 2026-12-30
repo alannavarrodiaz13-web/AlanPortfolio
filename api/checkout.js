@@ -6,6 +6,7 @@ import {store} from "../server/lib/field.js"
 import {getPrintifyProduct} from "../server/_private/suppliers.js"
 import {validPrintifySnapshot} from "../src/printifyCatalog.js"
 import {validCart,cartAmount,validLine} from '../src/cart.js'
+import {printDesignTitle} from '../src/printDesigns.js'
 import {cartTracking,publicOrderRef} from "../server/_private/tracking.js"
 import {isLinkedPrint,linkedSupplierVariant,linkedProvider,linkedPrintifyRef,linkedProductIds} from '../src/linkedPrints.js'
 
@@ -52,7 +53,7 @@ export async function estimateDelivery(query){
  const line={productId,variantId,frame,quantity:1}
  if(!validLine(line)||!validCountry(country))return null
  const {cards}=await catalog(),card=cards[productId]
- if(cartAmount(card,country,line)===undefined||linkedProductIds(cards).has(productId))return null
+ if(cartAmount(card,country,line,cards)===undefined||linkedProductIds(cards).has(productId))return null
  const linked=isLinkedPrint(variantId),provider=linked?linkedProvider(card,variantId):card.printify?"Printify":card.providers?.[variantId]||"Gelato"
  if(provider==="Printify"){
   const ref=linked?linkedPrintifyRef(card,variantId,cards):null
@@ -133,7 +134,7 @@ export async function frameRates({productId,country="ES"},res){
 export async function resolveLine(line,country,cards,getProduct,listProducts,checkFrame){
  const {productId,variantId,frame,amount,quantity}=line
  if(!validLine(line)||!Number.isSafeInteger(amount)||!validCountry(country))return null
- const card=cards[productId],expected=cartAmount(card,country,line)
+ const card=cards[productId],expected=cartAmount(card,country,line,cards)
  if(expected===undefined||amount!==expected||linkedProductIds(cards).has(productId))return null
  const isPrintify=!!card?.printify&&validPrintifySnapshot(card.printify,productId)
  if(productId.startsWith('printify-')&&!isPrintify)return null
@@ -160,7 +161,7 @@ export async function resolveLine(line,country,cards,getProduct,listProducts,che
  if(!variant)return null
  const frameProduct=card.frameRefs?.[variantId+'-'+frame]
  if(frame&&provider==='Gelato'&&!await checkFrame(productId,variantId,frame,frameProduct))return null
- const title=(card.title+' · '+(link?.title||variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
+ const title=(printDesignTitle(card)+' · '+(link?.title||variant.title||product.title)+(frame?' · '+frame+' frame':'')).slice(0,250)
  const deliverySource=provider==='Gelato'?{provider,uid:frame?frameProduct:variant.productUid,productId:link?.productId||productId,variantId:link?.variantId||variantId}:provider==='Printify'&&printifySource?{provider,blueprint:product.blueprint_id,printProvider:product.print_provider_id,variant:String(variant.id)}:null
  return {amount,quantity,title,deliverySource,metadata:{productId,variantId,country,provider,...(link&&provider==='Gelato'?{gelatoProduct:link.productId,gelatoVariant:link.variantId}:{}),...(printifySource?{printifyProduct:printifySource.product,printifyShop:printifySource.shop,...(link?{printifyVariant:link.variantId}:{})}:{}),...(frame?{frame,frameProduct:frameProduct||'manual',printTitle:card.title}:{}),fulfillment:'manual'}}
 }

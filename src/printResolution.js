@@ -12,10 +12,10 @@ export function printMetrics(format,vertical,pixelsWide,pixelsHigh,zoom=100,qual
  const isVertical=exact?h>w:format==='Custom'?h>w:vertical
  if(!exact&&paper&&format!=='Custom'&&vertical)[w,h]=[h,w]
  const bleed=exact?0:paper?4:0
- const layout=options.layout
- const a=layout?w*layout.side/100:paper?w*(isVertical?.081:.076):0
- const b=layout?h*layout.top/100:paper?h*(isVertical?.04:.066):0
- const W=w-2*a,H=layout?h-b-h*layout.bottom/100:h*(phone?1:bag?.90:paper?isVertical?.889:.80:1)
+ const layout=options.layout,full=paper&&options.fullBleed
+ const a=full?-bleed:layout?w*layout.side/100:paper?w*(isVertical?.081:.076):0
+ const b=full?-bleed:layout?h*layout.top/100:paper?h*(isVertical?.04:.066):0
+ const W=w-2*a,H=full?h+2*bleed:layout?h-b-h*layout.bottom/100:h*(phone?1:bag?.90:paper?isVertical?.889:.80:1)
  const scale=Math.max(W/pixelsWide,H/pixelsHigh)*zoom/100
  const sourceDpi=25.4/scale
  const factor=Math.max(phone?15:300/25.4,quality==="native"?1/scale:0)

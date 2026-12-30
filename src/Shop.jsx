@@ -1,6 +1,6 @@
 import {ProductDetails,ShopFilters} from "./ShopPresentation.jsx"
 import {productCollection,productTypes,productInfo,matchesShopFilters,shopTypes} from "./shopPresentation.js"
-import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes,frameModelPhoto} from "./catalog.js"
+import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes,frameModelPhoto,paperSize} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
 import {countries,deliveryPrices,referenceDelivery} from "./countries.js";
@@ -9,6 +9,7 @@ import Arrow from "./Arrow";
 import "./shop.css";
 import Cart,{BagIcon} from './Cart.jsx';
 import {readCart,writeCart,addLine,lineKey,maxLines,maxQuantity} from './cart.js';
+import {groupPrintDesigns} from './printDesigns.js'
 
 import {designs} from "./designs";
 const prints=designs.slice(0,3);
@@ -129,7 +130,7 @@ export function frameMatrix(options){
  if(new Set(list.map(g=>g.orientation)).size>1)for(const g of list)g.label+=' · '+g.orientation
  return {list,byId}
 }
-export function ProductCard({catalog,p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd}){
+export function ProductCard({catalog,p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd,designControls,displayTitle}){
  const allOptions=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
  const [picked,setFinish]=useState("")
  const [lastFormat,setLastFormat]=useState(card.views[0]?.kind==="Print"?"Print":"Frame")
@@ -191,7 +192,8 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  const selectView=i=>{const next=galleryViews[i];if(next?.kind==="Frame"||next?.kind==="Model"||next?.kind==="Print")setLastFormat(next.kind==='Print'?'Print':'Frame');select(i)}
  return <article>
  <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={ordered.map(x=>x.v)} position={Math.max(0,ordered.findIndex(x=>x.i===activePosition))} select={i=>selectView(ordered[i].i)} Sheet={Sheet} resolve={resolve}/>
-  <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{linkedImage?.title||card.title}</h2></div>
+  <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{displayTitle||linkedImage?.title||card.title}</h2></div>
+  {designControls}
   {!linkedImage&&card.description&&<small>{card.description}</small>}
   {(isPrintCard||nativeFrames)&&<div className="printPurchaseChoice" aria-label="Choose print finish">
    <span>Choose your print</span>
@@ -219,9 +221,28 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
   {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
  </article>
 }
-function Item({catalog,p,card,config,bagCountry,onAdd}){
- const [choice,choose]=useState(""),[pos,set]=useState(0)
- return <ProductCard catalog={catalog} p={p} card={card} config={config} choice={choice} choose={choose} position={pos} select={set} bagCountry={bagCountry} onAdd={onAdd}/>
+export function matchingDesignChoice(from,to,choice){
+ const v=shopVariants(from.p,from.card).find(v=>v.id===choice)
+ if(!v)return ''
+ const size=paperSize(v),colour=frameMatrix(from.p.variants)?.byId.get(v.id)?.color
+ const target=frameMatrix(to.p.variants),available=shopVariants(to.p,to.card).filter(v=>!to.card.disabled.includes(v.id)&&v.id!=='manual-a5')
+ const finish=(item,v)=>item.card.printLinks?.[v.id]?.finish||((item.card.printLinks?.[v.id])?'Print':frameMatrix(item.p.variants)?'Frame':'Print')
+ return available.find(w=>size&&paperSize(w)===size&&finish(from,v)===finish(to,w)&&(!colour||target?.byId.get(w.id)?.color===colour))?.id||''
+}
+export function Item({catalog,p,card,full,config,bagCountry,onAdd}){
+ const [design,setDesign]=useState('field')
+ const [choice,choose]=useState(''),[pos,set]=useState(0)
+ const selected=design==='full'&&full?'full':'field'
+ const item=selected==='full'?full:{p,card}
+ function switchDesign(next){
+  if(next===selected||!full)return
+  const other=next==='full'?full:{p,card},kind=item.card.views[pos]?.kind||(pos===item.card.views.length?'Model':'Print')
+  const preserving=matchingDesignChoice(item,other,choice)
+  const destIndex=kind==='Model'&&other.p.variants.some(v=>v.photo)&&other.card.views.some(v=>v.kind==='Frame')?other.card.views.length:other.card.views.findIndex(v=>v.kind===(kind==='Model'?'Frame':kind))
+  choose(preserving);set(Math.max(0,destIndex));setDesign(next)
+ }
+ const designControls=full&&<div className="printPurchaseChoice designChoice" aria-label="Choose print design"><span>Design</span><button type="button" aria-pressed={selected==='field'} onClick={()=>switchDesign('field')}>Field Notes</button><button type="button" aria-pressed={selected==='full'} onClick={()=>switchDesign('full')}>Full bleed</button></div>
+ return <ProductCard key={item.p.id} catalog={catalog} p={item.p} card={item.card} config={config} choice={choice} choose={choose} position={pos} select={set} bagCountry={bagCountry} onAdd={onAdd} designControls={designControls} displayTitle={full?card.title:undefined}/>
 }
 export default function Shop({onBack,gallery}){
  const [data,set]=useState(null),[config,configure]=useState(null)
@@ -255,7 +276,7 @@ export default function Shop({onBack,gallery}){
   return ()=>{active=false;window.removeEventListener('focus',onVisible);document.removeEventListener('visibilitychange',onVisible)}
  },[])
  const linkedSources=linkedProductIds(data?.cards)
- const entries=(data?.items||[]).filter(p=>!linkedSources.has(p.id)).map(p=>{const card=data.cards[p.id]||defaults(p);return {p,card,collection:productCollection(p,card,gallery),types:productTypes(p,card)}}).filter(e=>!e.card.hidden)
+ const entries=groupPrintDesigns((data?.items||[]).filter(p=>!linkedSources.has(p.id)).map(p=>{const card=data.cards[p.id]||defaults(p);return {p,card,collection:productCollection(p,card,gallery),types:productTypes(p,card)}}))
  const collections=[...new Map(entries.filter(e=>e.collection).map(e=>[e.collection.toLowerCase(),e.collection])).values()]
  const types=Object.keys(shopTypes).filter(t=>entries.some(e=>e.types.includes(t)))
  const activeCollection=collections.includes(collection)?collection:'',activeType=types.includes(type)?type:''
@@ -267,7 +288,7 @@ export default function Shop({onBack,gallery}){
   {data?.gelatoUnavailable&&<p role="status">Some products are temporarily unavailable.</p>}
   {entries.length>0&&<ShopFilters {...{collections,types,collection:activeCollection,type:activeType,onCollection:setCollection,onType:setType}}/>}
   {entries.length>0&&!visible.length&&<div className="shopEmpty" role="status">No products in this selection. <button type="button" onClick={()=>{setCollection('');setType('')}}>View all products</button></div>}
-  <section className="fn-grid">{visible.map(({p,card})=><Item catalog={data} key={p.id} p={p} card={card} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>)}</section>
+  <section className="fn-grid">{visible.map(({p,card,full})=><Item catalog={data} key={p.id} p={p} card={card} full={full} config={config} bagCountry={bag.lines.length?bag.country:undefined} onAdd={add}/>)}</section>
   {count>0&&<button className="shopBagButton floatingBag" onClick={()=>bagDialog.current?.showModal()}><BagIcon/> Bag ({count})</button>}
   <span className="bagNotice" role="status">{bagNotice}</span><Cart bag={bag} setBag={setBag} data={data} config={config} dialog={bagDialog}/>
   <button className="back" aria-label="Portfolio" onClick={onBack}><Arrow direction="left"/></button>

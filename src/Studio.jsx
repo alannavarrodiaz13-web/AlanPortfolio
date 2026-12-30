@@ -5,7 +5,8 @@ import {useGallery} from "./galleryData.js"
 import {uploadPrivate,fileFingerprint} from "./privateFiles.js"
 import {fonts,fetchShop} from "./catalog.js"
 import {consultPrintify,applyPrintifyQuotes} from "./autoPricing.js"
-import {requiresSmallDesign,compositionFor,validSmallDesign,pairedCards,readPairs} from './productionPair.js'
+import {requiresSmallDesign,compositionFor,compositionMetrics,validSmallDesign,pairedCards,readPairs} from './productionPair.js'
+import {designParents,designLinkError,printDesignTitle} from './printDesigns.js'
 import {readPendingGelato,publishPendingGelato,checkPendingGelato} from './pendingGelato.js'
 import {recommendedPrice} from './priceMath.js'
 import {importPrintifyCard,printifyCardId} from "./printifyCatalog.js"
@@ -29,8 +30,9 @@ export default function Studio({request}){
  const [gelatoSelection,setGelatoSelection]=useState(null),[previewArea,setPreviewArea]=useState(null)
  const [frameSelection,setFrameSelection]=useState(null),[both,setBoth]=useState(false)
  const [smallDesign,setSmallDesign]=useState(null),[mainDesign,setMainDesign]=useState(null)
+ const [fullBleedOf,setFullBleedOf]=useState(''),[designCatalog,setDesignCatalog]=useState(null),[designCatalogError,setDesignCatalogError]=useState('')
  const layout=layoutMode==="custom"?{side:marginSide,top:marginTop,bottom:marginBottom}:undefined
- const metricsOptions={custom,layout}
+ const metricsOptions={custom,layout,fullBleed:layoutMode==='full'}
  const [productName,setProductName]=useState("Elephants"),[showFooter,setShowFooter]=useState(true)
  const canvas=useRef(),original=useRef(null),render=useRef(null)
  const [light,L]=useState(100),[contrast,C]=useState(100),[sat,S]=useState(100),[quality,Q]=useState("native"),[fileLabel,F]=useState("Copia web"),[busy,B]=useState(false)
@@ -59,17 +61,19 @@ export default function Studio({request}){
    setSmallDesign(d);info('Composición de 5 × 7″ importada.')
   }catch(e){info(e.message||'No se pudo importar el proyecto pequeño.')}
  }
- function editSmall(){setMainDesign(composition());applyComposition({...((smallDesign&&smallDesign!=='main')?smallDesign:composition()),format:'13 × 18 cm'});setPreviewArea(null)}
+ function editSmall(){const main=composition();setMainDesign(main);applyComposition({...compositionFor(main,smallDesign,{finish:'Print',title:'13x18 cm'}),format:'13 × 18 cm'});setPreviewArea(null)}
  function finishSmall(save){if(save){if(vertical!==mainDesign.vertical){info('El diseño pequeño debe tener la misma orientación que el principal.');return}setSmallDesign({...composition(),format:'13 × 18 cm'})}applyComposition(mainDesign);setMainDesign(null)}
  function newFormat(f){size(f);setPreviewArea(null);setPresetId("")}
  function resetLayout(){setLayoutMode("default");setMarginSide(7.6);setMarginTop(6.6);setMarginBottom(13.4);setPresetId("")}
  function reset(){X(50);Y(50);Z(100);L(100);C(100);S(100)}
  function loadFile(file){
+  setFullBleedOf('')
   setSmallDesign(null);setMainDesign(null)
   setProductName(previous=>previous.trim()?previous:(file.name||"Nuevo producto").replace(/\.[^.]+$/,"").slice(0,100));
   original.current=file;photo(URL.createObjectURL(file));F(file.name+" · "+(file.size/1e6).toFixed(2)+" MB")
  }
  function fresh(){
+  setFullBleedOf('')
   setSmallDesign(null);setMainDesign(null)
   pick(-1);name("");setProductName("");setShowFooter(true);loc("");date(String(new Date().getFullYear()));size("A4");rotate(false);resetLayout();setPreviewArea(null);reset();photo("");original.current=null;F("Elige una foto original");set(false);info("Nuevo diseño");fileInput.current.click()
  }
@@ -83,6 +87,7 @@ export default function Studio({request}){
   download(new Blob([meta,"\n",file]),".fieldnotes")
  }
  async function openProject(file){
+  setFullBleedOf('')
   try{
    const bytes=new Uint8Array(await file.slice(0,65536).arrayBuffer()),n=bytes.indexOf(10)
    const m=JSON.parse(new TextDecoder().decode(bytes.slice(0,n)))
@@ -115,7 +120,7 @@ export default function Studio({request}){
    if(!active)return
    setSourceLong(Math.max(im.width,im.height));setSourcePixels([im.width,im.height]);
    function paint(c,preview,targetFormat=format,area=null,overrideQuality=null){
-   const d=compositionFor(composition(),smallDesign,area||(!mainDesign&&targetFormat==='13 × 18 cm'?{finish:'Print',title:'13x18 cm'}:null));const {vertical,zoom,quality,x,y,light,contrast,sat,title,place,year,showFooter,caps,typeSize,face,caption,custom}=d;const opts={custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined};
+   const d=compositionFor(composition(),smallDesign,area||(!mainDesign&&targetFormat==='13 × 18 cm'?{finish:'Print',title:'13x18 cm'}:null));const {vertical,zoom,quality,x,y,light,contrast,sat,title,place,year,showFooter,caps,typeSize,face,caption,custom}=d;const opts=compositionMetrics(d);
    const paper=area?area.finish!=="Other":isPaperFormat(targetFormat,custom),bag=targetFormat==="Tote"
    const metrics=printMetrics(targetFormat,vertical,im.width,im.height,zoom,overrideQuality||quality,{...opts,paper,area})
    const {w,h,bleed,a,b,W,H,scale,factor}=metrics
@@ -191,11 +196,21 @@ export default function Studio({request}){
  const external=provider!=="Gelato"
  const kind=paper?((format==="Custom"?custom.height>custom.width:vertical)?"portrait":"landscape"):format==="Custom"?"custom":format
  const combo=both&&paper&&!external;const selections=combo?[gelatoSelection,frameSelection]:[gelatoSelection];const requirements=publishRequirements({provider,shop,model,modelCheck,printPositions,gelatoSelection,ready,hasOriginal:!!original.current,sourceLong,productName,format,paper,pending})
+ const fullBleed=paper&&layoutMode==='full'
+ const availableParents=designCatalog?designParents(designCatalog.items,designCatalog.cards):[]
+ if(fullBleed&&(!fullBleedOf||fullBleedOf!=='new'&&!availableParents.some(p=>p.id===fullBleedOf)))requirements.push('Elige la ficha Field Notes a la que añadir esta fotografía completa, o crea una ficha independiente.')
+ if(fullBleed&&!external&&gelatoSelection?.finish==='Other')requirements.push('Elige una plantilla de lámina o marco para la fotografía completa.')
  if(combo&&(!frameSelection?.valid||frameSelection.finish!=='Frame'||gelatoSelection?.finish!=='Print'))requirements.push('Elige una plantilla de lámina y otra de marco de la misma orientación.')
  if(!external&&requiresSmallDesign(selections)&&smallDesign&&smallDesign!=='main'&&smallDesign.vertical!==vertical)requirements.push('El diseño 5 × 7″ debe tener la misma orientación que el principal.')
  if(!external&&requiresSmallDesign(selections)&&!smallDesign)requirements.push('Prepara el diseño de 5 × 7″ o confirma que quieres reutilizar el principal.')
  if(mainDesign)requirements.push('Guarda la composición de 5 × 7″ y vuelve al diseño principal.')
- function metricsForArea(area){const d=compositionFor(composition(),smallDesign,area);return printMetrics(format,d.vertical,...sourcePixels,d.zoom,productionQuality,{custom:d.custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined,area,paper:area.finish!=='Other'})}
+ function metricsForArea(area){const d=compositionFor(composition(),smallDesign,area);return printMetrics(format,d.vertical,...sourcePixels,d.zoom,productionQuality,{...compositionMetrics(d),area,paper:area.finish!=='Other'})}
+ const designMetadata=()=>fullBleed?{printDesign:'full',...(fullBleedOf&&fullBleedOf!=='new'?{fullBleedOf}:{})}:{}
+ async function checkDesignTarget(){
+  if(!fullBleed||fullBleedOf==='new')return
+  const latest=await fetchShop({editor:true,request})
+  if(!designParents(latest.items,latest.cards).some(p=>p.id===fullBleedOf))throw Error('La ficha seleccionada ya no está disponible o ya tiene una versión Full bleed. Actualiza la lista antes de publicar.')
+ }
  async function verifyModel(nextProvider,nextShop,nextModel,previousPositions=[]){
   setModelCheck(null);setPrintPositions([])
   if(nextProvider!=="Printify"||!nextShop||!nextModel)return
@@ -235,6 +250,10 @@ export default function Studio({request}){
   if(!response.ok)throw Error("No se pudieron consultar las fichas de Shop.")
   const {cards,revision}=await response.json()
   cards[id]=importPrintifyCard(snapshot,cards[id],{title:options.title,description:options.description,source})
+  if(options.design?.printDesign==='full'){
+   cards[id]={...cards[id],...options.design,shopType:options.shopType||'prints'}
+   const error=designLinkError(cards);if(error)throw Error(error)
+  }
   const saved=await request({action:"shopSave",cards,revision})
   try{
    notify("Producto en Shop. Calculando precios en los países disponibles.")
@@ -256,10 +275,11 @@ export default function Studio({request}){
   if(busy||pricing||supplierBusy)return
   if(requirements.length){notify(requirements.join(" "));return}
   if(!original.current||sourceLong<2400){notify("Carga el JPG original desde Galería · originales y descargas o desde tu dispositivo antes de publicar.");return}
-  const label=(productName.trim()+" · "+(external?(format==="Case"?"iPhone Case":presetTitle(format,custom)):gelatoSelection.finish==="Frame"?"Frame":gelatoSelection.finish==="Print"?"Print":format==="Case"?"Case":presetTitle(format,custom))).slice(0,120)
+  const label=(printDesignTitle(designMetadata(),productName.trim())+" · "+(external?(format==="Case"?"iPhone Case":presetTitle(format,custom)):gelatoSelection.finish==="Frame"?"Frame":gelatoSelection.finish==="Print"?"Print":format==="Case"?"Case":presetTitle(format,custom))).slice(0,120)
   if(!confirm(external?"¿Crear un borrador de "+label+" en "+(shops.find(s=>String(s.id)===shop)?.name||provider)+" usando el modelo seleccionado"+(provider==="Printify"?" · Impresión: "+printPositions.map(printPositionLabel).join(", "):"")+"? No se publicará en el canal de venta. Revisa el encuadre y los precios en el proveedor.":"¿Enviar el diseño terminado a Gelato y mostrar "+label+" en Shop? Se generarán archivos para "+gelatoSelection.variants.length+" variantes seleccionadas. La foto original y el proyecto quedan en tu dispositivo."))return
   B(true)
   try{
+   await checkDesignTarget()
    notify("Preparando el archivo de impresión…")
    const preview=displayCopy(external?null:gelatoSelection.variants[0])
    let photoPreview
@@ -297,7 +317,7 @@ export default function Studio({request}){
    if(external){
     if(provider==="Printify"){
      notify("Borrador creado en Printify. Añadiéndolo a Shop…")
-     try{const imported=await addPrintifyProduct(String(result.id),{title:productName.trim(),description:place,preview});notify("Creado en Printify y añadido a Shop. "+imported.pricing+" Revisa antes de activar la venta.")}
+     try{const imported=await addPrintifyProduct(String(result.id),{title:productName.trim(),description:place,preview,design:designMetadata(),shopType:/frame|marco/i.test(models.find(m=>String(m.id)===model)?.name||'')?'framed':'prints'});notify("Creado en Printify y añadido a Shop. "+imported.pricing+" Revisa antes de activar la venta.")}
      catch(e){notify("Borrador creado en Printify, pero no se pudo añadir a Shop: "+e.message+". Actualiza los productos, elige el nuevo borrador y usa Importar a Shop.")}
     }else notify("Borrador creado en "+provider+" · "+result.id+". Comprueba las vistas y precios en el proveedor.")
     return
@@ -320,7 +340,9 @@ export default function Studio({request}){
        }
       }catch{ /* Keep the saved public design if the extra photo upload fails. */ }
      }
-     cards[result.id]={title:productName.trim(),description:[place,frame?"Print + frame":print?"Print only":""].filter(Boolean).join(" · "),hidden:false,disabled:[],views,...(print?{frameMode:"linked"}:{})}
+     cards[result.id]={title:productName.trim(),description:[place,frame?"Print + frame":print?"Print only":""].filter(Boolean).join(" · "),hidden:false,disabled:[],views,...(print?{frameMode:"linked"}:{}),...designMetadata()}
+     if(fullBleed&&frame){cards[result.id]={...cards[result.id],nativeFrame:true,frameMode:'linked',views:[view('Frame',source),...views.filter(v=>v.kind==='Photograph')]}}
+     if(designLinkError(cards))throw Error(designLinkError(cards))
      await request({action:"shopSave",cards,revision})
     }
     notify("Diseño enviado. Vista web reducida guardada.")
@@ -333,10 +355,11 @@ export default function Studio({request}){
   if(!confirm('Crear dos productos en Gelato y una única ficha en Shop, con lámina y marco?'))return
   B(true);let created=[]
   try{
+   await checkDesignTarget()
    const prepared=[]
    // Prepare both before creating either supplier product.
    for(const selection of selections){
-    const label=(productName.trim()+' · '+selection.finish).slice(0,120),files=[],paths=new Map()
+    const label=(printDesignTitle(designMetadata(),productName.trim())+' · '+selection.finish).slice(0,120),files=[],paths=new Map()
     const representative=selection.variants.find(v=>/\bA4\b|21x29[.,]7/i.test(v.title))||selection.variants[0]
     const preview=displayCopy(representative)
     const source=(await request({action:'shopPhoto',...shopImagePayload(preview)})).source
@@ -356,7 +379,7 @@ export default function Studio({request}){
      files.push({id:v.id,width:v.width,height:v.height,pathname:paths.get(key)})
     }
     const view=(kind,src)=>({kind,src,label:kind,models:{}})
-    prepared.push({selection,label,files,card:{title:productName.trim(),description:place,hidden:true,disabled:[],views:[view(selection.finish,source),view('Photograph',photograph)]}})
+    prepared.push({selection,label,files,card:{title:productName.trim(),description:place,hidden:true,disabled:[],views:[view(selection.finish,source),view('Photograph',photograph)],...(selection.finish==='Frame'?designMetadata():{})}})
    }
    for(const p of prepared){
     notify('Creando '+p.selection.finish+' en Gelato.')
@@ -386,6 +409,11 @@ export default function Studio({request}){
   return shopImageData(target)
  }
  const [page,setPage]=useState("design")
+ async function refreshDesignCatalog(){
+  setDesignCatalogError('')
+  try{const latest=await fetchShop({editor:true,request});setDesignCatalog(latest)}catch(e){setDesignCatalogError(e.message||'No se pudo consultar la tienda.')}
+ }
+ useEffect(()=>{if(page==='publish'&&fullBleed)refreshDesignCatalog()},[page,fullBleed,external,request])
  const manage=["gallery","originals","orders"].includes(page)
  const tasksRef=useRef(null)
  function go(next){
@@ -410,6 +438,7 @@ export default function Studio({request}){
  </div>
  <div hidden={page!=="design"} className="studioPanel"><h2>Crear un diseño</h2>
  <div className="studioActions"><button onClick={fresh}>+ Nuevo diseño</button><button onClick={()=>projectInput.current.click()}>Abrir proyecto</button></div>
+ {paper&&!mainDesign&&<div className="studioPublishChecklist"><h3>Estilo de impresión</h3><div className="studioActions"><button type="button" aria-pressed={!fullBleed} disabled={busy} onClick={()=>{if(layoutMode==='full'){setLayoutMode('default');setShowFooter(true)}setFullBleedOf('');setPreviewArea(null)}}>Field Notes</button><button type="button" aria-pressed={fullBleed} disabled={busy} onClick={()=>{setLayoutMode('full');setPreviewArea(null)}}>Full bleed · Foto completa</button></div><small>{fullBleed?'Sin márgenes ni texto. La fotografía cubre todo el papel; ajusta el encuadre para cada proporción.':'Composición editorial con márgenes y texto opcional.'}</small></div>}
  <input hidden ref={projectInput} type="file" accept=".fieldnotes" onChange={e=>{if(e.target.files[0])openProject(e.target.files[0]);e.target.value=""}}/>
  <h3>Foto y composición</h3>{(paper||mainDesign)&&<div className='fnGuide'><strong>{mainDesign?'Editando 5 × 7″ · 13 × 18 cm':'Composiciones de impresión'}</strong>{mainDesign?<><small>Ajusta encuadre, márgenes y texto. El diseño principal se conserva.</small><button onClick={()=>finishSmall(true)}>Guardar 5 × 7″ y volver al principal</button><button onClick={()=>finishSmall(false)}>Cancelar edición</button></>:<><small>El diseño principal se usa para A4, A3 y A2. Prepara un encuadre independiente para 5 × 7″.</small><button disabled={!original.current||busy} onClick={editSmall}>{smallDesign&&smallDesign!=='main'?'Editar composición 5 × 7″':'Preparar composición 5 × 7″'}</button><button disabled={!original.current||busy} onClick={()=>smallInput.current.click()}>Importar proyecto 5 × 7″ (.fieldnotes)</button><input hidden ref={smallInput} type='file' accept='.fieldnotes' onChange={e=>{if(e.target.files[0])importSmall(e.target.files[0]);e.target.value=''}}/><small>{smallDesign==='main'?'Reutilización del principal confirmada':smallDesign?'Composición pequeña guardada':'Composición pequeña pendiente'}</small><button disabled={busy} onClick={()=>setSmallDesign('main')}>Usar el principal también en 5 × 7″</button></>}</div>}<label>Plantilla de diseño<select value={presetId?"preset:"+presetId:String(id)} onChange={e=>{const v=e.target.value;if(v.startsWith("preset:"))applyDesignPreset(v.slice(7));else if(v==="-1"){pick(-1);setPresetId("");resetLayout()}else choose(+v)}}><option value="-1">Nuevo diseño sin plantilla</option>{designs.map(([t,,,f],i)=><option key={i} value={i}>{t} · {f}</option>)}{presets.map(p=><option key={p.id} value={"preset:"+p.id}>{p.name} · {presetTitle(p.format,p.custom)}</option>)}</select></label>
  <small>La plantilla de diseño guarda composición y medidas; la plantilla del proveedor define los productos y variantes que se fabrican.</small>
@@ -417,9 +446,9 @@ export default function Studio({request}){
  <label>Medidas del diseño<select disabled={!!mainDesign} value={format} onChange={e=>newFormat(e.target.value)}>{Object.keys(sizes).map(f=><option key={f}>{f}</option>)}<option value="Custom">Medidas personalizadas (mm)</option></select></label>
  {format==="Custom"?<><label>Tipo de diseño<select value={custom.paper?"paper":"object"} onChange={e=>{setCustom(c=>({...c,paper:e.target.value==="paper"}));setPreviewArea(null)}}><option value="paper">Lámina / marco</option><option value="object">Área de impresión (taza, camiseta, etc.)</option></select></label><div className="studioActions">{[["width","Ancho (mm)"],["height","Alto (mm)"]].map(([k,label])=><label key={k}>{label}<input type="number" min="10" max="1500" step=".1" key={k+custom[k]} defaultValue={custom[k]} onBlur={e=>{const value=Number(e.target.value);if(value>=10&&value<=1500)setCustom(c=>({...c,[k]:value}));else e.target.value=custom[k];setPreviewArea(null)}}/></label>)}</div></>:paper&&<select aria-label="Orientación" value={+vertical} onChange={e=>{rotate(!!+e.target.value);setPreviewArea(null)}}><option value="0">Horizontal</option><option value="1">Vertical</option></select>}
  {previewArea&&<button type="button" onClick={()=>setPreviewArea(null)}>Volver a la vista del diseño (sin medidas del proveedor)</button>}
- <details><summary>Márgenes de la composición</summary><label>Distribución<select value={layoutMode} onChange={e=>setLayoutMode(e.target.value)}><option value="default">Márgenes originales</option><option value="custom">Márgenes personalizados</option></select></label>{layoutMode==="custom"&&[[marginSide,setMarginSide,"Laterales"],[marginTop,setMarginTop,"Superior"],[marginBottom,setMarginBottom,"Inferior"]].map(([v,setter,label])=><label key={label}>{label} · {v}%<input type="range" min="0" max="35" step=".5" value={v} onChange={e=>setter(+e.target.value)}/></label>)}<small>Son los espacios del diseño, no la zona de corte de la imprenta. Deja espacio inferior si utilizas el texto.</small></details>
+ <details><summary>Márgenes de la composición</summary><label>Distribución<select value={layoutMode} onChange={e=>setLayoutMode(e.target.value)}><option value="default">Márgenes originales</option><option value="custom">Márgenes personalizados</option>{paper&&<option value="full">Sin márgenes · Full bleed</option>}</select></label>{layoutMode==="custom"&&[[marginSide,setMarginSide,"Laterales"],[marginTop,setMarginTop,"Superior"],[marginBottom,setMarginBottom,"Inferior"]].map(([v,setter,label])=><label key={label}>{label} · {v}%<input type="range" min="0" max="35" step=".5" value={v} onChange={e=>setter(+e.target.value)}/></label>)}<small>Son los espacios del diseño, no la zona de corte de la imprenta. Deja espacio inferior si utilizas el texto.</small></details>
  <label>Nombre del producto (solo en la tienda)<input value={productName} maxLength={100} onChange={e=>setProductName(e.target.value)} placeholder="Ej. Butterfly I — Tote"/><small>Este nombre no aparece impreso.</small></label>
- {format!=="Case"&&<div className="studioFooterControls"><label className="printPositionChoice"><input type="checkbox" checked={showFooter} onChange={e=>setShowFooter(e.target.checked)}/><span>Mostrar texto en la parte inferior</span></label>
+ {format!=="Case"&&!fullBleed&&<div className="studioFooterControls"><label className="printPositionChoice"><input type="checkbox" checked={showFooter} onChange={e=>setShowFooter(e.target.checked)}/><span>Mostrar texto en la parte inferior</span></label>
  <small>Desmarca para dejar la parte inferior completamente libre de título, lugar, año y firma. El tamaño y encuadre de la foto no cambian.</small>
  <label>Título impreso (opcional)<input value={title} onChange={e=>name(e.target.value)} placeholder="Sin título impreso" disabled={!showFooter}/></label>
  <label>Lugar<input value={place} onChange={e=>loc(e.target.value)}/></label>
@@ -438,12 +467,13 @@ export default function Studio({request}){
  <small>{paper?"Sangrado: 4 mm extra por cada borde para que la imprenta pueda recortar sin dejar líneas blancas. No cambia el tamaño final.":format==="Case"?"Comprueba el hueco de la cámara en Gelato.":"Fondo transparente para algodón natural."}</small>
  <button disabled={!ready} onClick={project}>Guardar proyecto editable (.fieldnotes)</button><small>Guarda el diseño, todos sus ajustes y la imagen cargada en un archivo para volver a editarlo con Abrir proyecto. No publica ni cobra nada.</small><button disabled={!ready||busy} onClick={save}>{busy?"Exportando…":"Descargar PNG sin pérdida"}</button>
  {paper&&ready&&sourcePixels&&<div className="studioPrintSizes"><h4>Calidad por tamaño de impresión</h4><small>Los ppp reales dependen del original y del zoom, aunque el PNG se exporte a 300 ppp o más. Descarga el archivo correspondiente a cada tamaño, en vez de ampliar el PNG de A4.</small>
- <table><thead><tr><th>Tamaño</th><th>PPP reales</th><th>Archivo</th></tr></thead><tbody>{[...new Set(["13 × 18 cm","A4","A3","A2",format])].filter(f=>isPaperFormat(f,custom)).map(f=>{const d=compositionFor(composition(),mainDesign?null:smallDesign,f==='13 × 18 cm'?{finish:'Print',title:'13x18 cm'}:null),m=printMetrics(f,d.vertical,...sourcePixels,d.zoom,d.quality,{custom:d.custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined}),dpi=Math.floor(m.effectiveDpi+1e-8);return <tr key={f}><th>{f}</th><td><strong className={dpi<150?"printDpiLow":dpi<250?"printDpiMedium":"printDpiGood"}>{dpi}</strong><small>{dpi<150?"Baja":dpi<250?"Aceptable":"Alta"}</small></td><td><button disabled={busy} onClick={()=>save(f)}>PNG · {f}</button><small>{m.width} × {m.height} px</small></td></tr>})}</tbody></table><small>Comprueba el encuadre y el sangrado en el editor de tu proveedor antes de publicar.</small></div>}
+ <table><thead><tr><th>Tamaño</th><th>PPP reales</th><th>Archivo</th></tr></thead><tbody>{[...new Set(["13 × 18 cm","A4","A3","A2",format])].filter(f=>isPaperFormat(f,custom)).map(f=>{const d=compositionFor(composition(),mainDesign?null:smallDesign,f==='13 × 18 cm'?{finish:'Print',title:'13x18 cm'}:null),m=printMetrics(f,d.vertical,...sourcePixels,d.zoom,d.quality,compositionMetrics(d)),dpi=Math.floor(m.effectiveDpi+1e-8);return <tr key={f}><th>{f}</th><td><strong className={dpi<150?"printDpiLow":dpi<250?"printDpiMedium":"printDpiGood"}>{dpi}</strong><small>{dpi<150?"Baja":dpi<250?"Aceptable":"Alta"}</small></td><td><button disabled={busy} onClick={()=>save(f)}>PNG · {f}</button><small>{m.width} × {m.height} px</small></td></tr>})}</tbody></table><small>Comprueba el encuadre y el sangrado en el editor de tu proveedor antes de publicar.</small></div>}
  {previewArea&&ready&&<button disabled={busy} onClick={()=>save(format,previewArea)}>Descargar PNG del área exacta de Gelato</button>}
  <small>Al publicar con Gelato se envía un PNG privado renderizado desde el original y una copia de hasta 1100 px a Shop. Las galerías no cambian.</small>
  <button disabled={!ready||busy||pricing} onClick={()=>{copy(displayCopy());edit(true)}}>Cambiar solo la imagen de una ficha existente</button>
  <small>Para cambiar la impresión de un producto existente, descarga el PNG y sustituye el diseño en Gelato. Revisa cada tamaño.</small>
  <div className="fnNext"><button onClick={()=>go("design")}>← Diseño</button><button onClick={()=>go("publish")}>Fabricar y publicar →</button></div> </div><div hidden={page!=="publish"} className="studioPanel"><h2>Fabricación y publicación</h2><label>Fabricar con<select value={provider} disabled={busy||supplierBusy} onChange={e=>connect(e.target.value)}><option>Gelato</option><option>Printify</option></select></label>
+ {fullBleed&&<div className="studioPublishChecklist"><h3>Full bleed · Publicar en una ficha</h3><label>Fotografía completa de<select value={fullBleedOf} disabled={busy||pricing} onChange={e=>setFullBleedOf(e.target.value)}><option value="">Selecciona la ficha</option>{availableParents.map(p=><option key={p.id} value={p.id}>{designCatalog.cards[p.id].title}</option>)}<option value="new">Crear ficha independiente</option></select></label><small>La lámina y el marco se fabrican con esta imagen sin márgenes. Si eliges una ficha existente, Shop mostrará Field Notes y Full bleed en un solo producto.</small><button type="button" disabled={busy||pricing} onClick={refreshDesignCatalog}>Actualizar fichas</button>{designCatalogError&&<small role="status">{designCatalogError}</small>}</div>}
  {!external&&paper&&<div className='studioPublishChecklist'><h3>Acabados para Shop</h3><div className='studioActions'><button aria-pressed={!combo} disabled={busy||pricing||!combo} onClick={()=>{setBoth(false);setGelatoSelection(null);setPreviewArea(null)}}>Un acabado</button><button aria-pressed={combo} disabled={busy||pricing||combo} onClick={()=>{setBoth(true);setGelatoSelection(null);setPreviewArea(null)}}>Print + Print con marco</button></div><small>{combo?'Dos plantillas, una única ficha con opciones de tamaño y color.':'Selecciona la lámina o el marco.'}</small>{requiresSmallDesign(selections)&&!smallDesign&&<button onClick={()=>go('design')}>Preparar diseño 5 × 7″</button>}</div>}
  {!external&&<GelatoSetup key={combo?'print':'single'} scope={combo?'Print':undefined} metricsForArea={metricsForArea} request={request} active={page==='publish'} disabled={busy||pricing} defaultKind={kind} selection={gelatoSelection} onChange={setGelatoSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}
  {combo&&<GelatoSetup key='frame' scope='Frame' metricsForArea={metricsForArea} request={request} active={page==='publish'} disabled={busy||pricing} defaultKind={kind} selection={frameSelection} onChange={setFrameSelection} onArea={setPreviewArea} {...{sourcePixels,format,vertical,zoom,quality,metricsOptions}}/>}

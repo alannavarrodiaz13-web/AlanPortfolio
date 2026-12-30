@@ -3,9 +3,15 @@ import {newView} from './catalog.js'
 
 export const isSmallPrint=v=>['Print','Frame'].includes(v?.finish)&&(/\b(?:130x180|180x130)-mm\b|\b5r\b/i.test(v.uid||'')||/\b(?:13\s*[x×]\s*18|18\s*[x×]\s*13)\s*cm|\b(?:5\s*[x×]\s*7|7\s*[x×]\s*5)\s*["″]/i.test(v.title||''))
 export const requiresSmallDesign=selections=>selections.some(s=>s?.variants?.some(isSmallPrint))
-export const compositionFor=(main,small,area)=>isSmallPrint(area)&&small&&small!=='main'?small:main
+export function compositionFor(main,small,area){
+ const d=isSmallPrint(area)&&small&&small!=='main'?small:main
+ if(main.layoutMode==='full')return {...d,layoutMode:'full',showFooter:false}
+ if(d.layoutMode==='full')return {...d,layoutMode:main.layoutMode||'default',showFooter:main.showFooter}
+ return d
+}
+export const compositionMetrics=d=>({custom:d.custom,layout:d.layoutMode==='custom'?{side:d.marginSide,top:d.marginTop,bottom:d.marginBottom}:undefined,fullBleed:d.layoutMode==='full'})
 export function validSmallDesign(d){
- return d==='main'||!!(d&&typeof d==='object'&&typeof d.vertical==='boolean'&&typeof d.showFooter==='boolean'&&['default','custom'].includes(d.layoutMode)&&['300','native'].includes(d.quality)&&['title','place','year','face','caption'].every(k=>typeof d[k]==='string'&&d[k].length<=500)&&['x','y','zoom','light','contrast','sat','typeSize','marginSide','marginTop','marginBottom'].every(k=>Number.isFinite(d[k])&&d[k]>=0&&d[k]<=250)&&d.zoom>=100&&[d.marginSide,d.marginTop,d.marginBottom].every(n=>n<=35))
+ return d==='main'||!!(d&&typeof d==='object'&&typeof d.vertical==='boolean'&&typeof d.showFooter==='boolean'&&['default','custom','full'].includes(d.layoutMode)&&['300','native'].includes(d.quality)&&['title','place','year','face','caption'].every(k=>typeof d[k]==='string'&&d[k].length<=500)&&['x','y','zoom','light','contrast','sat','typeSize','marginSide','marginTop','marginBottom'].every(k=>Number.isFinite(d[k])&&d[k]>=0&&d[k]<=250)&&d.zoom>=100&&[d.marginSide,d.marginTop,d.marginBottom].every(n=>n<=35))
 }
 const uuid=/^[a-f0-9-]{36}$/i
 export function readPairs(raw){try{return Object.fromEntries(Object.entries(JSON.parse(raw||'{}')).filter(([id,p])=>uuid.test(id)&&uuid.test(p.printId)&&id!==p.printId))}catch{return {}}}
@@ -25,3 +31,4 @@ export function pairedCards(data,frameId,printId){
  const photograph=frameCard.views.find(v=>v.kind==='Photograph')||printCard.views.find(v=>v.kind==='Photograph')
  return {...data.cards,[frameId]:{...frameCard,hidden:false,nativeFrame:true,frameMode:'linked',showOriginalPrint:true,printLinks:next,views:[newView('Print',pv.src),newView('Frame',fv.src),...(photograph?[photograph]:[])]},[printId]:{...printCard,hidden:true,sale:false}}
 }
+

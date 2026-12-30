@@ -47,7 +47,7 @@ export function shopVariants(p,card){
  return [...variants,{id:"manual-a5",title:"A5 · 14.8 × 21 cm · Framed"}]
 }
 // Recognise equivalent paper sizes even when suppliers use different titles.
-function paperSize(v){
+export function paperSize(v){
  const name=String(v?.title||'').split(' · ')[0]
  const standard=name.match(/\bA[0-9]\b/i)
  if(standard)return standard[0].toUpperCase()

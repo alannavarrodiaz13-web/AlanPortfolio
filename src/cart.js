@@ -15,8 +15,9 @@ export function addLine(lines,line){
  if(old)return lines.map(l=>lineKey(l)===key?{...l,quantity:Math.min(maxQuantity,l.quantity+line.quantity)}:l)
  return lines.length<maxLines?[...lines,line]:lines
 }
-export function cartAmount(card,country,line){
+export function cartAmount(card,country,line,cards){
  if(!card?.sale||card.hidden||card.disabled?.includes(line.variantId)||line.frame&&card.hiddenFrames?.includes(line.frame))return undefined
+ if(cards&&card.fullBleedOf&&cards[card.fullBleedOf]?.hidden)return undefined
  if(line.frame&&Array.isArray(card.views)&&!card.views.some(v=>v.kind==="Frame"))return undefined
  if(line.variantId==='manual-a5'&&!line.frame||card.printify&&line.frame)return undefined
  if(isLinkedPrint(line.variantId)&&(!card.printLinks?.[line.variantId]||line.frame))return undefined
@@ -26,4 +27,4 @@ export function cartAmount(card,country,line){
  return Number.isSafeInteger(n)&&n>=100&&n<=100000?n:undefined
 }
 export function cartTotal(lines){return lines.every(l=>Number.isSafeInteger(l.amount))?lines.reduce((n,l)=>n+l.amount*l.quantity,0):null}
-export function availableCountries(cards,lines){return Object.keys(countries).filter(c=>lines.every(l=>cartAmount(cards[l.productId],c,l)!==undefined))}
+export function availableCountries(cards,lines){return Object.keys(countries).filter(c=>lines.every(l=>cartAmount(cards[l.productId],c,l,cards)!==undefined))}

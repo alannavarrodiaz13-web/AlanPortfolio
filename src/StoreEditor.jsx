@@ -12,6 +12,7 @@ import {automatePrices,applyCountryQuotes,saveQuotes,readAutoQuotes} from "./aut
 import {addPrintLinks,removePrintLinks,linkedPrints,linkedVariants,isLinkedPrint,collectLinkedQuotes,linkedProductIds,hasLinkedFinish,basePrintHidden,purchaseVariants,isGelatoFinish} from "./linkedPrints.js"
 import {countries} from "./countries.js"
 import {printifyCardId,validPrintifySnapshot} from "./printifyCatalog.js"
+import {designParents,isPrintDesign,printDesignTitle,groupPrintDesigns} from './printDesigns.js'
 
 async function photoData(file){
  const img=await createImageBitmap(file)
@@ -76,6 +77,9 @@ export default function StoreEditor({request,close,webCopy,gallery}){
  const p=data?.items.find(i=>i.id===id)||data?.items[0]
  if(!p)return <main className="storeEdit"><button onClick={leave}>← Studio</button><p>{msg||(data?"No hay productos activos.":"Cargando productos…")}</p>{reconnect}</main>
  const card=draft[p.id]||data.cards[p.id]||defaults(p)
+ const editingCards={...data.cards,...draft}
+ const designTargets=designParents(data.items,editingCards,p.id)
+ const fullVersion=data.items.find(i=>editingCards[i.id]?.fullBleedOf===p.id)
  const views=card.views,view=views[pos]||views[0]
  const nativeFrame=!!(!p.printify&&!p.phone&&frameMatrix(p.variants))
  const canLink=!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))
@@ -221,7 +225,8 @@ export default function StoreEditor({request,close,webCopy,gallery}){
   finally{lock(false)}
  }
  const linkedSources=linkedProductIds(data.cards)
- const orderProducts=data.items.map(item=>{const c=data.cards[item.id]||defaults(item),first=c.views?.[0];return {...item,title:c.title,image:first?.src?imageFor(item,first.src):item.photos?.[0],visible:!c.hidden&&!linkedSources.has(item.id)&&(item.printify||item.status===undefined||item.status==='active'&&item.variants.some(v=>v.connectionStatus==='connected'))}})
+ const groupedOrder=new Set(groupPrintDesigns(data.items.filter(i=>!linkedSources.has(i.id)).map(p=>({p,card:data.cards[p.id]||defaults(p),types:[]}))).map(e=>e.p.id))
+ const orderProducts=data.items.map(item=>{const c=data.cards[item.id]||defaults(item),first=c.views?.[0];return {...item,title:printDesignTitle(c),image:first?.src?imageFor(item,first.src):item.photos?.[0],visible:groupedOrder.has(item.id)&&(item.printify||item.status===undefined||item.status==='active'&&item.variants.some(v=>v.connectionStatus==='connected'))}})
  const orderScopes=[{value:'',label:'Productos visibles',contains:item=>item.visible}]
  const supplier=p.printify?"Printify":"Gelato",supplierUrl=p.printify?"https://printify.com/app/":"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,supplier+" "+(i+1)])]
@@ -264,6 +269,7 @@ export default function StoreEditor({request,close,webCopy,gallery}){
     <section className="editorSection" hidden={section!=="details"}>
     <p>Solo cambia la ficha pública. El diseño de impresión se edita en <a target="_blank" rel="noreferrer" href={supplierUrl}>{supplier} ↗</a>.</p>
     <label>Título<input maxLength={200} value={card.title} onChange={e=>change({title:e.target.value})}/></label>
+    {isPrintDesign(p,card)&&!linkedSources.has(p.id)&&<details><summary>Field Notes / Full bleed</summary>{fullVersion?<p>Versión Full bleed vinculada: <button type="button" onClick={()=>{pick(fullVersion.id);select(0);choose('')}}>{printDesignTitle(editingCards[fullVersion.id])} →</button></p>:<><label>Vincular esta versión sin márgenes a<select value={card.fullBleedOf||''} onChange={e=>change(e.target.value?{printDesign:'full',fullBleedOf:e.target.value}:{fullBleedOf:''})}><option value="">Ficha independiente</option>{card.fullBleedOf&&!designTargets.some(i=>i.id===card.fullBleedOf)&&<option value={card.fullBleedOf}>Ficha vinculada no disponible</option>}{designTargets.map(i=><option key={i.id} value={i.id}>{editingCards[i.id].title}</option>)}</select></label><small>Solo vincula un producto que ya se fabrique sin márgenes. Cada diseño mantiene sus archivos, proveedores y precios reales. No cambia la impresión.</small></>}</details>}
     <label>Texto pequeño<input maxLength={200} value={card.description} onChange={e=>change({description:e.target.value})}/></label>
     <ShopPresentationEditor key={p.id} {...{p,card,change,gallery}}/>
     <label><input type="checkbox" checked={!card.hidden} onChange={()=>change({hidden:!card.hidden})}/> Mostrar en Shop</label>
