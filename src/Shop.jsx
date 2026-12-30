@@ -1,6 +1,6 @@
 import {ProductDetails,ShopFilters} from "./ShopPresentation.jsx"
 import {productCollection,productTypes,productInfo,matchesShopFilters,shopTypes} from "./shopPresentation.js"
-import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes} from "./catalog.js"
+import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes,frameModelPhoto} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
 import {countries,deliveryPrices,referenceDelivery} from "./countries.js";
@@ -131,7 +131,6 @@ export function frameMatrix(options){
 }
 export function ProductCard({catalog,p,card,config,choice,choose,position,select,editor=false,bagCountry,onAdd}){
  const allOptions=shopVariants(p,card).filter(v=>!card.disabled.includes(v.id))
- const view=card.views[position]||card.views[0]
  const [picked,setFinish]=useState("")
  const [lastFormat,setLastFormat]=useState(card.views[0]?.kind==="Print"?"Print":"Frame")
  const colours=Object.keys(finishes).filter(name=>!card.hiddenFrames?.includes(name))
@@ -142,7 +141,12 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  const isPrintCard=!nativeFrames&&!p.printify&&card.views.some(v=>v.kind==="Print"||v.kind==="Frame")
  const printIndex=card.views.findIndex(v=>v.kind==="Print")
  const frameIndex=card.views.findIndex(v=>v.kind==="Frame")
- const framed=isPrintCard&&frameIndex>=0&&(printIndex<0||view.kind==="Frame"||view.kind!=="Print"&&lastFormat==="Frame")
+ const models=nativeFrames?nativeOptions:isPrintCard&&frameIndex>=0?purchaseVariants(card,allOptions,'Frame').filter(v=>isLinkedPrint(v.id)):[]
+ const hasModel=!editor&&models.some(v=>frameModelPhoto(catalog,p,card,v))
+ const views=hasModel?[...card.views,{kind:'Model',label:'Model',src:'variant-model',models:{}}]:card.views
+ const activePosition=views[position]?position:0
+ const view=views[activePosition],modelActive=view.kind==='Model'
+ const framed=isPrintCard&&frameIndex>=0&&(printIndex<0||view.kind==="Frame"||modelActive||view.kind!=="Print"&&lastFormat==="Frame")
  const paperSelected=view.kind==='Print'||((view.kind==='Photograph'||view.kind==='Detail')&&lastFormat==='Print'&&linkedPaper.length>0)
  const options=nativeFrames?(paperSelected?linkedPaper:nativeOptions):isPrintCard?purchaseVariants(card,allOptions,framed?'Frame':'Print'):allOptions
  const [target,setTarget]=useState("")
@@ -168,25 +172,25 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  const from=reference?.amount
  const active=card.sale&&price&&["test","live"].includes(config?.mode)&&!editor
  const artwork=nativeFrames&&(card.views.find(v=>v.kind==='Detail'&&/^(photo|png):/.test(v.src))||card.views.find(v=>v.kind==='Mockup'&&v.label==='Mockup'&&/^(photo|png):/.test(v.src)))
- const galleryViews=card.views.map(v=>{
+ const galleryViews=views.map(v=>{
   if(artwork&&v.kind==='Mockup'&&(v.src==='gelato:0'||v===artwork)&&!v.models?.[variant?.id])return {...artwork,kind:'Frame',label:'Frame'}
   if(artwork&&v===artwork&&v.label==='Detail'&&!card.views.some(w=>w.kind==='Photograph'))return {...v,kind:'Photograph',label:'Photograph',trimPaper:true}
   return v
  })
  const linkedImage=linkedPreview(catalog,card,variant,view.kind==='Detail'&&artwork?'Photograph':view.kind)
- const linkedView=galleryViews[position]||galleryViews[0]
+ const linkedView=galleryViews[activePosition]
  if(linkedImage&&!linkedView.models?.[variant?.id]){
-  galleryViews[position]={...linkedView,src:'linked',trimPaper:linkedView.kind==='Photograph'&&!linkedImage.photograph}
+  galleryViews[activePosition]={...linkedView,src:'linked',trimPaper:linkedView.kind==='Photograph'&&!linkedImage.photograph}
  }
  const ordered=galleryViews.map((v,i)=>({v,i}))
- if(nativeFrames&&!editor)ordered.sort((a,b)=>(['Print','Frame','Photograph'].indexOf(a.v.kind)+4)%4-(['Print','Frame','Photograph'].indexOf(b.v.kind)+4)%4)
+ if(nativeFrames&&!editor){const rank=v=>({Print:0,Frame:1,Model:2,Photograph:3}[v.kind]??4);ordered.sort((a,b)=>rank(a.v)-rank(b.v))}
  const resolved=resolveProductView(p,view,variant)
- const resolve=v=>v.src==="linked"?linkedImage.src:resolveProductView(p,v,variant).src
+ const resolve=v=>v.kind==='Model'?frameModelPhoto(catalog,p,card,variant):v.src==="linked"?linkedImage.src:resolveProductView(p,v,variant).src
  const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
  const detailInfo=productInfo({catalog,p,card,variant,finish:nativeFrames?(paperSelected?"print":"frame"):isPrintCard?(framed?"frame":"print"):"default",frame})
- const selectView=i=>{const next=galleryViews[i];if(next?.kind==="Frame"||next?.kind==="Print")setLastFormat(next.kind);select(i)}
+ const selectView=i=>{const next=galleryViews[i];if(next?.kind==="Frame"||next?.kind==="Model"||next?.kind==="Print")setLastFormat(next.kind==='Print'?'Print':'Frame');select(i)}
  return <article>
-  <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={ordered.map(x=>x.v)} position={Math.max(0,ordered.findIndex(x=>x.i===position))} select={i=>selectView(ordered[i].i)} Sheet={Sheet} resolve={resolve}/>
+ <Gallery finish={finishes[pair?.color||finish]} index={p.index} title={card.title} views={ordered.map(x=>x.v)} position={Math.max(0,ordered.findIndex(x=>x.i===activePosition))} select={i=>selectView(ordered[i].i)} Sheet={Sheet} resolve={resolve}/>
   <div className="fn-info"><h2 style={{fontFamily:card.shopFont||undefined,textTransform:card.mixedCase?"none":undefined}}>{linkedImage?.title||card.title}</h2></div>
   {!linkedImage&&card.description&&<small>{card.description}</small>}
   {(isPrintCard||nativeFrames)&&<div className="printPurchaseChoice" aria-label="Choose print finish">
@@ -204,7 +208,7 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
       const option=pair.group.colors.get(name)
       if(!option)return null
       const hint=country&&!priced(option)?name+" · Unavailable in "+countries[country]:name
-      return <button type="button" key={name} title={hint} aria-label={name} aria-pressed={name===pair.color} style={{background:hex,opacity:country&&!priced(option) ? 0.55 : 1}} onClick={()=>{choose(option.id);if(artwork&&galleryViews[0]?.kind==="Frame")select(0)}}/>
+      return <button type="button" key={name} title={hint} aria-label={name} aria-pressed={name===pair.color} style={{background:hex,opacity:country&&!priced(option) ? 0.55 : 1}} onClick={()=>{choose(option.id);if(!modelActive&&artwork&&galleryViews[0]?.kind==="Frame")select(0)}}/>
      })}<span>{pair.color}</span></div>}
     {framed&&frame&&<div className="frameChoices" role="group" aria-label="Frame colour">
     {Object.entries(finishes).filter(([name])=>colours.includes(name)).map(([name,hex])=><button type="button" aria-label={name} title={name} key={name} aria-pressed={finish===name} style={{background:hex}} onClick={()=>setFinish(name)}/>)}<span>{finish}</span></div>}

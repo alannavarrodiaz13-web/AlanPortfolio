@@ -64,6 +64,7 @@ body:has(.pieceZoom[open]){overflow:hidden}
 .productScene>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .sceneDetail>img{object-fit:cover;transform:scale(1.7)}
 .sceneFrame{background:linear-gradient(125deg,#dfd8cc,#f8f6ef 48%,#cec8bc)}
+.sceneModel{background:#fff}
 .sceneFrame .fn-paper{outline:1.55cqw solid var(--finish,#362e24);box-shadow:1cqw 2cqw 3cqw #291d10a1}
 .productScene{grid-template:100% / 100%}
 

@@ -69,3 +69,42 @@ test('Gallery reveals an image only after its full-size pixels decode',async()=>
   assert.equal(await decodedPreview({...img,decode:()=>Promise.reject(Error('Safari decode'))}),true)
  }finally{await server.close()}
 })
+
+test('Model displays the exact supplier mockup for every framed size and colour',async()=>{
+ const server=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',optimizeDeps:{noDiscovery:true}})
+ try{
+  const {ProductCard,frameMatrix}=await server.ssrLoadModule('/src/Shop.jsx')
+  const {frameModelPhoto}=await server.ssrLoadModule('/src/catalog.js')
+  const variants=['13x18 cm / 5x7','21x29.7 cm / 8x12"','A3 (29.7 x 42 cm)','A2 (42 x 59.4 cm)'].flatMap((size,i)=>
+   ['negro','blanco','de madera','de madera oscura'].map((color,j)=>({id:String(4*i+j),title:size+' - Horizontal - Marco '+color,photo:'https://example.com/model-'+(4*i+j)+'.jpg'})))
+  const p={id:'frame',index:-1,variants,photos:['general.jpg']}
+  const paper={id:'paper',index:-1,variants:[{id:'p1',title:'A4',photo:'https://example.com/paper.jpg'}],photos:['paper.jpg']}
+  const id='print-p1'
+  const card={title:'Test',disabled:[],sale:true,views:['Print','Frame','Photograph'].map(kind=>({kind,label:kind,src:'photo:example'})),printLinks:{[id]:{title:'A4',productId:'paper',variantId:'p1',finish:'Print'}},prices:{...Object.fromEntries(variants.map(v=>[v.id,3000+Number(v.id)])),[id]:1941}}
+  const catalog={items:[p,paper],cards:{paper:{views:[{kind:'Print',src:'photo:paper'}]}}}
+  const render=(position,choice,overrides={})=>renderToStaticMarkup(createElement(ProductCard,{p,card,catalog,position,choice,config:{mode:'live'},bagCountry:'ES',onAdd:()=>{},...overrides}))
+  const matrix=frameMatrix(variants)
+  for(const v of variants){
+   const markup=render(3,v.id)
+   assert.match(markup,/sceneModel/)
+   assert.match(markup,/aria-pressed="true">Model</)
+   assert.ok(markup.includes('src="'+v.photo+'"'))
+   assert.ok(markup.includes('aria-label="'+matrix.byId.get(v.id).color+'" aria-pressed="true"'))
+   assert.ok(markup.includes((card.prices[v.id]/100).toFixed(2)))
+   assert.doesNotMatch(markup,/customSheet|general\.jpg/)
+  }
+  assert.match(render(1,'5'),/sceneFrame/)
+  assert.doesNotMatch(render(1,'5'),/model-5\.jpg/)
+  assert.match(render(0,id),/scenePrint/)
+  assert.doesNotMatch(render(0,id),/Frame colour/)
+  assert.doesNotMatch(render(1,'5',{editor:true}),/>Model</)
+  assert.doesNotMatch(render(0,'p1',{p:paper,card:{...card,views:[card.views[0]],printLinks:{}}}),/>Model</)
+  assert.equal(frameModelPhoto(catalog,p,card,{id}),null)
+  const linked={id:'print-5'},linkedCard={printLinks:{[linked.id]:{productId:'frame',variantId:'5',finish:'Frame'}}}
+  assert.equal(frameModelPhoto(catalog,paper,linkedCard,linked),variants[5].photo)
+  const partial={...p,variants:variants.map(v=>v.id==='5'?{...v,photo:null}:v)}
+  assert.match(render(3,'5',{p:partial}),/Preview unavailable/)
+  const shared={...p,variants:variants.map(v=>({...v,photo:'https://example.com/shared.jpg?variant='+v.id}))}
+  assert.doesNotMatch(render(1,'5',{p:shared}),/>Model</)
+ }finally{await server.close()}
+})

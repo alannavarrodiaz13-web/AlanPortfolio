@@ -107,6 +107,19 @@ export function variantPhoto(p,v){
  const same=x=>x?.split("?")[0]===v.photo.split("?")[0]
  return p.variants.some(other=>other.id!==v.id&&same(other.photo))?null:v.photo
 }
+// Models are supplier mockups for the exact framed variant, not the general
+// product image or the unframed artwork. Resolve linked suppliers by ID too.
+export function frameModelPhoto(data,p,card,variant){
+ if(!variant)return null
+ const link=card?.printLinks?.[variant.id]
+ if(link){
+  if(link.finish!=='Frame')return null
+  const source=data?.items?.find(i=>i.id===link.productId)
+  return source?variantPhoto(source,source.variants.find(v=>v.id===link.variantId)):null
+ }
+ const model=p.variants.find(v=>v.id===variant.id)
+ return model?variantPhoto(p,model):null
+}
 // Resolve the selected supplier variant against its own public views.
 export function linkedPreview(data,card,variant,kind){
  const link=card?.printLinks?.[variant?.id]
