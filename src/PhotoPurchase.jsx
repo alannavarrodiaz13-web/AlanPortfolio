@@ -55,6 +55,6 @@ export default function PhotoPurchase({photo}){
  <div className="print-options">
  <select aria-label="Print size" value={v.id} onChange={e=>choose(e.target.value)}>{print.items.map(x=><option key={x.id} value={x.id}>{labelOf(x).replace(/^21x29.7.*/,"A4 · 21 × 29.7 cm").replace(/ - (Horizontal|Vertical)$/,"")}</option>)}</select>
  <Options key={v.id} country="ES" config={print.config} productId={print.product.id} variantId={v.id} amount={print.card.prices[v.id]} title={photo.title} model={labelOf(v)}/></div></section>}
- <a className="frameInquiry" href={"mailto:alannavarrodiaz13@gmail.com?subject="+encodeURIComponent("Framed print · "+photo.title+" · "+photo.location+" #"+photo.id)+"&body="+encodeURIComponent("Hi Alan, I’d like a framed print of "+photo.title+".\nSize: \nFrame colour: \nDelivery country: ")}>Request a framed print by email</a>
+ <a className="frameInquiry" href={"mailto:aalannavarroo13@gmail.com?subject="+encodeURIComponent("Framed print · "+photo.title+" · "+photo.location+" #"+photo.id)+"&body="+encodeURIComponent("Hi Alan, I’d like a framed print of "+photo.title+".\nSize: \nFrame colour: \nDelivery country: ")}>Request a framed print by email</a>
  </div>}</div>
 }

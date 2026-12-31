@@ -445,7 +445,7 @@ return ( <div onClickCapture={e=>{
                 Instagram <Arrow/>
               </a>
 
-              <a href="mailto:alannavarrodiaz13@gmail.com">
+              <a href="mailto:aalannavarroo13@gmail.com">
                 Email <Arrow/>
               </a>
 
@@ -481,9 +481,9 @@ return ( <div onClickCapture={e=>{
 
         <a
           className="email"
-          href="mailto:alannavarrodiaz13@gmail.com"
+          href="mailto:aalannavarroo13@gmail.com"
         >
-          alannavarrodiaz13@gmail.com <Arrow/>
+          aalannavarroo13@gmail.com <Arrow/>
         </a>
 
         <a
