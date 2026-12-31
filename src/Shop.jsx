@@ -1,6 +1,6 @@
 import {ProductDetails,ShopFilters} from "./ShopPresentation.jsx"
 import {productCollection,productTypes,productInfo,matchesShopFilters,shopTypes} from "./shopPresentation.js"
-import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes,frameModelPhoto,paperSize} from "./catalog.js"
+import {linkedPreview,initialPaperVariant,euros,ids,names,products,defaults,labelOf,fetchShop,preferredVariant,resolveProductView,shopVariants,orderedPaperSizes,frameModelPhoto,paperSize,phoneMockupMode} from "./catalog.js"
 import {isLinkedPrint,linkedProductIds,purchaseVariants,hasLinkedFinish} from './linkedPrints.js'
 import Gallery from "./Gallery";
 import {countries,deliveryPrices,referenceDelivery} from "./countries.js";
@@ -185,8 +185,8 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
  }
  const ordered=galleryViews.map((v,i)=>({v,i}))
  if(nativeFrames&&!editor){const rank=v=>({Print:0,Frame:1,Model:2,Photograph:3}[v.kind]??4);ordered.sort((a,b)=>rank(a.v)-rank(b.v))}
- const resolved=resolveProductView(p,view,variant)
- const resolve=v=>v.kind==='Model'?frameModelPhoto(catalog,p,card,variant):v.src==="linked"?linkedImage.src:resolveProductView(p,v,variant).src
+ const resolved=resolveProductView(p,view,variant,card.views)
+ const resolve=v=>v.kind==='Model'?frameModelPhoto(catalog,p,card,variant):v.src==="linked"?linkedImage.src:resolveProductView(p,v,variant,card.views).src
  const chooseCountry=()=>{countrySelect.current?.focus();try{countrySelect.current?.showPicker?.()}catch{}}
  const detailInfo=productInfo({catalog,p,card,variant,finish:nativeFrames?(paperSelected?"print":"frame"):isPrintCard?(framed?"frame":"print"):"default",frame})
  const selectView=i=>{const next=galleryViews[i];if(next?.kind==="Frame"||next?.kind==="Model"||next?.kind==="Print")setLastFormat(next.kind==='Print'?'Print':'Frame');select(i)}
@@ -218,7 +218,8 @@ export function ProductCard({catalog,p,card,config,choice,choose,position,select
     {unavailable?<small role="status">This option is unavailable in {countries[country]}. Choose another size or delivery country.</small>:active&&onAdd?<><button type="button" onClick={()=>onAdd({productId:p.id,variantId:variant.id,frame,quantity:1},country)}>Add to bag · €{(price/100).toFixed(2)}</button><small>{countries[country]} · Shipping included</small></>:active?<Options key={variant.id+country+finish+framed} frame={frame} country={country} productId={p.id} variantId={variant.id} amount={price} model={model} title={card.title} config={config} shippingLabel={deliveries.length===1?countries[country]+" only · Shipping included":"Shipping included"}/>:!country&&from&&card.sale&&["test","live"].includes(config?.mode)&&!editor?<><button type="button" onClick={chooseCountry}>Buy from €{(from/100).toFixed(2)}</button><small>{countries[reference.country]} price · Choose delivery country · Shipping included</small></>:<span className="soon">{price?euros(price)+" · "+countries[country]+" shipping included · ":from?"From "+euros(from)+" · "+countries[reference.country]+" shipping included · ":""}{framed&&!from?"Frame preview · Not available for purchase":"Coming soon"}</span>}
   </div>}
   <ProductDetails info={detailInfo}/>
-  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
+  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&phoneMockupMode(view,card.views)==="auto"&&<small>{resolved.src?(resolved.referenceModel?"Reference mockup: "+resolved.referenceModel:"Reference mockup shown")+" · Exact preview unavailable for "+model:"Mockup unavailable for "+model}</small>}
+  {p.phone&&variant&&!resolved.exact&&view.kind==="Mockup"&&phoneMockupMode(view,card.views)==="reference"&&resolved.referenceModel&&<small>Reference view: {resolved.referenceModel}</small>}
  </article>
 }
 export function matchingDesignChoice(from,to,choice){

@@ -13,7 +13,7 @@ export default function Cart({bag,setBag,data,config,dialog}){
   const variant=p&&card&&shopVariants(p,card).find(v=>v.id===l.variantId)
   const view=card?.views.find(v=>v.kind===(l.frame||isLinkedPrint(l.variantId)&&linkedFinish(card,l.variantId)==='Frame'?'Frame':'Print'))||card?.views[0]
   const preview=linkedPreview(data,card,variant,card?.printLinks?.[variant?.id]?.finish||'Print')
-  return {...l,title:printDesignTitle(card,preview?.title||card?.title||'Unavailable product'),model:labelOf(variant),src:preview?.src||(p&&variant&&view?resolveProductView(p,view,variant).src:null),amount:variant?cartAmount(card,bag.country,l,data?.cards):undefined}
+  return {...l,title:printDesignTitle(card,preview?.title||card?.title||'Unavailable product'),model:labelOf(variant),src:preview?.src||(p&&variant&&view?resolveProductView(p,view,variant,card.views).src:null),amount:variant?cartAmount(card,bag.country,l,data?.cards):undefined}
  })
  const total=cartTotal(lines),destinations=availableCountries(data?.cards||{},bag.lines)
  function update(key,quantity){setStatus('');setBag(b=>({...b,lines:quantity===0?b.lines.filter(l=>lineKey(l)!==key):b.lines.map(l=>lineKey(l)===key?{...l,quantity}:l)}))}

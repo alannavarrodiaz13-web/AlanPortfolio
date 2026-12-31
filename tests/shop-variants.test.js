@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {preferredVariant,resolveProductView,orderedVariants,shopVariants,products} from '../src/catalog.js'
+import {preferredVariant,resolveProductView,orderedVariants,shopVariants,products,phoneMockupMode} from '../src/catalog.js'
 
 test('phone case opens a purchasable model, not an unpriced older option',()=>{
  const variants=[{id:'xs',title:'iPhone XS'},{id:'15',title:'iPhone 15'},{id:'16pm',title:'Apple - iPhone 16 Pro Max'}]
@@ -8,7 +8,7 @@ test('phone case opens a purchasable model, not an unpriced older option',()=>{
  const card={sale:true,prices:{'15':3184,'16pm':3110}}
  assert.equal(preferredVariant(p,card,variants,'').id,'16pm')
  assert.equal(preferredVariant(p,card,variants,'xs').id,'xs')
- assert.equal(preferredVariant(p,card,variants,'',true).id,'xs')
+ assert.equal(preferredVariant(p,card,variants,'',true).id,'16pm')
  assert.equal(preferredVariant({...p,title:'Phone case'},card,variants,'').id,'15')
  assert.equal(preferredVariant(p,{sale:false,prices:{}},variants,'').id,'xs')
 })
@@ -103,4 +103,29 @@ test('unselected delivery country shows the Spanish published rate, not the chea
  assert.deepEqual(referenceDelivery(deliveryPrices(card,'small')),{country:'ES',amount:1972})
  assert.deepEqual(referenceDelivery(deliveryPrices({...card,prices:{}},'small')),{country:'US',amount:1934})
  assert.equal(referenceDelivery([]),undefined)
+})
+
+test('phone case retains manually saved extra views when a newer model is selected',()=>{
+ const older={id:'129877',title:'iPhone 17 Pro / Glossy',photo:'https://example.com/17-front.jpg'}
+ const newer={id:'407772',title:'iPhone 18 Pro / Glossy',photo:'https://example.com/18-front.jpg'}
+ const p={phone:true,printify:true,title:'Just here',photos:['https://example.com/general.jpg'],variants:[newer,older]}
+ const model={kind:'Mockup',label:'Model',src:'gelato:0',models:{}}
+ const design={kind:'Mockup',label:'Design',src:'gelato:0',models:{[older.id]:'png:design'}}
+ const lifestyle={kind:'Mockup',label:'View',src:'gelato:0',models:{[older.id]:'png:lifestyle'}}
+ const detail={kind:'Mockup',label:'View 4',src:'gelato:0',models:{[older.id]:'photo:detail'}}
+ const views=[model,design,lifestyle,detail]
+ assert.equal(phoneMockupMode(model,views),'auto')
+ assert.equal(phoneMockupMode(design,views),'reference')
+ assert.equal(resolveProductView(p,model,newer,views).src,newer.photo)
+ assert.equal(resolveProductView(p,model,older,views).src,older.photo)
+ for(const view of views.slice(1)){
+  const source=view.models[older.id],path='/api/studio?image='+source.split(':')[1]+(source.startsWith('png:')?'&format=png':'')
+  assert.deepEqual(resolveProductView(p,view,newer,views),{src:path,exact:false,referenceModel:older.title})
+  assert.deepEqual(resolveProductView(p,view,older,views),{src:path,exact:true})
+ }
+ const reference={...design,modelMode:'reference',src:'photo:shared',models:{[newer.id]:'photo:new'}}
+ assert.equal(resolveProductView(p,reference,older,[model,reference]).src,'/api/studio?image=shared')
+ assert.equal(resolveProductView(p,reference,newer,[model,reference]).src,'/api/studio?image=new')
+ const angle={kind:'Mockup',label:'Side',src:'gelato:1',models:{}}
+ assert.equal(resolveProductView({...p,photos:[p.photos[0],'https://example.com/side.jpg']},angle,newer,[model,angle]).src,'https://example.com/side.jpg')
 })

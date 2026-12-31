@@ -80,7 +80,7 @@ function valid(c){
  (!c.providers||typeof c.providers==="object"&&!Array.isArray(c.providers)&&Object.entries(c.providers).every(([k,v])=>validId(k)&&["Gelato","Printful","Printify"].includes(v)))&&
  (c.pairPrintId===undefined||typeof c.pairPrintId==="string"&&/^[a-f0-9-]{36}$/i.test(c.pairPrintId))&&(c.nativeFrame===undefined||typeof c.nativeFrame==="boolean")&&(c.frameMode===undefined||c.frameMode==="linked")&&(c.sale===undefined||typeof c.sale==="boolean")&&short(c.title)&&short(c.description)&&typeof c.hidden==='boolean'&&
  Array.isArray(c.disabled)&&c.disabled.every(validId)&&Array.isArray(c.views)&&c.views.length>0&&c.views.length<=30&&
- c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&
+ c.views.every(v=>v&&short(v.label)&&v.label.trim()&&['Print','Frame','Photograph','Detail','Mockup'].includes(v.kind)&&source(v.src)&&(v.modelMode===undefined||["auto","reference"].includes(v.modelMode))&&
  typeof v.models==='object'&&v.models&&!Array.isArray(v.models)&&Object.entries(v.models).every(([k,s])=>validId(k)&&source(s)))
 }
 export function shopCardError(cards){

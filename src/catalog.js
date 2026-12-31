@@ -87,7 +87,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
   if(priced.length)return priced.find(x=>x.v.id===original?.id)?.v||priced[0].v
   return options.find(v=>v.id===original?.id)||options[0]
  }
- if(p.phone&&card.sale&&!editor){
+ if(p.phone&&card.sale){
   const priced=options.filter(v=>deliveryPrices(card,v.id).length)
   const title=p.title.toLowerCase()
   // Prefer the model featured by the actual Gelato product if it is purchasable.
@@ -97,6 +97,7 @@ export function preferredVariant(p,card,options,choice,editor=false){
  return options[0]
 }
 export function imageFor(p,src){
+ if(typeof src!=="string")return null
  if(src==="original")return globalThis.portfolioPhotos?.[p.original]??p.original
  if(src.startsWith("photo:"))return "/api/studio?image="+src.slice(6)
  if(src.startsWith("png:"))return "/api/studio?image="+src.slice(4)+"&format=png"
@@ -139,14 +140,39 @@ export function linkedPreview(data,card,variant,kind){
   item&&(model?.photo||(ref&&imageFor(item,ref))||item.photos?.[0])
  return src?{src,photograph:target?.kind==='Photograph',title:source?.title||item?.title}:null
 }
-export function resolveProductView(p,view,variant){
- const custom=view.models?.[variant?.id];if(custom)return {src:imageFor(p,custom),exact:true}
+// A phone's Model view is model-specific. Other views (design, lifestyle,
+// detail, etc.) are separate photographs, not repetitions of the model.
+export function phoneMockupMode(view,views){
+ if(view?.modelMode==='auto'||view?.modelMode==='reference')return view.modelMode
+ if(!views)return 'auto'
+ const mockups=views.filter(v=>v.kind==='Mockup')
+ const model=mockups.find(v=>/^(model|case|mockup)$/i.test(v.label?.trim()))||mockups[0]
+ return model===view?'auto':'reference'
+}
+function referenceOverride(p,view,featured){
+ const variants=featured?[featured,...p.variants.filter(v=>v.id!==featured.id)]:p.variants
+ for(const v of variants){
+  const source=view.models?.[v.id],src=source&&imageFor(p,source)
+  if(src)return {src,exact:false,...(v.title?{referenceModel:labelOf(v)}:{})}
+ }
+ return null
+}
+export function resolveProductView(p,view,variant,views){
+ const custom=view.models?.[variant?.id],own=custom&&imageFor(p,custom)
+ if(own)return {src:own,exact:true}
  if(p.phone&&view.kind==="Mockup"){
-  const exact=variantPhoto(p,variant);if(exact)return {src:exact,exact:true}
-  // Use the real product mockup as a reference, never pass off shared images
-  // as model-specific. Respect a separately configured general view.
+  const mode=phoneMockupMode(view,views)
   const featured=p.title&&p.variants.find(v=>v.title&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))
   const general=view.src&&view.src!=="original"?imageFor(p,view.src):null
+  const saved=referenceOverride(p,view,featured)
+  // Explicitly selected general pictures are intentional, not supplier defaults.
+  if(mode==='reference'){
+   if(general&&(view.modelMode==='reference'||view.src!=='gelato:0'))return {src:general,exact:false}
+   if(saved)return saved
+   return {src:general||p.photos[0]||null,exact:false}
+  }
+  const exact=variantPhoto(p,variant);if(exact)return {src:exact,exact:true}
+  if(saved)return saved
   if(!p.printify&&featured?.photo&&(view.src==="gelato:0"||!general)){
    return {src:featured.photo,exact:false,referenceModel:labelOf(featured)}
   }

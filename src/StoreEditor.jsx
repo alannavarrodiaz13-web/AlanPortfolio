@@ -2,7 +2,7 @@ import {ShopPresentationEditor} from './ShopPresentation.jsx'
 import {ShopGuide} from './StudioGuide.jsx'
 import {useEffect,useState} from "react"
 import {frameMatrix,ProductCard,shopVariants,finishes} from "./Shop"
-import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,preferredVariant,orderedPaperSizes,initialPaperVariant} from "./catalog.js"
+import {suggested,fonts,euros,defaults,fetchShop,imageFor,labelOf,newView,resolveProductView,phoneMockupMode,preferredVariant,orderedPaperSizes,initialPaperVariant} from "./catalog.js"
 import "./editor.css"
 import PriceEditor from "./PriceEditor.jsx"
 import OrderPanel from "./OrderPanel.jsx"
@@ -87,7 +87,7 @@ export default function StoreEditor({request,close,webCopy,gallery}){
  const enabled=card.views.some(v=>v.kind==="Print")?orderedPaperSizes(allEnabled):allEnabled
  const startVariants=nativeFrame?enabled.filter(v=>isLinkedPrint(v.id)&&card.printLinks?.[v.id]?.finish!=='Frame'):!p.printify&&card.views.some(v=>v.kind==="Print")?purchaseVariants(card,enabled,"Print"):enabled
  const candidate=preferredVariant(p,card,startVariants,choice,true)
- const variant=enabled.find(v=>v.id===choice)||enabled.find(v=>p.phone&&p.title.toLowerCase().endsWith(labelOf(v).toLowerCase()))||(!p.phone&&!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))?initialPaperVariant(startVariants.length?startVariants:enabled,candidate,choice,'ES',card):candidate)||enabled[0]
+ const variant=enabled.find(v=>v.id===choice)||(!p.phone&&!p.printify&&(nativeFrame||views.some(v=>v.kind==='Print'))?initialPaperVariant(startVariants.length?startVariants:enabled,candidate,choice,'ES',card):candidate)||enabled[0]
  const override=view.models[variant?.id]
  function change(patch){notify("");update({...draft,[p.id]:{...card,...patch}})}
  async function refreshGelato(){
@@ -156,7 +156,7 @@ export default function StoreEditor({request,close,webCopy,gallery}){
  }
  function changeView(patch){change({views:views.map((v,i)=>i===pos?{...v,...patch}:v)})}
  function assign(src,one){
-  if(!one)return changeView({src})
+  if(!one)return changeView({src,...(p.phone&&view.kind==="Mockup"?{modelMode:"reference"}:{})})
   const models={...view.models}
   if(src)models[variant.id]=src
   else delete models[variant.id]
@@ -230,7 +230,10 @@ export default function StoreEditor({request,close,webCopy,gallery}){
  const orderScopes=[{value:'',label:'Productos visibles',contains:item=>item.visible}]
  const supplier=p.printify?"Printify":"Gelato",supplierUrl=p.printify?"https://printify.com/app/":"https://dashboard.gelato.com/stores/aa587d2f-1a07-43ad-98cd-bcd5e38bb787/products/edit/"+p.id
  const sources=[...(p.original?[["original","Foto del portfolio"]]:[]),...p.photos.map((_,i)=>["gelato:"+i,supplier+" "+(i+1)])]
- const automatic=p.phone&&view.kind==="Mockup"?resolveProductView(p,{...view,models:{}},variant):null
+ const phoneMode=p.phone&&view.kind==="Mockup"?phoneMockupMode(view,views):null
+ const otherModels={...view.models};delete otherModels[variant?.id]
+ const fallbackView={...view,models:otherModels,...(phoneMode?{modelMode:phoneMode}:{})}
+ const automatic=phoneMode?resolveProductView(p,fallbackView,variant,views):null
  function sourcePicker(one){
   const current=one?override:view.src
   const auto=one?automatic:null
@@ -320,13 +323,14 @@ export default function StoreEditor({request,close,webCopy,gallery}){
     </select></label>
     <label>Nombre del botón<input maxLength={60} value={view.label} onChange={e=>changeView({label:e.target.value})}/></label>
     {webCopy&&<button onClick={useCopy}>Usar diseño de Studio · {["Frame","Print"].includes(view.kind)?"Print y Frame":view.label}</button>}
-    {(!p.phone||view.kind!=="Mockup")&&<><strong>Imagen general de esta vista</strong>{sourcePicker(false)}</>}
+    {phoneMode&&<><label>Imagen de esta vista<select value={phoneMode} onChange={e=>{const mode=e.target.value,ref=Object.values(view.models).find(src=>/^(photo|png):/.test(src));changeView({modelMode:mode,...(mode==="reference"&&view.src==="gelato:0"&&ref?{src:ref}:{})})}}><option value="auto">Automática · cambia con el modelo</option><option value="reference">Imagen de referencia · todas las fundas</option></select></label><small>La foto propia de un modelo siempre tiene prioridad. Las vistas de diseño y detalle pueden compartir una imagen.</small></>}
+     {(!phoneMode||phoneMode==="reference")&&<><strong>Imagen general de esta vista</strong>{sourcePicker(false)}</>}
     {variant&&p.phone&&<>
      <h2>Foto por modelo</h2>
      <label>Modelo<select value={variant.id} onChange={e=>choose(e.target.value)}>{enabled.map(v=><option key={v.id} value={v.id}>{labelOf(v)}{view.models[v.id]?" ✓":""}</option>)}</select></label>
-     <p>{override?"Foto propia":automatic?.exact?"Imagen específica de "+supplier:automatic?.src?"Mockup de referencia"+(automatic.referenceModel?" · "+automatic.referenceModel:""):automatic?"Sin mockup disponible":"Imagen general"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Los demás modelos no cambiarán.</p>
+     <p>{override?"Foto propia":automatic?.exact?"Imagen específica de "+supplier:automatic?.src?"Mockup de referencia"+(automatic.referenceModel?" · "+automatic.referenceModel:""):automatic?"Sin mockup disponible":"Imagen general"}. Elige una imagen para «{view.label}» de {labelOf(variant)}. Si no tienen una foto propia, las demás fundas pueden usar esta vista como referencia.</p>
      {sourcePicker(true)}
-     <p>Automáticamente se usa el mockup del modelo si existe; si no, se muestra el mockup de referencia del producto. También puedes subir una imagen propia para este modelo sin cambiar los demás.</p>
+     <p>En modo automático se usa el mockup del modelo si existe. En modo referencia se comparte la imagen general o una foto guardada de esta vista.</p>
      <a target="_blank" rel="noreferrer" href={supplierUrl}>Abrir este producto en {supplier}</a>
     </>}
     <details><summary>Variantes visibles · {enabled.length} de {shopVariants(p,card).length}</summary>
