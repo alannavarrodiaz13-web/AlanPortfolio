@@ -1,3 +1,4 @@
+import {destinationName} from './destinationNames.js'
 import {useId,useState} from 'react'
 import {productCollection,productTypes,shopTypes} from './shopPresentation.js'
 
@@ -22,7 +23,7 @@ export function ShopPresentationEditor({p,card,change,gallery}){
  const updateInfo=(name,value)=>change({shopInfo:{...card.shopInfo,[finish]:{...info,[name]:value}}})
  const wallArt=!p.printify&&autoTypes.some(t=>['prints','framed'].includes(t))
  return <details className="shopPresentationEditor"><summary>Colecciones e información del producto</summary>
-  <label>Colección en Shop<input maxLength={60} list={list} placeholder={autoCollection||'Automática o nueva colección'} value={card.shopCollection||''} onChange={e=>change({shopCollection:e.target.value})}/><datalist id={list}>{(gallery?.destinations||[]).map(d=><option key={d.name} value={d.name}/>)}</datalist></label>
+  <label>Colección en Shop<input maxLength={60} list={list} placeholder={autoCollection||'Automática o nueva colección'} value={destinationName(card.shopCollection||'')} onChange={e=>change({shopCollection:e.target.value})}/><datalist id={list}>{(gallery?.destinations||[]).map(d=><option key={d.name} value={d.name}/>)}</datalist></label>
   <small>Vacío: se deduce de la fotografía o su ubicación. Escribe otro nombre para crear una colección en Shop.</small>
   <label>Tipo de producto<select value={card.shopType||''} onChange={e=>change({shopType:e.target.value})}><option value="">Automático · {autoTypes.map(t=>shopTypes[t]).join(', ')}</option>{Object.entries(shopTypes).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
   <h3>Product details · texto en inglés</h3>

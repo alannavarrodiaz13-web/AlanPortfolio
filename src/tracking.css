@@ -1,0 +1,102 @@
+.trackingPage {
+ min-height: 100vh;
+ min-height: 100svh;
+ display: flex;
+ flex-direction: column;
+ background: radial-gradient(ellipse at 50% 30%, #fffefb 0%, #f7f7f3 60%, #edeee8 100%);
+ color: #252822;
+ font-family: "Inter", sans-serif;
+}
+.trackingHeader {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ gap: 20px;
+ padding: 28px 5vw;
+}
+.trackingHeader a {
+ text-decoration: none;
+ color: #676b61;
+ font-size: 13px;
+}
+.trackingBrand { letter-spacing: .08em; font-weight: 500; }
+.trackingBack { display: inline-flex; align-items: center; gap: 8px; }
+.trackingHeader a:hover { color: #252822; }
+.trackingCenter {
+ flex: 1;
+ display: grid;
+ place-items: center;
+ padding: 36px 24px 96px;
+}
+.trackingCard {
+ width: 100%;
+ max-width: 550px;
+ padding: clamp(30px, 6vw, 58px);
+ border: 1px solid rgba(75, 83, 68, .14);
+ border-radius: 22px;
+ background: rgba(255,255,255,.76);
+ box-shadow: 0 18px 70px -32px rgba(55,62,47,.23);
+}
+.trackingCard h1 {
+ margin: 0 0 16px;
+ font-family: "Cormorant Garamond", Georgia, serif;
+ font-size: clamp(43px, 7vw, 64px);
+ line-height: .98;
+ font-weight: 400;
+ letter-spacing: -.025em;
+}
+.trackingIntro {
+ margin: 0;
+ max-width: 390px;
+ font-size: 14px;
+ line-height: 1.75;
+ color: #6b7066;
+}
+.trackingForm { display: grid; gap: 10px; margin-top: 34px; }
+.trackingForm label { font-size: 12px; font-weight: 500; color: #424a3e; }
+.trackingForm input {
+ width: 100%;
+ min-width: 0;
+ padding: 15px 14px;
+ min-height: 52px;
+ border: 1px solid #d4d8cf;
+ border-radius: 9px;
+ background: #fcfcfa;
+ color: #252822;
+ font: 400 16px/1.3 "Inter",sans-serif;
+}
+.trackingForm input::placeholder { color: #8a8e84; font-size: 14px; }
+.trackingForm input:focus { outline: 2px solid #75866a; outline-offset: 2px; }
+.trackingForm input[aria-invalid="true"] { border-color: #b47362; }
+.trackingHint,.trackingError { margin: 0; font-size: 12px; line-height: 1.6; min-height: 19px; }
+.trackingHint { color: #777b70; }
+.trackingError { color: #94412f; }
+.trackingForm button {
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ gap: 12px;
+ margin-top: 8px;
+ min-height: 48px;
+ width: 100%;
+ border: 1px solid #414b3b;
+ border-radius: 9px;
+ color: #fff;
+ background: #414b3b;
+ font-size: 13px;
+ cursor: pointer;
+ transition: background .2s ease, border-color .2s ease;
+}
+.trackingForm button:hover { background: #303b2b; border-color: #303b2b; }
+.trackingForm button:focus-visible, .trackingPage a:focus-visible { outline: 2px solid #75866a; outline-offset: 4px; }
+.trackingSupport { border-top: 1px solid #e3e5de; margin-top: 31px; padding-top: 24px; font-size: 12px; line-height: 1.75; color: #777b70; }
+.trackingSupport p { margin: 0 0 3px; color: #424a3e; font-weight: 500; }
+.trackingSupport a { color: #46523e; text-decoration-color: #9da795; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+ .trackingHeader { padding: 23px 20px; }
+ .trackingHeader a { font-size: 11px; }
+ .trackingCenter { padding: 22px 18px 64px; }
+ .trackingCard { border-radius: 18px; padding: 32px 24px; }
+ .trackingForm { margin-top: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .trackingForm button { transition: none; } }

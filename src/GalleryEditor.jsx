@@ -1,3 +1,4 @@
+import {destinationName} from './destinationNames.js'
 import {useState,useRef,useEffect} from "react"
 import {jpegInfo} from "./jpeg.js"
 import {uploadPrivate,verifiedDownload} from "./privateFiles.js"
@@ -164,7 +165,7 @@ export default function GalleryEditor({request,gallery,onLoadOriginal}){
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" aria-pressed={!editing} onClick={()=>open("new")}>Nueva fotografia</button><button type="button" aria-pressed={editing} onClick={()=>open("edit")}>Editar existente</button></div>
  <details><summary>Crear o situar un destino en el mapa</summary><div style={{display:"grid",gap:8,paddingTop:10}}>
  <label>Accion<select value={destinationMode} onChange={e=>{setDestinationMode(e.target.value);setPlace("");setLat("");setLon("")}}><option value="new">Nuevo destino</option>{data.places?.length>0&&<option value="move">Cambiar pin de un destino creado</option>}</select></label>
- {destinationMode==="new"?<label>Nombre del destino<input maxLength={60} value={place} onChange={e=>setPlace(e.target.value)} placeholder="Ej. Costa Rica, Noruega"/></label>:<label>Destino<select value={place} onChange={e=>{const d=data.places.find(p=>p.name===e.target.value);setPlace(d?.name||"");setLat(d?String(d.lat):"");setLon(d?String(d.lon):"")}}><option value="">Selecciona un destino</option>{data.places.map(d=><option key={d.name}>{d.name}</option>)}</select></label>}
+ {destinationMode==="new"?<label>Nombre del destino<input maxLength={60} value={place} onChange={e=>setPlace(e.target.value)} placeholder="Ej. Costa Rica, Noruega"/></label>:<label>Destino<select value={place} onChange={e=>{const d=data.places.find(p=>p.name===e.target.value);setPlace(d?.name||"");setLat(d?String(d.lat):"");setLon(d?String(d.lon):"")}}><option value="">Selecciona un destino</option>{data.places.map(d=><option key={d.name} value={d.name}>{destinationName(d.name)}</option>)}</select></label>}
  <DestinationFields {...{name:place,lat,lon,setLat,setLon}}/><button type="button" disabled={!place.trim()||lat===""||lon===""||!validCoordinates(+lat,+lon)||!!error} onClick={saveDestination}>{destinationMode==="new"?"Crear destino":"Guardar posicion"}</button></div></details>
  {editing&&<><label>Buscar fotografia<input value={query} placeholder="Titulo o coleccion" onChange={e=>setQuery(e.target.value)}/></label>
  <label>Fotografia<select value={editId} onChange={e=>open("edit",+e.target.value)}>{visibleProjects.map(p=><option key={p.id} value={p.id}>{p.title} · {p.location}</option>)}</select></label>

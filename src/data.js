@@ -1,3 +1,5 @@
+import {destinationName} from './destinationNames.js'
+
 export const projects = [
   {
     id: 1,
@@ -735,10 +737,10 @@ export const projects = [
 
 export const destinations = [
   {name:"Tanzania", lon:34.83, lat:-2.33, cover:"/photos/serengeti/sunrise.jpg", folders:["Serengeti","Zanzibar"]},
-  {name:"Catalunya", lon:2.17, lat:41.38, cover:"/photos/butterfly garraf.jpg", folders:["Barcelona","Garraf","Costa Brava"]}
+  {name:"Spain", lon:2.17, lat:41.38, cover:"/photos/butterfly garraf.jpg", folders:["Barcelona","Garraf","Costa Brava"]}
 ];
 
 for(const p of projects){p.path=p.image;p.image=globalThis.portfolioPhotos?.[p.path] ?? p.path}
 for(const d of destinations) d.cover=globalThis.portfolioPhotos?.[d.cover] ?? d.cover;
 
-export const inFolder=(project,name)=>project.location===(name==="Costa Brava"?"Roses":name) || Boolean(project.albums?.includes(name));
+export const inFolder=(project,name)=>destinationName(project.location)===destinationName(name==="Costa Brava"?"Roses":name) || Boolean(project.albums?.some(album=>destinationName(album)===destinationName(name)));

@@ -1,3 +1,4 @@
+import {destinationName} from '../../src/destinationNames.js'
 import * as r2 from "./r2.js"
 import {randomUUID,randomInt,createHash} from "node:crypto"
 import {projects as builtIn} from "../../src/data.js"
@@ -139,8 +140,8 @@ export async function manageGallery(body){
   return publicCatalog(await update({...data,places:[...data.places,place]},tag))
  }
  if(action==="galleryMovePin"){
-  if(!data.places.some(p=>p.name===body.name)||!validCoordinates(body.lat,body.lon))throw Error("Destino o coordenadas no validas.")
-  return publicCatalog(await update({...data,places:data.places.map(p=>p.name===body.name?{...p,lat:body.lat,lon:body.lon}:p)},tag))
+  if(!data.places.some(p=>destinationName(p.name)===destinationName(body.name))||!validCoordinates(body.lat,body.lon))throw Error("Destino o coordenadas no validas.")
+  return publicCatalog(await update({...data,places:data.places.map(p=>destinationName(p.name)===destinationName(body.name)?{...p,lat:body.lat,lon:body.lon}:p)},tag))
  }
  if(action==="galleryCollection"){
   const collection=newCollection(data,body.parent,body.name)

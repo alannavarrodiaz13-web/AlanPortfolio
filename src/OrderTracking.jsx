@@ -1,3 +1,6 @@
+import Arrow from './Arrow.jsx'
+import {orderTrackingPath} from './trackingLink.js'
+import './tracking.css'
 import {useState} from 'react'
 const labels={processing:'Preparando',shipped:'Enviado',delivered:'Entregado'}
 function Shipment({order,line,request,onSaved}){
@@ -12,6 +15,32 @@ export function OrderTracking({request}){
 }
 export function TrackOrder(){
  const [receipt,setReceipt]=useState(''),[error,setError]=useState('')
- function open(){try{const url=new URL(receipt);if(url.origin!==location.origin||!/^#cart-received=cs_(live|test)_[a-zA-Z0-9]{10,240}$/.test(url.hash))throw Error();location.assign('/?view=tracking'+url.hash)}catch{setError('Enter your private order confirmation link.')}}
- return <main className="simple-page" style={{padding:'15vh 8vw'}}><h1>Track your order</h1><p>Open the private order confirmation link from your purchase to check its status and shipment tracking.</p><label>Order confirmation link<input type="url" value={receipt} onChange={e=>setReceipt(e.target.value)} placeholder="https://..."/></label><button onClick={open}>Check order</button><p role="status">{error}</p><p>Lost your link? <a href="mailto:aalannavarroo13@gmail.com">Contact Alan Navarro</a> with your payment receipt.</p><a href="/#shop">Return to Shop</a></main>
+ function open(event){
+  event.preventDefault()
+  const path=orderTrackingPath(receipt.trim(),location.origin)
+  if(path)location.assign(path)
+  else setError('Enter the private confirmation link from your order.')
+ }
+ return <main className="trackingPage">
+  <header className="trackingHeader">
+   <a className="trackingBrand" href="/">ALAN NAVARRO</a>
+   <a className="trackingBack" href="/#shop"><Arrow direction="left"/> Back to shop</a>
+  </header>
+  <div className="trackingCenter">
+   <section className="trackingCard" aria-labelledby="trackingTitle">
+    <h1 id="trackingTitle">Track your order</h1>
+    <p className="trackingIntro">See your order status and delivery updates using your private confirmation link.</p>
+    <form className="trackingForm" onSubmit={open} noValidate>
+     <label htmlFor="orderConfirmation">Order confirmation link</label>
+     <input id="orderConfirmation" required type="url" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error?'trackingError':'trackingHint'} value={receipt} onChange={e=>{setReceipt(e.target.value);setError('')}} placeholder="Paste your confirmation link"/>
+     {error?<p id="trackingError" className="trackingError" role="alert">{error}</p>:<p id="trackingHint" className="trackingHint">Use the link you received after placing your order.</p>}
+     <button type="submit">Check order <Arrow/></button>
+    </form>
+    <div className="trackingSupport">
+     <p>Lost your link?</p>
+     <span><a href="mailto:aalannavarroo13@gmail.com">Contact Alan Navarro</a> with your payment receipt.</span>
+    </div>
+   </section>
+  </div>
+ </main>
 }
