@@ -5,7 +5,7 @@ import Freedom from "./Freedom";
 import {destinations,projects,inFolder} from "./data";
 import {createGlobe} from "./earth";
 
-const clamp=n=>Math.min(3,Math.max(1,n));
+const clamp=n=>Math.min(3,Math.max(.75,n));
 const rad=Math.PI/180;
 const zero=()=>[0,0,0];
 const initial=()=>compose(turn([19*rad,0,0]),turn([0,3.7*rad,0]));

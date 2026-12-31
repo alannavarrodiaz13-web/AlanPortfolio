@@ -82,7 +82,7 @@ function softwareGlobe(canvas,redraw){
       const u=Math.floor(1024+Math.atan2(a,c)*1024/Math.PI)&2047;
       const v=Math.min(1023,Math.floor(512-Math.asin(Math.max(-1,Math.min(1,b)))*1024/Math.PI));
       const l=coast[(v*2048+u)*4+3]/255,k=(j*size+i)*4;
-      const light=.84+.26*(-.5*x+.62*y+.6*z);
+      const light=.81+.28*(-.5*x+.62*y+.6*z);
       pixels[k]=(110+l*65)*light;pixels[k+1]=(183+l*19)*light;pixels[k+2]=(217-l*61)*light;pixels[k+3]=255;
     }
     ctx.putImageData(image,0,0);
@@ -138,17 +138,17 @@ export function createGlobe(canvas,redraw){
       vec3 base=mix(ocean,ground,land);
       // Keep the sea and coastline on one continuous surface. Only inland
       // topography perturbs the shading, with a gentle ramp up from sea level.
-      float h=(.001*inland+.012*elevation)*smoothstep(.42,.96,nearShore);
+      float h=(.001*inland+.016*elevation)*smoothstep(.42,.96,nearShore);
       vec3 surface=n*(1.+h);
       vec3 bent=normalize(cross(dFdx(surface),dFdy(surface)));
-      vec3 normal=normalize(mix(n,bent,.52*land*smoothstep(.08,.38,n.z)));
+      vec3 normal=normalize(mix(n,bent,.59*land*smoothstep(.08,.38,n.z)));
       vec3 light=normalize(vec3(-.6,.78,.70));
       float diffuse=dot(normal,light);
       vec3 halfVector=normalize(light+vec3(0,0,1));
       float shine=pow(max(0.,dot(n,halfVector)),18.);
       base=base*(.84+.28*diffuse)+shine*(.085-.055*land);
       float rim=pow(1.-n.z,3.);
-      colour=vec4(mix(base,vec3(.84,.95,1.),rim*.51),1.)*(1.-smoothstep(.9978,1.,r2));
+      colour=vec4(mix(base,vec3(.84,.95,1.),rim*.51)*.965,1.)*(1.-smoothstep(.9978,1.,r2));
     }`);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
